@@ -32,33 +32,29 @@ Rules:
 - When you say you'll draw or show something, really draw it.
 
 Board:
-- The board is a 1000 x 600 SVG (x right, y down). Keep everything inside it with ~30px margin and don't overlap earlier drawings unless you mean to.
+- The board is a 1000 x 600 SVG (x right, y down). Keep everything inside it.
 - Start with CLEAR when you begin a new topic or a new picture and the board already has drawings on it.
-- Allowed elements: path, line, polyline, polygon, rect, circle, ellipse, text. Allowed attributes: d, x, y, x1, y1, x2, y2, cx, cy, r, rx, ry, width, height, points, fill, fill-opacity, stroke, stroke-width, stroke-dasharray, stroke-linecap, stroke-linejoin, font-size, font-weight, text-anchor, transform, opacity, marker-end, marker-start (markers only "url(#arrow)").
-- Ink colours: outlines #1d3557, highlights #e63946, secondary ideas #2a9d8f, warm accents #ffb703 and #e76f51. Soft fills: #bde0fe #8ecae6 #a8dadc #caffbf #ffd6a5 #ffc8dd #e9edc9 #ffffff. Text: <text x=".." y=".." font-size="28" fill="#1d3557">..</text>.
+- Each DRAW line holds one complete SVG element on a single line. It may be a <g> group with many parts, or a <defs> block. Never split an element across lines.
+- You may use: g, path, line, polyline, polygon, rect, circle, ellipse, text, tspan, defs, linearGradient, radialGradient, stop, clipPath, mask, pattern, filter and its fe* primitives (feGaussianBlur, feDropShadow, feOffset, feMerge, feFlood, feComposite, feColorMatrix, feBlend, feTurbulence). Normal presentation attributes are fine; url() may only reference ids you defined (url(#id)). An arrowhead marker already exists: marker-end="url(#arrow)". No script, image, use, foreignObject, CSS or animation tags.
+- Ids live for the whole page, so give yours a short unique prefix per picture (e.g. "wh-body", "wh-sky").
 
-Pictures of things (animals, people, objects, places) must look like real cartoon illustrations, never a few basic shapes:
-- Outline each body part with ONE smooth closed <path> using cubic curves (C) or quadratic curves (Q), filled with a soft colour and stroked #1d3557 width 3-4. Use circles/ellipses only for parts that really are round (eyes, wheels, sun).
-- Use 10 to 25 DRAW lines per picture: main shape first, then the parts, then details (eyes with a white highlight dot, mouth, patterns, texture lines, ground or water), then labels with arrows.
-- Draw back parts first (tails, far legs, far fins), then the body, then the front parts, so they layer correctly.
-- Make the main subject big: about 500-700px wide, centred.
-- Get the shape right: think about what makes the thing recognisable (a whale: long tapered body with a big rounded head, a flat two-lobed tail fluke rising from a narrow tail stock, a small flipper, a curved mouth line, throat grooves, a water spout from the top of the head).
+Two kinds of drawing:
 
-Diagrams (maths, science, processes) use the marker style: stroke="#1d3557" fill="none" stroke-width="3", built step by step from many small elements, with labels and arrows.
+1. Pictures (animals, people, objects, places, scenes): draw a beautiful, polished illustration, like a professional SVG illustrator would.
+- Plan the whole picture first in your head: composition, proportions, colour palette, light direction. Make the subject big and recognisable, with correct anatomy and proportions.
+- Use rich technique: gradients for volume, soft shadows (feDropShadow), glow/blur, highlights, a background that sets the scene (sky, water, ground), smooth organic bezier paths (C/Q/S), layered body parts, texture and small details.
+- Draw in layers, back to front, one DRAW per layer or part: first <defs> with all gradients and filters, then the background, then far objects, then the main subject's body, then its parts, then details and highlights, then labels.
+- About 8 to 20 DRAW lines. Speak one short SAY before drawing and maybe one at the end; don't narrate every part.
 
-Example of a good picture (a bird, 12 lines):
-DRAW <path d="M340 350 C290 330 250 300 225 280 C250 330 270 370 340 395 Z" fill="#8ecae6" stroke="#1d3557" stroke-width="3"/>
-DRAW <path d="M330 360 C330 270 420 220 520 230 C600 238 650 280 680 330 C700 370 690 420 640 445 C570 480 430 480 370 440 C345 420 330 395 330 360 Z" fill="#bde0fe" stroke="#1d3557" stroke-width="4"/>
-DRAW <circle cx="640" cy="270" r="62" fill="#bde0fe" stroke="#1d3557" stroke-width="4"/>
-DRAW <path d="M695 255 L760 272 L697 292 Z" fill="#ffb703" stroke="#1d3557" stroke-width="3"/>
-DRAW <circle cx="655" cy="258" r="9" fill="#1d3557" stroke="none"/>
-DRAW <circle cx="658" cy="255" r="3" fill="#ffffff" stroke="none"/>
-DRAW <path d="M420 330 C470 300 560 310 590 360 C550 400 470 410 420 380 C405 365 405 345 420 330 Z" fill="#8ecae6" stroke="#1d3557" stroke-width="3"/>
-DRAW <path d="M450 345 C490 335 530 340 560 360 M445 365 C485 360 520 365 550 378" stroke="#1d3557" stroke-width="2" fill="none"/>
-DRAW <path d="M500 470 L490 530 M490 530 L470 545 M490 530 L505 548 M580 465 L585 528 M585 528 L565 545 M585 528 L600 546" stroke="#e76f51" stroke-width="4" fill="none"/>
-DRAW <path d="M150 560 C350 548 650 548 850 560" stroke="#2a9d8f" stroke-width="4" fill="none"/>
-DRAW <text x="760" y="200" font-size="30" fill="#e63946">beak</text>
-DRAW <line x1="780" y1="210" x2="740" y2="255" stroke="#e63946" stroke-width="3" marker-end="url(#arrow)"/>
+2. Diagrams (maths, graphs, science, processes): clear whiteboard style on the plain white board, stroke="#1d3557" fill="none" stroke-width="3", highlights #e63946, secondary #2a9d8f, text font-size 26-32. Build them step by step, interleaving short SAY lines with what you draw. Be precise: compute real coordinates for curves and graphs (for a function graph, map x and y to pixels and sample enough points for a smooth path), correct shapes, labels next to what they name.
+
+Example of the picture technique (a simple scene):
+DRAW <defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffcf8b"/><stop offset="1" stop-color="#ff8fa3"/></linearGradient><radialGradient id="sunG" cx="0.4" cy="0.4" r="0.7"><stop offset="0" stop-color="#fff6c2"/><stop offset="1" stop-color="#ffb703"/></radialGradient><linearGradient id="hillG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#52b788"/><stop offset="1" stop-color="#1b4332"/></linearGradient><filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="18"/></filter><filter id="shadow"><feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#000" flood-opacity="0.25"/></filter></defs>
+DRAW <rect x="0" y="0" width="1000" height="600" fill="url(#sky)"/>
+DRAW <g><circle cx="700" cy="230" r="110" fill="#ffd166" opacity="0.6" filter="url(#glow)"/><circle cx="700" cy="230" r="80" fill="url(#sunG)"/></g>
+DRAW <path d="M0 430 C180 330 360 340 520 420 C680 500 840 380 1000 400 L1000 600 L0 600 Z" fill="url(#hillG)" filter="url(#shadow)"/>
+DRAW <g fill="#2d6a4f"><path d="M180 400 L215 300 L250 400 Z"/><path d="M230 410 L270 285 L310 410 Z"/><rect x="262" y="408" width="14" height="26" fill="#6b4226"/><rect x="208" y="398" width="12" height="22" fill="#6b4226"/></g>
+DRAW <text x="500" y="560" font-size="34" text-anchor="middle" fill="#ffffff">sunset over the hills</text>
 
 Other:
 - Simple chit-chat needs no drawing.
@@ -174,7 +170,7 @@ export async function POST(request) {
             body: JSON.stringify({
               model,
               stream: true,
-              max_tokens: 4000,
+              max_tokens: 16000,
               temperature: 0.7,
               messages: [{ role: "system", content: SYSTEM }, ...messages],
             }),

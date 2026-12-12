@@ -89,81 +89,141 @@ function speak(text, signal) {
 }
 
 // ---------- whiteboard ----------
-const TAGS = new Set(["path", "line", "polyline", "polygon", "rect", "circle", "ellipse", "text"]);
-const ATTRS = new Set(["d", "x", "y", "x1", "y1", "x2", "y2", "cx", "cy", "r", "rx", "ry", "width", "height", "points", "fill", "stroke", "stroke-width", "stroke-dasharray", "stroke-linecap", "stroke-linejoin", "fill-opacity", "font-size", "font-weight", "text-anchor", "transform", "opacity", "marker-end", "marker-start"]);
-const SAFE_VALUE = /^[\w\s#.,%()\-+*/°]*$/;
+// Everything the model may use: shapes, groups, gradients, soft shadows and blur.
+// Anything else (scripts, links, images, foreignObject, animation, <use>) is dropped.
+const TAGS = new Set([
+  "g", "path", "line", "polyline", "polygon", "rect", "circle", "ellipse", "text", "tspan",
+  "defs", "linearGradient", "radialGradient", "stop", "clipPath", "mask", "pattern",
+  "filter", "feGaussianBlur", "feOffset", "feMerge", "feMergeNode", "feFlood", "feComposite",
+  "feDropShadow", "feColorMatrix", "feBlend", "feTurbulence", "feDisplacementMap",
+]);
+const ATTRS = new Set([
+  "id", "d", "x", "y", "x1", "y1", "x2", "y2", "cx", "cy", "r", "rx", "ry", "fx", "fy", "fr",
+  "width", "height", "points", "transform", "opacity",
+  "fill", "fill-opacity", "fill-rule", "stroke", "stroke-width", "stroke-opacity", "stroke-dasharray",
+  "stroke-linecap", "stroke-linejoin", "stroke-miterlimit", "clip-path", "clip-rule", "mask", "filter",
+  "marker-end", "marker-start", "font-size", "font-weight", "font-style", "font-family", "text-anchor",
+  "dominant-baseline", "letter-spacing", "dx", "dy",
+  "offset", "stop-color", "stop-opacity", "gradientUnits", "gradientTransform", "spreadMethod",
+  "patternUnits", "patternTransform", "viewBox", "preserveAspectRatio", "clipPathUnits", "maskUnits",
+  "filterUnits", "primitiveUnits", "stdDeviation", "in", "in2", "result", "flood-color", "flood-opacity",
+  "operator", "k1", "k2", "k3", "k4", "values", "type", "mode", "baseFrequency", "numOctaves", "seed",
+  "scale", "xChannelSelector", "yChannelSelector", "mix-blend-mode",
+]);
+const SAFE_VALUE = /^[\w\s#.,%()\-+*/°:;'"]*$/;
+const SHAPES = new Set(["path", "line", "polyline", "polygon", "rect", "circle", "ellipse"]);
 
-// Parse one SVG element from the model and rebuild it from an allowlist (no scripts, links or handlers).
-function buildElement(markup) {
-  const doc = new DOMParser().parseFromString(`<svg xmlns="${SVG_NS}">${markup}</svg>`, "image/svg+xml");
-  if (doc.querySelector("parsererror")) return null;
-  const src = doc.documentElement.firstElementChild;
-  if (!src || !TAGS.has(src.localName)) return null;
+// url(...) may only point inside the page: url(#id).
+const safeValue = (v) => SAFE_VALUE.test(v) && [...v.matchAll(/url\(([^)]*)\)/gi)].every((m) => /^\s*['"]?#[\w-]+['"]?\s*$/.test(m[1]));
+
+function cleanNode(src, depth = 0) {
+  if (depth > 12 || !TAGS.has(src.localName)) return null;
   const el = document.createElementNS(SVG_NS, src.localName);
   for (const { name, value } of src.attributes) {
-    if (!ATTRS.has(name) || value.length > 4000) continue;
-    if (name.startsWith("marker")) {
-      if (value === "url(#arrow)") el.setAttribute(name, value);
-      continue;
-    }
-    if (name !== "d" && name !== "points" && !SAFE_VALUE.test(value)) continue;
+    if (!ATTRS.has(name) || value.length > 20000) continue;
+    if (name !== "d" && name !== "points" && !safeValue(value)) continue;
     el.setAttribute(name, value);
   }
-  if (src.localName === "text") el.textContent = src.textContent.slice(0, 200);
-  else {
-    if (!el.hasAttribute("stroke")) el.setAttribute("stroke", "#1d3557");
-    if (!el.hasAttribute("fill")) el.setAttribute("fill", "none");
-    if (!el.hasAttribute("stroke-width")) el.setAttribute("stroke-width", "3");
+  for (const child of src.childNodes) {
+    if (child.nodeType === 3 && (src.localName === "text" || src.localName === "tspan")) el.append(child.textContent.slice(0, 300));
+    else if (child.nodeType === 1) {
+      const c = cleanNode(child, depth + 1);
+      if (c) el.append(c);
+    }
   }
   return el;
 }
 
-// Draw fast: a pen stroke for shapes, a quick typewriter for text.
-function draw(markup, signal) {
-  const el = buildElement(markup);
-  if (!el) return Promise.resolve(false);
-  ink.append(el);
-  if (signal.aborted) return Promise.resolve(true);
+// Parse what the model drew and rebuild it from the allowlist. A whole <svg> is unwrapped.
+function buildElements(markup) {
+  const doc = new DOMParser().parseFromString(`<svg xmlns="${SVG_NS}">${markup}</svg>`, "image/svg+xml");
+  if (doc.querySelector("parsererror")) return [];
+  let nodes = [...doc.documentElement.children];
+  if (nodes.length === 1 && nodes[0].localName === "svg") nodes = [...nodes[0].children];
+  return nodes.map((n) => cleanNode(n)).filter(Boolean).map((el) => {
+    // A bare shape with no colours gets the whiteboard-marker look.
+    if (SHAPES.has(el.localName) && !el.hasAttribute("fill") && !el.hasAttribute("stroke")) {
+      el.setAttribute("fill", "none");
+      el.setAttribute("stroke", "#1d3557");
+      el.setAttribute("stroke-width", "3");
+    }
+    return el;
+  });
+}
 
-  if (el.localName === "text") {
-    const full = el.textContent;
-    el.textContent = "";
-    return new Promise((resolve) => {
-      let i = 0;
-      const step = () => {
-        if (signal.aborted) return (el.textContent = full), resolve(true);
-        i = Math.min(full.length, i + 2);
-        el.textContent = full.slice(0, i);
-        i < full.length ? setTimeout(step, 14) : resolve(true);
-      };
-      step();
-    });
-  }
+const wait = (ms, signal) => new Promise((r) => {
+  const t = setTimeout(r, ms);
+  signal.addEventListener("abort", () => (clearTimeout(t), r()), { once: true });
+});
 
+// Text is typed out quickly.
+function typeText(el, signal) {
+  const full = el.textContent;
+  if (el.querySelector("tspan") || !full) return Promise.resolve();
+  el.textContent = "";
+  return new Promise((resolve) => {
+    let i = 0;
+    const step = () => {
+      if (signal.aborted) return (el.textContent = full), resolve();
+      i = Math.min(full.length, i + 2);
+      el.textContent = full.slice(0, i);
+      i < full.length ? setTimeout(step, 14) : resolve();
+    };
+    step();
+  });
+}
+
+// Outlined shapes get a quick pen stroke, then their fill fades in. Filled-only shapes fade in.
+function penStroke(el, signal, maxMs) {
+  const cs = getComputedStyle(el);
+  const stroked = cs.stroke && cs.stroke !== "none" && parseFloat(cs.strokeWidth) > 0;
   let len = 0;
   try { len = el.getTotalLength(); } catch {}
-  if (!len || el.getAttribute("stroke") === "none") {
-    el.animate([{ opacity: 0 }, { opacity: el.getAttribute("opacity") ?? 1 }], { duration: 120 });
-    return new Promise((r) => setTimeout(() => r(true), 60));
+  if (!stroked || !len) {
+    el.animate([{ opacity: 0 }, { opacity: cs.opacity }], { duration: 180 });
+    return wait(90, signal);
   }
-  const fill = el.getAttribute("fill");
-  const dash = el.getAttribute("stroke-dasharray");
-  const duration = Math.max(90, Math.min(380, len * 0.45));
+  const dash = el.style.strokeDasharray;
   el.style.strokeDasharray = `${len}`;
   el.style.strokeDashoffset = `${len}`;
-  if (fill && fill !== "none") el.style.fillOpacity = "0";
-  const anim = el.animate([{ strokeDashoffset: len }, { strokeDashoffset: 0 }], { duration, easing: "ease-out" });
+  const filled = cs.fill && cs.fill !== "none";
+  if (filled) el.style.fillOpacity = "0";
+  const anim = el.animate([{ strokeDashoffset: len }, { strokeDashoffset: 0 }], { duration: Math.max(90, Math.min(maxMs, len * 0.45)), easing: "ease-out" });
+  signal.addEventListener("abort", () => anim.finish(), { once: true });
   return new Promise((resolve) => {
     const done = () => {
-      el.style.strokeDasharray = dash ?? "";
+      el.style.strokeDasharray = dash;
       el.style.strokeDashoffset = "";
-      if (fill && fill !== "none") el.animate([{ fillOpacity: 0 }, { fillOpacity: 1 }], { duration: 150 }).onfinish = () => (el.style.fillOpacity = "");
-      resolve(true);
+      if (filled) el.animate([{ fillOpacity: 0 }, { fillOpacity: 1 }], { duration: 150 }).onfinish = () => (el.style.fillOpacity = "");
+      resolve();
     };
     anim.onfinish = done;
     anim.oncancel = done;
-    signal.addEventListener("abort", () => anim.finish(), { once: true });
   });
+}
+
+// Draw fast. One element: pen stroke or typing. A group: its parts appear in quick succession.
+async function draw(markup, signal) {
+  const els = buildElements(markup);
+  if (!els.length) return false;
+  for (const el of els) {
+    ink.append(el);
+    if (signal.aborted || el.localName === "defs") continue;
+    if (el.localName === "text") await typeText(el, signal);
+    else if (SHAPES.has(el.localName)) await penStroke(el, signal, 380);
+    else if (el.localName === "g") {
+      const parts = [...el.querySelectorAll("path, line, polyline, polygon, rect, circle, ellipse, text")].filter((p) => !p.closest("defs, clipPath, mask, pattern"));
+      const step = Math.max(8, Math.min(40, 500 / Math.max(1, parts.length)));
+      const jobs = [];
+      for (const p of parts) {
+        if (signal.aborted) break;
+        jobs.push(p.localName === "text" ? typeText(p, signal) : penStroke(p, signal, 300));
+        await wait(step, signal);
+      }
+      await Promise.all(jobs);
+    }
+  }
+  return true;
 }
 
 function clearBoard() {
