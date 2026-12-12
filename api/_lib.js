@@ -35,8 +35,17 @@ export function voiceCost(text) {
 // Upstash Redis over its REST API (add it in Vercel: Storage → Upstash for Redis), or an
 // in-memory store when running the local dev server. Without either, nothing is recorded.
 
-const REDIS_URL = () => process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
-const REDIS_TOKEN = () => process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
+// Vercel names the variables after the prefix chosen when connecting the database
+// (KV_REST_API_URL by default, or e.g. MYDB_KV_REST_API_URL), so look for any of them.
+function redisEnv(suffix) {
+  const env = process.env;
+  if (env[`KV_REST_API_${suffix}`]) return env[`KV_REST_API_${suffix}`];
+  if (env[`UPSTASH_REDIS_REST_${suffix}`]) return env[`UPSTASH_REDIS_REST_${suffix}`];
+  const key = Object.keys(env).find((k) => k.endsWith(`_REST_API_${suffix}`) && !k.includes("READ_ONLY")) ?? Object.keys(env).find((k) => k.endsWith(`_REDIS_REST_${suffix}`));
+  return key ? env[key] : undefined;
+}
+const REDIS_URL = () => redisEnv("URL");
+const REDIS_TOKEN = () => redisEnv("TOKEN");
 
 export const storeKind = () => (REDIS_URL() && REDIS_TOKEN() ? "redis" : process.env.LT_DEV === "1" ? "memory" : null);
 
