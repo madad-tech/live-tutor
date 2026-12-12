@@ -1,14 +1,14 @@
-// Local dev server: serves public/ and routes POST /api/chat to the same handler Vercel runs.
-// Run: npm run dev   (needs ANTHROPIC_API_KEY, or `npm run mock` to try the UI without a key)
+// Local dev server only (Vercel ignores this folder): serves public/ and routes POST /api/chat
+// to the same handler Vercel runs. Run: npm run dev   (or `npm run mock` to try the UI without a key)
 import http from "node:http";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
-import { POST } from "./api/chat.js";
+import { POST } from "../api/chat.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const PUBLIC = path.join(here, "public");
+const PUBLIC = path.join(here, "..", "public");
 const PORT = Number(process.env.PORT || 3000);
 const MIME = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml" };
 

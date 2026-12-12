@@ -3,9 +3,8 @@
   "version": "1.0.0",
   "description": "Live AI tutor: an always-on avatar you can talk to or type to, interrupt any time, that explains things while drawing fast on an SVG whiteboard.",
   "scripts": {
-    "dev": "node server.mjs",
-    "mock": "MOCK=1 node server.mjs",
-    "start": "node server.mjs"
+    "dev": "node scripts/dev-server.mjs",
+    "mock": "MOCK=1 node scripts/dev-server.mjs"
   },
   "keywords": [],
   "author": "",

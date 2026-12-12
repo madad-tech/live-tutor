@@ -17,7 +17,7 @@ Powered by Claude (`claude-opus-5-5`) through the Anthropic API.
   CLEAR
   ```
   The page plays these in order. SVG from the model is rebuilt from an allowlist of tags and attributes before it is shown. When you interrupt, the request is aborted (so generation stops), and the model is told where it was cut off.
-- `server.mjs`: a tiny local server that runs the same function for development.
+- `scripts/dev-server.mjs`: a tiny local server (not deployed) that runs the same function for development.
 
 ## Deploy on Vercel
 
