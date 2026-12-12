@@ -35,9 +35,13 @@ A staged lesson costs about $0.003 and a drawing about $0.002.
 
 **Lessons are saved** in the browser (conversation and papers), so a reload keeps them. **＋** starts a new lesson. **⬇** downloads the paper on the board as a picture (PNG, 2000×1200), or as the HTML file while the `</>` code view is open. Papers are always laid out at 1000×600 and scaled to fit, so they look the same on a phone.
 
-**Cost.** After each reply, a small line shows the steps, input tokens (and how many were cached), output tokens and the price. The side panel shows the total for this browser; click it to reset. Prices come from DeepSeek's price list (off-peak is half price) and are set in `PRICES` in `public/app.js`. A reply you interrupt shows only the steps that finished.
+**Cost.** After each reply, a small line shows the steps, input tokens (and how many were cached), output tokens and the AI's price. The side panel shows the total for this browser, AI and voice; click it to reset. Prices come from DeepSeek's price list (off-peak is half price) and are set in `PRICES` in `public/app.js`. A reply you interrupt shows only the steps that finished.
 
-Voice in uses the browser's Web Speech API (🎤, hands-free; Chrome, Edge and Safari). Voice out uses the browser's speech synthesis, with a lip-synced avatar.
+Voice in uses the browser's Web Speech API (🎤, hands-free; Chrome, Edge and Safari).
+
+Voice out uses **DeepSeek text-to-speech** by default (voices Stella or Tide), through `api/tts.js`, so your key stays on the server. Each sentence's audio is requested as soon as the sentence is ready, and the next ones are fetched while one plays. The first sentence starts about 1.5 s after its text, and later sentences follow with no gap. The avatar's mouth follows the loudness of the audio. If DeepSeek's voice fails for a sentence, the browser's voice reads it. You can also pick "the browser's voice" in the menu: it's instant and free, but more robotic.
+
+DeepSeek's voice supports English, Chinese, Cantonese, Japanese, Korean, Malay, Arabic, Indonesian, Thai and Vietnamese. For other languages (French, Spanish, German, …) pick the browser's voice. The voice costs $0.225 per 10,000 characters (limited-time price; list price $0.45), about $0.02–0.03 for a spoken lesson. That is roughly 10 times the cost of the AI itself. The cost panel shows the two costs separately.
 
 ## Deploy on Vercel
 

@@ -28,6 +28,7 @@ const KEEP_IMAGES = 1; // only the latest render is sent back to the model
 const history = []; // chat messages in OpenAI format
 let turn = null; // the reply in progress
 let speaking = false;
+let playingAudio = false; // the DeepSeek voice is playing (the mouth follows its loudness)
 let currentSpeech = "";
 let liveWrite = null; // { path, content } while a file is being written
 
@@ -51,7 +52,10 @@ const PRICES = {
   "deepseek-v4-pro": { hit: 0.044, miss: 1.32, out: 3.96 },
 };
 const costTotalEl = document.getElementById("costTotal");
-let costTotal = JSON.parse(localStorage.getItem("lt-cost") || "null") ?? { usd: 0, tokens: 0 };
+// DeepSeek text-to-speech: US$ per 10,000 characters (limited-time price; list price $0.45).
+// A Chinese character counts as 2.
+const VOICE_PRICE = 0.225;
+let costTotal = { usd: 0, tokens: 0, voice: 0, ...JSON.parse(localStorage.getItem("lt-cost") || "{}") };
 
 function isPeak(d = new Date()) {
   const day = d.getUTCDay(), h = d.getUTCHours();
@@ -77,7 +81,13 @@ function addUsage(t, model, u) {
 const fmtTok = (n) => (n >= 1e6 ? (n / 1e6).toFixed(2) + "M" : n >= 1e3 ? Math.round(n / 1e3) + "k" : String(n));
 const fmtUsd = (x) => "$" + (x < 0.01 ? x.toFixed(4) : x.toFixed(3));
 function renderCostTotal() {
-  costTotalEl.textContent = `Total cost: ${fmtUsd(costTotal.usd)} · ${fmtTok(costTotal.tokens)} tokens`;
+  costTotalEl.textContent = `Total cost: ${fmtUsd(costTotal.usd + costTotal.voice)} · AI ${fmtUsd(costTotal.usd)} (${fmtTok(costTotal.tokens)} tokens) · voice ${fmtUsd(costTotal.voice)}`;
+}
+function addVoiceCost(text) {
+  const chars = [...text].reduce((n, c) => n + (/[\u3400-\u9fff\uf900-\ufaff]/.test(c) ? 2 : 1), 0);
+  costTotal.voice += (chars / 10000) * VOICE_PRICE;
+  localStorage.setItem("lt-cost", JSON.stringify(costTotal));
+  renderCostTotal();
 }
 function showCost(t) {
   const s = t.usage;
@@ -88,7 +98,7 @@ function showCost(t) {
 }
 costTotalEl.addEventListener("click", () => {
   if (!confirm("Reset the total cost to zero?")) return;
-  costTotal = { usd: 0, tokens: 0 };
+  costTotal = { usd: 0, tokens: 0, voice: 0 };
   localStorage.setItem("lt-cost", JSON.stringify(costTotal));
   renderCostTotal();
 });
@@ -221,8 +231,15 @@ codeToggle.addEventListener("click", () => {
 
 let mouthOpen = 0;
 let mouthKick = 0;
+const level = new Uint8Array(512);
+function audioLevel() {
+  analyser.getByteTimeDomainData(level);
+  let sum = 0;
+  for (const v of level) sum += (v - 128) ** 2;
+  return Math.sqrt(sum / level.length) / 128;
+}
 (function mouthLoop(t) {
-  const target = speaking ? 4 + Math.abs(Math.sin(t / 70)) * 7 + Math.random() * 4 + mouthKick : avatarBox.dataset.state === "listening" ? 2 : 3;
+  const target = speaking && playingAudio ? 3 + Math.min(13, audioLevel() * 70) : speaking ? 4 + Math.abs(Math.sin(t / 70)) * 7 + Math.random() * 4 + mouthKick : avatarBox.dataset.state === "listening" ? 2 : 3;
   mouthKick *= 0.85;
   mouthOpen += (target - mouthOpen) * 0.35;
   mouth.setAttribute("ry", mouthOpen.toFixed(2));
@@ -238,7 +255,103 @@ let speechBusy = false;
 let speechAbort = new AbortController();
 const recentSpeech = []; // [time, text] of what the tutor said lately, to recognise its own echo
 
-function speak(text, signal, minMs = 0) {
+// The voice: DeepSeek text-to-speech (natural, ~1 s before the first sentence starts), or the
+// browser's own speech synthesis (instant, more robotic). If DeepSeek's voice fails, the browser's
+// voice reads that sentence. Each sentence's audio is fetched as soon as it is queued, and the next
+// ones while one is playing, so they follow each other without gaps.
+const voiceSel = $("voice");
+voiceSel.value = localStorage.getItem("lt-voice") || "stella";
+voiceSel.addEventListener("change", () => localStorage.setItem("lt-voice", voiceSel.value));
+let ttsAvailable = true; // false when the server has no voice (mock mode)
+const deepseekVoice = () => voiceOut.checked && ttsAvailable && voiceSel.value !== "browser";
+
+let audioCtx = null;
+let analyser = null;
+function getAudio() {
+  if (!audioCtx) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    audioCtx = new AC();
+    analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 512;
+    analyser.connect(audioCtx.destination);
+  }
+  if (audioCtx.state === "suspended") audioCtx.resume();
+  return audioCtx;
+}
+// Browsers allow sound only after a click or key press: unlock it on the first one.
+for (const ev of ["pointerdown", "keydown"]) addEventListener(ev, () => getAudio(), { passive: true });
+
+async function fetchVoice(text, signal) {
+  try {
+    const res = await fetch("/api/tts", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ text, voice: voiceSel.value }),
+      signal,
+    });
+    if (res.status === 501) ttsAvailable = false;
+    if (!res.ok) return null;
+    const bytes = await res.arrayBuffer();
+    const ctx = getAudio();
+    const n = bytes.byteLength >> 1;
+    if (!ctx || !n) return null;
+    const pcm = new DataView(bytes, 0, n * 2);
+    const buf = ctx.createBuffer(1, n, 24000); // 16-bit mono PCM at 24 kHz
+    const ch = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) ch[i] = pcm.getInt16(i * 2, true) / 32768;
+    addVoiceCost(text);
+    return buf;
+  } catch {
+    return null;
+  }
+}
+
+function prefetchVoices() {
+  if (!deepseekVoice()) return;
+  for (const item of speechQueue.slice(0, 3)) {
+    if (item.text && !item.audio) item.audio = fetchVoice(item.text, speechAbort.signal);
+  }
+}
+
+function playBuffer(buf, text, signal) {
+  return new Promise((resolve) => {
+    const src = getAudio().createBufferSource();
+    src.buffer = buf;
+    src.connect(analyser);
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      try { src.stop(); } catch {}
+      speaking = playingAudio = false;
+      lastSpokeAt = Date.now();
+      clearTimeout(safety);
+      updateStatus();
+      resolve();
+    };
+    const safety = setTimeout(finish, buf.duration * 1000 + 3000);
+    src.onended = finish;
+    signal.addEventListener("abort", finish, { once: true });
+    speaking = playingAudio = true;
+    currentSpeech = text;
+    recentSpeech.push([Date.now(), text]);
+    updateStatus();
+    src.start();
+  });
+}
+
+async function speak(item, signal, minMs = 0) {
+  if (signal.aborted) return;
+  if (item.text && (item.audio || deepseekVoice())) {
+    const buf = await (item.audio ?? fetchVoice(item.text, signal));
+    if (signal.aborted) return;
+    if (buf) return playBuffer(buf, item.text, signal);
+  }
+  return speakBrowser(item.text, signal, minMs);
+}
+
+function speakBrowser(text, signal, minMs = 0) {
   return new Promise((resolve) => {
     if (signal.aborted) return resolve();
     if (!voiceOut.checked || !("speechSynthesis" in window)) {
@@ -286,16 +399,18 @@ function sayLater(t, text, point = null) {
   text = text.replace(/[*_`#>]+/g, "").trim();
   if (!text && !point) return;
   speechQueue.push({ text, point });
+  prefetchVoices();
   if (speechBusy) return;
   speechBusy = true;
   (async () => {
     const signal = speechAbort.signal;
     while (speechQueue.length && !signal.aborted) {
       const item = speechQueue.shift();
+      prefetchVoices();
       pointing = !!item.point;
       if (item.point) await showPoint(item.point);
       if (signal.aborted) break;
-      await speak(item.text, signal, item.point ? Math.max(1800, item.text.length * 55) : 0);
+      await speak(item, signal, item.point ? Math.max(1800, item.text.length * 55) : 0);
     }
     speechBusy = false;
     pointing = false;

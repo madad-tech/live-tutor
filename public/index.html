@@ -51,7 +51,13 @@
         <button type="button" id="newLesson" title="New lesson (clears the conversation and papers)">＋</button>
         <button type="submit" id="send">Send</button>
       </div>
-      <label class="opt"><input type="checkbox" id="voiceOut" checked /> Speak answers</label>
+      <label class="opt"><input type="checkbox" id="voiceOut" checked /> Speak answers with
+        <select id="voice">
+          <option value="stella">Stella (DeepSeek)</option>
+          <option value="tide">Tide (DeepSeek)</option>
+          <option value="browser">the browser's voice</option>
+        </select>
+      </label>
       <label class="opt"><input type="checkbox" id="bargeIn" checked /> Talking interrupts the tutor</label>
       <div class="opt" id="costTotal" title="DeepSeek cost of every reply in this browser. Click to reset.">Total cost: $0.0000</div>
     </form>

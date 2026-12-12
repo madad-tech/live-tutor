@@ -1,11 +1,12 @@
 // Local dev server only (Vercel ignores this folder): serves public/ and routes POST /api/chat
-// to the same handler Vercel runs. Run: npm run dev   (or `npm run mock` to try the UI without a key)
+// and /api/tts to the same handlers Vercel runs. Run: npm run dev   (or `npm run mock` to try the UI without a key)
 import http from "node:http";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
-import { POST } from "../api/chat.js";
+import { POST as chatPOST } from "../api/chat.js";
+import { POST as ttsPOST } from "../api/tts.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(here, "..", "public");
@@ -25,7 +26,7 @@ async function serveStatic(req, res) {
   }
 }
 
-async function chat(req, res) {
+async function bridge(POST, req, res) {
   const ac = new AbortController();
   res.on("close", () => ac.abort());
   const request = new Request(`http://localhost${req.url}`, {
@@ -46,7 +47,8 @@ async function chat(req, res) {
 
 http
   .createServer((req, res) => {
-    if (req.method === "POST" && req.url === "/api/chat") return chat(req, res).catch(() => res.end());
+    if (req.method === "POST" && req.url === "/api/chat") return bridge(chatPOST, req, res).catch(() => res.end());
+    if (req.method === "POST" && req.url === "/api/tts") return bridge(ttsPOST, req, res).catch(() => res.end());
     if (req.method === "GET") return serveStatic(req, res);
     res.writeHead(405).end();
   })

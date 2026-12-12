@@ -50,6 +50,7 @@ main { display: flex; height: 100vh; gap: 12px; padding: 12px; }
 #send { margin-left: auto; background: #1d3557; color: #fff; font-size: 15px; }
 #mic.on { background: #2a9d8f; color: #fff; }
 .opt { display: block; font-size: 13px; opacity: .8; }
+#voice { font: inherit; font-size: 12px; border: 1px solid #ccd; border-radius: 6px; padding: 1px 2px; background: #fff; color: inherit; }
 #costTotal { cursor: pointer; margin-top: 4px; font-variant-numeric: tabular-nums; }
 .msg.cost { font-size: 11px; opacity: .6; text-align: right; background: none; padding: 0 4px; }
 
