@@ -35,7 +35,7 @@ A staged lesson costs about $0.003 and a drawing about $0.002.
 
 **Lessons are saved** in the browser (conversation and papers), so a reload keeps them. **＋** starts a new lesson. **⬇** downloads the paper on the board as a picture (PNG, 2000×1200), or as the HTML file while the `</>` code view is open. Papers are always laid out at 1000×600 and scaled to fit, so they look the same on a phone.
 
-**Cost.** After each reply, a small line shows the steps, input tokens (and how many were cached), output tokens and the AI's price. The side panel shows the total for this browser, AI and voice; click it to reset. Prices come from DeepSeek's price list (off-peak is half price) and are set in `PRICES` in `public/app.js`. A reply you interrupt shows only the steps that finished.
+**Cost.** After each reply, a small line shows the steps, input tokens (and how many were cached), output tokens and the AI's price. The side panel shows the total for this browser, AI and voice; click it to reset. Prices come from DeepSeek's price list (off-peak is half price) and are set in `api/_lib.js`; the server adds the cost to each answer. A reply you interrupt shows only the steps that finished.
 
 Voice in uses the browser's Web Speech API (🎤, hands-free; Chrome, Edge and Safari).
 
@@ -56,8 +56,25 @@ Optional environment variables:
 |---|---|---|
 | `MODEL` | `deepseek-chat` | DeepSeek model to use. It must accept images, or `view_file` can't work |
 | `MOCK` | (unset) | `1` plays a canned demo (draws a sunset) without calling the API |
+| `ADMIN_PASSWORD` | (unset) | Password for the admin page at `/admin`. Without it the admin page is off |
+| `DAILY_LIMIT_USD` | (unset) | Spending limit per day (UTC), AI and voice together, e.g. `2`. Once it's reached, the tutor answers that it's out of budget until tomorrow and the voice falls back to the browser's free voice. Needs the storage below |
+| `ACCESS_CODE` | (unset) | If set, the app asks for this code once (it's kept in the browser) and refuses requests without it. Without it, anyone with the link can use your DeepSeek account |
 
 Each push to `main` redeploys automatically.
+
+## Admin page
+
+Open `/admin` (for example `https://your-app.vercel.app/admin`) and sign in with `ADMIN_PASSWORD`. It shows:
+- **costs:** today, the last 30 days, and a chart per day split into AI and voice, with the numbers as a table;
+- **usage:** conversations and AI requests per day, tokens and how many were cached, and errors;
+- **conversations:** the last 100, with their first message, number of requests, cost and errors;
+- **every step of a conversation:** what the tutor said, each tool call (`write_file`, `edit_file`, `read_file`, `view_file`, `point`) with its arguments and the result the app sent back (errors in red), timings, tokens and the cost of each step. A written page can be previewed, and an edit shows what it replaced.
+
+It refreshes every 5 seconds while open, so you can watch conversations live.
+
+The data is kept in an **Upstash Redis** database, which has a free plan. To add one: in your Vercel project open **Storage** → **Create Database** → **Upstash for Redis**, connect it to this project, then redeploy. Vercel adds `KV_REST_API_URL` and `KV_REST_API_TOKEN` itself. Without a database nothing is recorded, and the admin page says so. Running locally, the data is kept in memory.
+
+Privacy: conversations (what users typed or said, and what the tutor wrote) are stored for 30 days, then deleted automatically. Daily totals are kept for 400 days.
 
 ## Run locally
 
@@ -74,4 +91,4 @@ Open http://localhost:3000. To try the UI without a key, run `npm run mock`.
 - `view_file` screenshots work in Chrome and Edge. Other browsers may not allow the capture; the AI is then told it can't see the page and carries on.
 
 - Use headphones for the smoothest barge-in. On speakers, the app ignores words that match what the tutor is saying, and you can turn off "Talking interrupts the tutor".
-- 🧽 clears the board.
+- **＋** starts a new lesson.

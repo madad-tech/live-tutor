@@ -45,64 +45,70 @@ function updateStatus() {
 
 // ---------- chat log ----------
 // ---- Cost ----
-// DeepSeek prices in US$ per 1M tokens at peak time (api-docs.deepseek.com/quick_start/pricing).
-// Off-peak is half price. Peak: 01:00-04:00 and 06:00-10:00 UTC, Monday to Friday.
-const PRICES = {
-  "deepseek-flash": { hit: 0.006, miss: 0.3, out: 1.2 },
-  "deepseek-v4-pro": { hit: 0.044, miss: 1.32, out: 3.96 },
-};
+// Prices live on the server (api/_lib.js): it adds the cost of each step to the stream, and of
+// each spoken sentence in a response header.
 const costTotalEl = document.getElementById("costTotal");
-// DeepSeek text-to-speech: US$ per 10,000 characters (limited-time price; list price $0.45).
-// A Chinese character counts as 2.
-const VOICE_PRICE = 0.225;
 let costTotal = { usd: 0, tokens: 0, voice: 0, ...JSON.parse(localStorage.getItem("lt-cost") || "{}") };
+const saveCost = () => (localStorage.setItem("lt-cost", JSON.stringify(costTotal)), renderCostTotal());
 
-function isPeak(d = new Date()) {
-  const day = d.getUTCDay(), h = d.getUTCHours();
-  return day >= 1 && day <= 5 && ((h >= 1 && h < 4) || (h >= 6 && h < 10));
-}
 function newUsage() {
-  return { steps: 0, hit: 0, miss: 0, out: 0, usd: 0, unknown: false };
+  return { steps: 0, hit: 0, miss: 0, out: 0, usd: 0 };
 }
-function addUsage(t, model, u) {
+function addUsage(t, u) {
   const hit = u.prompt_cache_hit_tokens ?? u.prompt_tokens_details?.cached_tokens ?? 0;
   const miss = u.prompt_cache_miss_tokens ?? Math.max(0, (u.prompt_tokens ?? 0) - hit);
   const out = u.completion_tokens ?? 0;
-  const p = PRICES[model] ?? PRICES[Object.keys(PRICES).find((k) => model?.startsWith(k))];
-  const usd = p ? ((hit * p.hit + miss * p.miss + out * p.out) / 1e6) * (isPeak() ? 1 : 0.5) : 0;
   const s = t.usage;
-  s.steps++; s.hit += hit; s.miss += miss; s.out += out; s.usd += usd;
-  if (!p) s.unknown = true;
-  costTotal.usd += usd;
+  s.steps++; s.hit += hit; s.miss += miss; s.out += out;
   costTotal.tokens += hit + miss + out;
-  localStorage.setItem("lt-cost", JSON.stringify(costTotal));
-  renderCostTotal();
+  saveCost();
+}
+function addCost(t, usd) {
+  t.usage.usd += usd;
+  costTotal.usd += usd;
+  saveCost();
 }
 const fmtTok = (n) => (n >= 1e6 ? (n / 1e6).toFixed(2) + "M" : n >= 1e3 ? Math.round(n / 1e3) + "k" : String(n));
 const fmtUsd = (x) => "$" + (x < 0.01 ? x.toFixed(4) : x.toFixed(3));
 function renderCostTotal() {
   costTotalEl.textContent = `Total cost: ${fmtUsd(costTotal.usd + costTotal.voice)} · AI ${fmtUsd(costTotal.usd)} (${fmtTok(costTotal.tokens)} tokens) · voice ${fmtUsd(costTotal.voice)}`;
 }
-function addVoiceCost(text) {
-  const chars = [...text].reduce((n, c) => n + (/[\u3400-\u9fff\uf900-\ufaff]/.test(c) ? 2 : 1), 0);
-  costTotal.voice += (chars / 10000) * VOICE_PRICE;
-  localStorage.setItem("lt-cost", JSON.stringify(costTotal));
-  renderCostTotal();
+function addVoiceCost(usd) {
+  costTotal.voice += usd || 0;
+  saveCost();
 }
 function showCost(t) {
   const s = t.usage;
   if (!s || t.costShown || !s.steps) return;
   t.costShown = true;
   const input = s.hit + s.miss;
-  addMsg("cost", `${s.steps} step${s.steps > 1 ? "s" : ""} · ${fmtTok(input)} in (${fmtTok(s.hit)} cached) · ${fmtTok(s.out)} out · ${s.unknown ? "price unknown" : fmtUsd(s.usd)}`);
+  addMsg("cost", `${s.steps} step${s.steps > 1 ? "s" : ""} · ${fmtTok(input)} in (${fmtTok(s.hit)} cached) · ${fmtTok(s.out)} out · ${fmtUsd(s.usd)}`);
 }
 costTotalEl.addEventListener("click", () => {
   if (!confirm("Reset the total cost to zero?")) return;
   costTotal = { usd: 0, tokens: 0, voice: 0 };
-  localStorage.setItem("lt-cost", JSON.stringify(costTotal));
-  renderCostTotal();
+  saveCost();
 });
 renderCostTotal();
+
+// ---- talking to the server ----
+// Each conversation has an id, so the admin page can group its steps.
+let lessonId = crypto.randomUUID();
+// If the app has an access code (ACCESS_CODE on the server), ask for it once and keep it.
+async function api(url, body, signal) {
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-access-code": localStorage.getItem("lt-access") ?? "" },
+      body: JSON.stringify({ ...body, session: lessonId }),
+      signal,
+    });
+    if (res.status !== 401 || attempt > 2) return res;
+    const code = prompt(attempt ? "That code didn't work. Access code:" : "This tutor needs an access code:");
+    if (code == null) return res;
+    localStorage.setItem("lt-access", code.trim());
+  }
+}
 
 function addMsg(cls, text = "") {
   const el = document.createElement("div");
@@ -284,12 +290,7 @@ for (const ev of ["pointerdown", "keydown"]) addEventListener(ev, () => getAudio
 
 async function fetchVoice(text, signal) {
   try {
-    const res = await fetch("/api/tts", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ text, voice: voiceSel.value }),
-      signal,
-    });
+    const res = await api("/api/tts", { text, voice: voiceSel.value }, signal);
     if (res.status === 501) ttsAvailable = false;
     if (!res.ok) return null;
     const bytes = await res.arrayBuffer();
@@ -300,7 +301,7 @@ async function fetchVoice(text, signal) {
     const buf = ctx.createBuffer(1, n, 24000); // 16-bit mono PCM at 24 kHz
     const ch = buf.getChannelData(0);
     for (let i = 0; i < n; i++) ch[i] = pcm.getInt16(i * 2, true) / 32768;
-    addVoiceCost(text);
+    addVoiceCost(Number(res.headers.get("x-cost")));
     return buf;
   } catch {
     return null;
@@ -483,12 +484,7 @@ const ACTIVITY = { write_file: "Drawing", edit_file: "Editing", read_file: "Read
 async function streamStep(t) {
   const msg = { content: "", tool_calls: [], finish: null };
   t.partial = msg;
-  const res = await fetch("/api/chat", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ messages: history }),
-    signal: t.controller.signal,
-  });
+  const res = await api("/api/chat", { messages: history }, t.controller.signal);
   if (!res.ok || !res.body) throw new Error(`server said ${res.status} ${(await res.text().catch(() => "")).slice(0, 120)}`);
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
   let buf = "";
@@ -505,7 +501,8 @@ async function streamStep(t) {
       if (data === "[DONE]") continue;
       let chunk;
       try { chunk = JSON.parse(data); } catch { continue; }
-      if (chunk.usage) addUsage(t, chunk.model, chunk.usage);
+      if (chunk.usage) addUsage(t, chunk.usage);
+      if (chunk.lt?.cost != null) addCost(t, chunk.lt.cost);
       const choice = chunk.choices?.[0];
       if (!choice) continue;
       const d = choice.delta ?? {};
@@ -613,7 +610,7 @@ function saveLesson() {
   compactHistory();
   const log = [...logEl.children].filter((e) => !e.classList.contains("interim")).map((e) => [e.className.replace(/^msg ?/, ""), e.textContent]);
   try {
-    localStorage.setItem("lt-lesson", JSON.stringify({ history, papers: exportPapers(), log }));
+    localStorage.setItem("lt-lesson", JSON.stringify({ id: lessonId, history, papers: exportPapers(), log }));
   } catch (e) {
     console.warn("Could not save the lesson:", e);
   }
@@ -624,6 +621,7 @@ function loadLesson() {
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem("lt-lesson") || "null"); } catch {}
   if (!saved?.history?.length) return addMsg("tutor", GREETING);
+  if (saved.id) lessonId = saved.id;
   history.push(...saved.history);
   for (const [cls, text] of saved.log ?? []) addMsg(cls, text);
   importPapers(saved.papers);
@@ -633,6 +631,7 @@ $("newLesson").addEventListener("click", () => {
   if (history.length && !confirm("Start a new lesson? This conversation and its papers will be cleared.")) return;
   interrupt();
   history.length = 0;
+  lessonId = crypto.randomUUID();
   importPapers({ files: [] });
   logEl.replaceChildren();
   addMsg("tutor", GREETING);

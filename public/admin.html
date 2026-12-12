@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex" />
+<title>Live Tutor · Admin</title>
+<link rel="stylesheet" href="admin.css" />
+</head>
+<body>
+<header class="top">
+  <h1>Live Tutor <span>Admin</span></h1>
+  <div class="spacer"></div>
+  <span id="storeBadge" class="badge"></span>
+  <label class="auto"><input type="checkbox" id="auto" checked /> Live (every 5 s)</label>
+  <button id="refresh" type="button">Refresh</button>
+  <button id="logout" type="button">Log out</button>
+</header>
+
+<section id="login" class="card login" hidden>
+  <h2>Sign in</h2>
+  <p>Enter the admin password (the <code>ADMIN_PASSWORD</code> environment variable).</p>
+  <form id="loginForm">
+    <input id="password" type="password" autocomplete="current-password" placeholder="Password" />
+    <button type="submit">Sign in</button>
+  </form>
+  <p id="loginError" class="error"></p>
+</section>
+
+<main id="app" hidden>
+  <p id="notice" class="notice" hidden></p>
+
+  <section class="tiles" id="tiles"></section>
+
+  <section class="card">
+    <div class="cardHead">
+      <h2>Cost per day <span class="muted">last 30 days, US$</span></h2>
+      <div class="legend"><span class="key ai"></span>AI <span class="key voice"></span>Voice</div>
+    </div>
+    <div id="chart" class="chart"></div>
+    <details class="tableView">
+      <summary>Show as a table</summary>
+      <div class="scroll"><table id="dayTable"></table></div>
+    </details>
+  </section>
+
+  <section class="split">
+    <section class="card list">
+      <div class="cardHead"><h2>Conversations <span class="muted">last 30 days</span></h2></div>
+      <div class="scroll"><table id="sessions"></table></div>
+    </section>
+    <section class="card detail" id="detail">
+      <p class="muted empty">Pick a conversation to see every step: what was sent to the AI, what it answered, each tool call and the result it got back.</p>
+    </section>
+  </section>
+</main>
+
+<div id="tip" class="tip" hidden></div>
+<script type="module" src="admin.js"></script>
+</body>
+</html>

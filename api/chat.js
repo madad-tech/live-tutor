@@ -3,6 +3,8 @@
 // The browser runs the tools and calls this again until the tutor is done.
 // Runs as a Vercel Function; scripts/dev-server.mjs reuses it for local development.
 
+import { tokenCost, newInput, recordStep, overLimit, accessOk, validSession } from "./_lib.js";
+
 const API_URL = process.env.DEEPSEEK_BASE_URL || "https://api.deepseek.com/chat/completions";
 const MODEL = process.env.MODEL || "deepseek-chat"; // must accept images for view_file
 const MOCK = process.env.MOCK === "1";
@@ -164,6 +166,9 @@ function cleanMessages(list) {
 const sse = (obj) => `data: ${JSON.stringify(obj)}\n\n`;
 const sayChunk = (text) => sse({ choices: [{ index: 0, delta: { content: text }, finish_reason: "stop" }] }) + "data: [DONE]\n\n";
 
+// Pretend usage, so the cost display and the admin page can be tried in mock mode.
+const MOCK_USAGE = sse({ choices: [], model: "deepseek-flash", usage: { prompt_tokens: 3000, completion_tokens: 400, prompt_cache_hit_tokens: 2500, prompt_cache_miss_tokens: 500 } });
+
 // Canned demo for trying the UI without a key: writes a paper, views it, then explains.
 function* mockEvents(messages) {
   const last = messages.at(-1);
@@ -191,13 +196,14 @@ function* mockEvents(messages) {
       yield sse({ choices: [{ index: 0, delta: { tool_calls: [{ index: 0, ...(i ? {} : { id: "mock_w", type: "function" }), function: { ...(i ? {} : { name: "write_file" }), arguments: args.slice(i, i + 12) } }] } }] });
     }
     yield sse({ choices: [{ index: 0, delta: { tool_calls: [{ index: 1, id: "mock_v", type: "function", function: { name: "view_file", arguments: '{"path":"sunset.html"}' } }] } }] });
-    yield sse({ choices: [{ index: 0, delta: {}, finish_reason: "tool_calls" }] }) + "data: [DONE]\n\n";
+    yield sse({ choices: [{ index: 0, delta: {}, finish_reason: "tool_calls" }] }) + MOCK_USAGE + "data: [DONE]\n\n";
   } else {
-    yield sayChunk("There it is: a warm sun over green hills. Ask me anything!");
+    yield MOCK_USAGE + sayChunk("There it is: a warm sun over green hills. Ask me anything!");
   }
 }
 
 export async function POST(request) {
+  if (!accessOk(request)) return new Response("access code required", { status: 401 });
   const raw = await request.text();
   if (raw.length > MAX_BODY) return new Response("conversation too large", { status: 413 });
   let body;
@@ -206,22 +212,31 @@ export async function POST(request) {
   if (!messages) return new Response("no messages", { status: 400 });
 
   const headers = { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-cache, no-transform", "x-accel-buffering": "no" };
+  const session = validSession(body?.session);
+  const country = request.headers.get("x-vercel-ip-country") || "";
+  const started = Date.now();
+  // Everything about this step goes to the admin page (when storage is set up).
+  const record = (step) =>
+    recordStep(session, { t: started, ms: Date.now() - started, model: MODEL, input: newInput(messages), ...step }, country).catch((e) => console.error("record:", e.message));
+
+  if (await overLimit()) {
+    const say = "Today's spending limit for this app has been reached. Please come back tomorrow.";
+    await record({ output: { content: say, tool_calls: [] }, error: "daily limit reached" });
+    return new Response(sayChunk(say), { headers });
+  }
 
   if (MOCK) {
     const encoder = new TextEncoder();
     const it = mockEvents(messages);
-    return new Response(new ReadableStream({
+    const mock = new ReadableStream({
       async pull(controller) {
         const { value, done } = it.next();
         if (done) return controller.close();
         controller.enqueue(encoder.encode(value));
         await new Promise((r) => setTimeout(r, 15));
       },
-    }), { headers });
-  }
-
-  if (!process.env.DEEPSEEK_API_KEY) {
-    return new Response(sayChunk("My API key is missing. Add DEEPSEEK_API_KEY in the server settings and redeploy."), { headers });
+    });
+    return relay(mock, new AbortController(), record, started, headers);
   }
 
   const upstream = new AbortController();
@@ -243,6 +258,7 @@ export async function POST(request) {
     });
   } catch (err) {
     console.error(err);
+    await record({ output: { content: "", tool_calls: [] }, error: `unreachable: ${err.message}` });
     return new Response(sayChunk("I couldn't reach the AI service. Please try again."), { headers });
   }
 
@@ -254,24 +270,88 @@ export async function POST(request) {
       : res.status === 402 ? "The DeepSeek account is out of balance. Top it up and try again."
       : res.status === 429 ? "I'm getting too many requests right now, try again in a moment."
       : `The AI service returned an error (${res.status}).`;
+    await record({ output: { content: "", tool_calls: [] }, error: `DeepSeek ${res.status}: ${detail}` });
     return new Response(sayChunk(msg), { headers });
   }
 
-  // Pass DeepSeek's stream straight through; stop it if the user interrupts.
-  const reader = res.body.getReader();
+  return relay(res.body, upstream, record, started, headers);
+}
+
+// Pass the stream straight through, reading it on the way to record the step and to add its
+// cost (from the server's price list) after the usage. Stop it if the user interrupts.
+function relay(body, upstream, record, started, headers) {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  const encoder = new TextEncoder();
+  const out = { content: "", tool_calls: [] };
+  let buf = "", usage = null, model = MODEL, finish = null, firstMs = null, recorded = false;
+  const parse = (line) => {
+    if (!line.startsWith("data:")) return null;
+    const data = line.slice(5).trim();
+    if (data === "[DONE]") return null;
+    let chunk;
+    try { chunk = JSON.parse(data); } catch { return null; }
+    firstMs ??= Date.now() - started;
+    if (chunk.model) model = chunk.model;
+    const choice = chunk.choices?.[0];
+    const d = choice?.delta ?? {};
+    if (d.content) out.content += d.content;
+    for (const tc of d.tool_calls ?? []) {
+      const c = (out.tool_calls[tc.index ?? 0] ??= { id: "", name: "", arguments: "" });
+      if (tc.id) c.id = tc.id;
+      if (tc.function?.name) c.name += tc.function.name;
+      if (tc.function?.arguments) c.arguments += tc.function.arguments;
+    }
+    if (choice?.finish_reason) finish = choice.finish_reason;
+    if (chunk.usage) {
+      usage = chunk.usage;
+      return sse({ choices: [], lt: { cost: tokenCost(model, usage).usd } });
+    }
+    return null;
+  };
+  const finishRecord = async (interrupted) => {
+    if (recorded) return;
+    recorded = true;
+    const c = usage ? tokenCost(model, usage) : null;
+    await record({
+      model,
+      firstMs,
+      finish,
+      interrupted: interrupted || undefined,
+      usage: c && { hit: c.hit, miss: c.miss, out: c.out },
+      cost: c?.usd ?? 0,
+      output: { content: out.content, tool_calls: out.tool_calls.filter(Boolean).map((t) => ({ ...t, arguments: t.arguments.length > 60000 ? t.arguments.slice(0, 60000) + " …(cut)" : t.arguments })) },
+    });
+  };
   return new Response(new ReadableStream({
     async pull(controller) {
       try {
         const { value, done } = await reader.read();
-        if (done) return controller.close();
-        controller.enqueue(value);
+        if (done) {
+          if (buf) controller.enqueue(encoder.encode(buf));
+          await finishRecord(false);
+          return controller.close();
+        }
+        // Forward whole lines only, so the added cost line never lands inside another line.
+        buf += decoder.decode(value, { stream: true });
+        let nl, text = "";
+        while ((nl = buf.indexOf("\n")) >= 0) {
+          const line = buf.slice(0, nl + 1);
+          buf = buf.slice(nl + 1);
+          text += line;
+          const extra = parse(line.trim());
+          if (extra) text += extra;
+        }
+        if (text) controller.enqueue(encoder.encode(text));
       } catch (err) {
         if (!upstream.signal.aborted) console.error(err);
+        await finishRecord(true);
         try { controller.close(); } catch {}
       }
     },
-    cancel() {
+    async cancel() {
       upstream.abort();
+      await finishRecord(true);
     },
   }), { headers });
 }

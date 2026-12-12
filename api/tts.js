@@ -2,17 +2,22 @@
 // Body: { text, voice }. Returns raw 16-bit mono PCM at 24 kHz, streamed as it is made.
 // The API key stays on the server.
 
+import { voiceCost, recordVoice, overLimit, accessOk, validSession } from "./_lib.js";
+
 const TTS_URL = process.env.DEEPSEEK_TTS_URL || "https://api.deepseek.com/v1/tools/tts";
 const VOICES = ["stella", "tide"];
 const MAX_TEXT = 1000; // one sentence or so; DeepSeek bills per character
 
 export async function POST(request) {
+  if (!accessOk(request)) return new Response("access code required", { status: 401 });
   if (process.env.MOCK === "1") return new Response("no voice in mock mode", { status: 501 });
   let body;
   try { body = JSON.parse(await request.text()); } catch { return new Response("bad json", { status: 400 }); }
   const text = typeof body?.text === "string" ? body.text.trim() : "";
   if (!text || text.length > MAX_TEXT) return new Response("text must be 1 to 1000 characters", { status: 400 });
   const voice = VOICES.includes(body.voice) ? body.voice : "stella";
+  // Over the daily limit, the app falls back to the browser's free voice.
+  if (await overLimit()) return new Response("daily limit reached", { status: 429 });
 
   const upstream = new AbortController();
   request.signal.addEventListener("abort", () => upstream.abort());
@@ -33,5 +38,7 @@ export async function POST(request) {
     console.error("TTS", res.status, detail.slice(0, 300));
     return new Response(`voice service said ${res.status}`, { status: res.status === 429 ? 429 : 502 });
   }
-  return new Response(res.body, { headers: { "content-type": "audio/pcm", "cache-control": "no-store", "x-audio-rate": "24000" } });
+  const cost = voiceCost(text);
+  await recordVoice(validSession(body.session), cost.chars, cost.usd).catch((e) => console.error("record:", e.message));
+  return new Response(res.body, { headers: { "content-type": "audio/pcm", "cache-control": "no-store", "x-audio-rate": "24000", "x-cost": String(cost.usd) } });
 }

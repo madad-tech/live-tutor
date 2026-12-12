@@ -7,6 +7,9 @@ import { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { POST as chatPOST } from "../api/chat.js";
 import { POST as ttsPOST } from "../api/tts.js";
+import { GET as adminGET } from "../api/admin.js";
+
+process.env.LT_DEV ??= "1"; // keep the admin page's data in memory while developing
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(here, "..", "public");
@@ -15,7 +18,7 @@ const MIME = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css
 
 async function serveStatic(req, res) {
   const urlPath = new URL(req.url, "http://x").pathname;
-  const file = path.normalize(path.join(PUBLIC, urlPath === "/" ? "index.html" : urlPath));
+  const file = path.normalize(path.join(PUBLIC, urlPath === "/" ? "index.html" : path.extname(urlPath) ? urlPath : urlPath + ".html"));
   if (!file.startsWith(PUBLIC)) return res.writeHead(403).end();
   try {
     const body = await fs.readFile(file);
@@ -30,10 +33,9 @@ async function bridge(POST, req, res) {
   const ac = new AbortController();
   res.on("close", () => ac.abort());
   const request = new Request(`http://localhost${req.url}`, {
-    method: "POST",
+    method: req.method,
     headers: req.headers,
-    body: Readable.toWeb(req),
-    duplex: "half",
+    ...(req.method === "POST" ? { body: Readable.toWeb(req), duplex: "half" } : {}),
     signal: ac.signal,
   });
   const response = await POST(request);
@@ -49,6 +51,7 @@ http
   .createServer((req, res) => {
     if (req.method === "POST" && req.url === "/api/chat") return bridge(chatPOST, req, res).catch(() => res.end());
     if (req.method === "POST" && req.url === "/api/tts") return bridge(ttsPOST, req, res).catch(() => res.end());
+    if (req.method === "GET" && req.url.startsWith("/api/admin")) return bridge(adminGET, req, res).catch(() => res.end());
     if (req.method === "GET") return serveStatic(req, res);
     res.writeHead(405).end();
   })
