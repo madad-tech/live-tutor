@@ -2,7 +2,7 @@
 // The AI talks (its text is spoken) and draws by writing HTML "papers" with tools,
 // like a coding agent: write_file, read_file, edit_file, view_file. The tools run here,
 // in the browser, and you watch each paper being written live.
-import { runTool, listFiles, getFile, getActive, setActive, onPapersChange, paperDoc, partialJsonString, countMatches, forgetReads, exportPapers, importPapers, paperImage } from "./papers.js";
+import { runTool, listFiles, getFile, getActive, setActive, onPapersChange, paperDoc, partialJsonString, countMatches, forgetReads, exportPapers, importPapers, paperImage, emptySpots } from "./papers.js";
 
 const $ = (id) => document.getElementById(id);
 const avatarBox = $("avatarBox");
@@ -561,6 +561,7 @@ async function runCall(t, call) {
   updateStatus();
   if (name === "write_file" && liveWrite?.path === args?.path) liveWrite = null;
   if (name === "point" && args?.final === true) call.final = true;
+  if ((name === "write_file" || name === "edit_file") && args?.path) t.touched.add(args.path);
   call.result = !args
     ? { text: "Error: the tool arguments were not valid JSON (the output may have been cut off). Try again; split very large drawings into a smaller write_file plus edit_file calls." }
     : name === "point"
@@ -592,13 +593,14 @@ function compactHistory() {
     for (const c of m.tool_calls ?? []) {
       let a;
       try { a = JSON.parse(c.function.arguments); } catch { continue; }
+      // Keep only the file name: a placeholder in place of the text gets copied by the model
+      // as if it were a real page.
       let changed = false;
-      if (c.function.name === "write_file" && typeof a.content === "string" && !a.content.startsWith("(omitted")) {
-        a.content = `(omitted: ${a.content.split("\n").length} lines)`;
+      if (c.function.name === "write_file" && "content" in a) { delete a.content; changed = true; }
+      if (c.function.name === "edit_file" && [a.old_string, a.new_string].some((v) => typeof v !== "string" || v.length > 200 || v.startsWith("(omitted"))) {
+        delete a.old_string;
+        delete a.new_string;
         changed = true;
-      }
-      for (const k of ["old_string", "new_string"]) {
-        if (typeof a[k] === "string" && a[k].length > 200) { a[k] = "(omitted)"; changed = true; }
       }
       if (changed) c.function.arguments = JSON.stringify(a);
     }
@@ -623,6 +625,7 @@ function loadLesson() {
   if (!saved?.history?.length) return addMsg("tutor", GREETING);
   if (saved.id) lessonId = saved.id;
   history.push(...saved.history);
+  compactHistory(); // also converts lessons saved in the older format
   for (const [cls, text] of saved.log ?? []) addMsg(cls, text);
   importPapers(saved.papers);
 }
@@ -665,7 +668,7 @@ async function ask(userText) {
   history.push({ role: "user", content: userText });
   addMsg("user", userText);
 
-  const t = { controller: new AbortController(), bubble: null, activity: null, speechBuf: "", partial: null, usage: newUsage(), exec: Promise.resolve() };
+  const t = { controller: new AbortController(), bubble: null, activity: null, speechBuf: "", partial: null, usage: newUsage(), exec: Promise.resolve(), touched: new Set(), nagged: false };
   turn = t;
   updateStatus();
 
@@ -689,6 +692,20 @@ async function ask(userText) {
       }
       assistant.tool_calls = msg.tool_calls.map(cleanCall);
       history.push(assistant);
+      // The AI marked its last point as final and everything worked: the reply ends, with no extra
+      // request. Unless a paper still has empty spots for stages it hasn't drawn yet: then it's told.
+      let endReply = msg.tool_calls.some((c) => c.final) && msg.tool_calls.every((c) => c.result?.ok);
+      if (endReply && !t.nagged) {
+        const spots = [];
+        for (const path of t.touched) for (const id of await emptySpots(path)) spots.push(`#${id} in ${path}`);
+        if (turn !== t) return;
+        if (spots.length) {
+          t.nagged = true;
+          endReply = false;
+          const last = msg.tool_calls.findLast((c) => c.final);
+          last.result = { text: `Not finished: these parts are still empty: ${spots.slice(0, 8).join(", ")}. Fill them with edit_file and explain them with point (final: true on the very last point), or remove them.` };
+        }
+      }
       const renders = [];
       for (const call of msg.tool_calls) {
         const result = call.result ?? { text: "Not run." };
@@ -710,8 +727,7 @@ async function ask(userText) {
         });
       }
       pruneImages();
-      // The AI marked its last point as final and everything worked: the reply ends, no extra request.
-      if (msg.tool_calls.some((c) => c.final) && msg.tool_calls.every((c) => c.result?.ok)) break;
+      if (endReply) break;
     }
   } catch (err) {
     if (turn !== t) return;

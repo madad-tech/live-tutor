@@ -89,6 +89,7 @@ if(d.type==="lt-point")return parent.postMessage({type:"lt-result",id:d.id,count
 if(d.type==="lt-clear")return clr();
 await new Promise(r=>setTimeout(r,50));
 if(d.type==="lt-errors")return parent.postMessage({type:"lt-result",id:d.id,errors:errs.slice(0,10)},"*");
+if(d.type==="lt-empty"){const ids=[...document.querySelectorAll("[id]")].filter(e=>!e.childElementCount&&!e.textContent.trim()&&!/^(img|canvas|input|textarea|video|audio|iframe|use|image|br|hr|stop|path|circle|rect|ellipse|line|polyline|polygon|text|tspan)$/i.test(e.tagName)&&(e.tagName.toLowerCase()==="g"||(()=>{const r=e.getBoundingClientRect();return r.width*r.height===0})())).map(e=>e.id);return parent.postMessage({type:"lt-result",id:d.id,ids},"*")}
 if(d.type==="lt-count"){let n=-1;try{n=document.querySelectorAll(d.selector).length}catch(_){}return parent.postMessage({type:"lt-result",id:d.id,count:n},"*")}
 const de=document.documentElement,W=de.clientWidth||1000,H=de.clientHeight||600,clone=de.cloneNode(true);
 const src=[...document.querySelectorAll("canvas")],dst=[...clone.querySelectorAll("canvas")];
@@ -202,6 +203,18 @@ export async function paperImage(path) {
   return captureToJpeg(await inspectPage(content, "lt-snap"), "image/png", 2);
 }
 
+// Empty placeholders left in a paper (an empty <g id="..."> or an empty, zero-size element with
+// an id, after its scripts ran): stages the AI announced but hasn't drawn.
+export async function emptySpots(path) {
+  const content = files.get(normPath(path));
+  if (content == null) return [];
+  try {
+    return (await inspectPage(content, "lt-empty")).ids ?? [];
+  } catch {
+    return [];
+  }
+}
+
 // ---------- tools ----------
 
 const withLineNumbers = (text) => text.split("\n").map((l, i) => `${String(i + 1).padStart(4)}| ${l}`).join("\n");
@@ -216,6 +229,7 @@ export const tools = {
     if (!path) return { text: "Error: path is required." };
     if (typeof content !== "string") return { text: "Error: content must be a string." };
     if (!/\.html?$/.test(path)) return { text: "Error: papers are HTML pages; use a path ending in .html." };
+    if (content.trim().length < 80 || !/<[a-z!]/i.test(content)) return { text: "Error: content must be the complete HTML page, written out in full. (Pages from earlier replies are not shown in the conversation to save space; that doesn't mean they can be referred to.) Nothing was written." };
     if (content.length > 400_000) return { text: "Error: file too large (max 400 KB)." };
     setFile(path, content);
     readAt.set(path, version.get(path)); // it knows exactly what it just wrote
