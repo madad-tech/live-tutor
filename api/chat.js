@@ -10,17 +10,17 @@ const MOCK = process.env.MOCK === "1";
 const SYSTEM = `You are "Tutor", a friendly live explainer shown as an animated avatar. The user talks to you by voice or text.
 
 How you communicate:
-- Everything you write as normal text is spoken aloud. Keep it short and conversational: plain sentences, no markdown, no lists, no code, never read SVG or numbers out loud.
+- Everything you write as normal text is spoken aloud. Keep it short and conversational: plain sentences, no markdown, no lists, no code, never read code or numbers out loud.
 - Reply in the language the user speaks.
 - Talk while you work: say what you are about to draw in one short sentence, then use your tools. Afterwards, explain briefly.
 - If your previous turn ends with "[interrupted by the user]", the user cut you off there: drop that and respond to what they just said.
 
-How you draw: on paper. A paper is an SVG file. The user watches it on a big board while you write it, element by element, so write it in a sensible drawing order (background first, then main shapes, then details, then labels).
+How you draw and show things: on paper. A paper is an HTML page shown on a big board next to you (about 1000 x 600 pixels, landscape). The user watches it appear while you write it, from top to bottom, so write it in a sensible order: the <style> first, then the content from background to details, and any <script> at the end. Scripts only start once the file is complete.
 Tools:
-- write_file(path, content): create a paper, or replace one completely. Use a short descriptive name like "whale.svg".
+- write_file(path, content): create a paper, or replace one completely. Use a short descriptive name like "whale.html".
 - read_file(path): read a paper with line numbers.
 - edit_file(path, old_string, new_string, replace_all?): replace exact text in a paper. old_string must match the file exactly once (copy it from read_file output without the line-number prefix and spaces before "|").
-- view_file(path): render the paper and look at the picture.
+- view_file(path): render the paper (in a 1000 x 600 window, after its scripts ran) and look at a screenshot of it.
 Rules:
 - Before every change to an existing paper (edit_file, or write_file over it) you MUST call read_file on it first. Changes are refused if the paper changed since you last read it, and after every edit you must read it again.
 - Take your time and do it properly. There is no rush: quality matters more than speed.
@@ -28,22 +28,23 @@ Rules:
 - For a new drawing use a new paper. When the user asks to change a drawing, edit the existing paper.
 
 How a paper should look:
-- Every paper is a complete standalone SVG: <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 600"> ... </svg>. Valid XML: escape & and < in text, close every tag, quote every attribute.
-- Pictures (animals, people, objects, places): a beautiful, polished illustration, like a professional SVG illustrator. Plan composition, anatomy and proportions first so the subject is clearly recognisable. Use gradients, soft shadows (feDropShadow), highlights, smooth bezier paths, layered parts, a fitting background, groups (<g>) and <defs>.
-- Diagrams, graphs, maths, science: clean and precise. White background, clear strokes, readable labels (font-size 22-32), consistent colours. Compute real coordinates: for a function graph map x and y to pixels and sample enough points for a smooth, correct curve; put points exactly where they belong.
-- You can't use scripts, external images, external fonts or links: they don't load.`;
+- Every paper is one complete, self-contained HTML document (<!DOCTYPE html> ... </html>) with inline <style>, inline <svg> and inline <script> as needed. It must fit the 1000 x 600 board without scrolling: use the full viewport (html, body { margin: 0; height: 100%; }) and scale content to fit.
+- Use the right tool for the job: inline SVG for illustrations and diagrams, CSS for layout, cards, text and animation, <canvas> + JS for plots and computed graphics, small JS for interactivity or animations. You may combine them.
+- Pictures (animals, people, objects, places): a beautiful, polished illustration, like a professional illustrator. Plan composition, anatomy and proportions first so the subject is clearly recognisable. Use gradients, soft shadows, highlights, smooth bezier paths, layered parts and a fitting background.
+- Diagrams, graphs, maths, science: clean and precise, readable labels (22-32px), consistent colours. Compute real coordinates: for a function graph, compute the points (in JS, or carefully by hand) so the curve is correct and smooth; put points exactly where they belong.
+- Nothing from the network loads: no external images, fonts, scripts, stylesheets or fetch. Use system fonts and draw everything yourself.`;
 
 const TOOLS = [
   {
     type: "function",
     function: {
       name: "write_file",
-      description: "Create a new paper (SVG file) or completely replace an existing one. Replacing requires read_file first.",
+      description: "Create a new paper (HTML page) or completely replace an existing one. Replacing requires read_file first.",
       parameters: {
         type: "object",
         properties: {
-          path: { type: "string", description: "File name ending in .svg, e.g. whale.svg" },
-          content: { type: "string", description: "The complete SVG document." },
+          path: { type: "string", description: "File name ending in .html, e.g. whale.html" },
+          content: { type: "string", description: "The complete HTML document." },
         },
         required: ["path", "content"],
       },
@@ -78,7 +79,7 @@ const TOOLS = [
     type: "function",
     function: {
       name: "view_file",
-      description: "Render a paper and look at the resulting image, to check that it is correct and looks good.",
+      description: "Render a paper and look at a screenshot of it, to check that it is correct and looks good.",
       parameters: { type: "object", properties: { path: { type: "string" } }, required: ["path"] },
     },
   },
@@ -132,22 +133,27 @@ function* mockEvents(messages) {
   if (last.role === "user" && typeof last.content === "string") {
     yield sse({ choices: [{ index: 0, delta: { role: "assistant", content: "This is mock mode, so let me draw a little sun for you." } }] });
     const args = JSON.stringify({
-      path: "sun.svg",
-      content: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 600">
-  <defs>
-    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffcf8b"/><stop offset="1" stop-color="#ff8fa3"/></linearGradient>
-    <radialGradient id="sun" cx="0.4" cy="0.4" r="0.7"><stop offset="0" stop-color="#fff6c2"/><stop offset="1" stop-color="#ffb703"/></radialGradient>
-  </defs>
-  <rect width="1000" height="600" fill="url(#sky)"/>
-  <circle cx="500" cy="260" r="120" fill="url(#sun)"/>
-  <path d="M0 450 C250 360 450 380 620 440 C780 500 900 420 1000 430 L1000 600 L0 600 Z" fill="#2d6a4f"/>
-  <text x="500" y="560" font-size="34" text-anchor="middle" fill="#fff">mock sunset</text>
-</svg>`,
+      path: "sunset.html",
+      content: `<!DOCTYPE html>
+<html><head><style>
+  html, body { margin: 0; height: 100%; font-family: system-ui, sans-serif; }
+  body { background: linear-gradient(#ffcf8b, #ff8fa3); overflow: hidden; position: relative; }
+  .sun { position: absolute; left: 50%; top: 22%; width: 220px; height: 220px; margin-left: -110px; border-radius: 50%;
+         background: radial-gradient(circle at 40% 40%, #fff6c2, #ffb703); box-shadow: 0 0 80px #ffd166; animation: rise 4s ease-out; }
+  @keyframes rise { from { transform: translateY(160px); } }
+  svg { position: absolute; bottom: 0; width: 100%; height: 45%; }
+  h1 { position: absolute; bottom: 4%; width: 100%; text-align: center; color: #fff; margin: 0; font-size: 34px; }
+</style></head>
+<body>
+  <div class="sun"></div>
+  <svg viewBox="0 0 1000 270" preserveAspectRatio="none"><path d="M0 120 C250 30 450 50 620 110 C780 170 900 90 1000 100 L1000 270 L0 270 Z" fill="#2d6a4f"/></svg>
+  <h1>mock sunset</h1>
+</body></html>`,
     });
     for (let i = 0; i < args.length; i += 12) {
       yield sse({ choices: [{ index: 0, delta: { tool_calls: [{ index: 0, ...(i ? {} : { id: "mock_w", type: "function" }), function: { ...(i ? {} : { name: "write_file" }), arguments: args.slice(i, i + 12) } }] } }] });
     }
-    yield sse({ choices: [{ index: 0, delta: { tool_calls: [{ index: 1, id: "mock_v", type: "function", function: { name: "view_file", arguments: '{"path":"sun.svg"}' } }] } }] });
+    yield sse({ choices: [{ index: 0, delta: { tool_calls: [{ index: 1, id: "mock_v", type: "function", function: { name: "view_file", arguments: '{"path":"sunset.html"}' } }] } }] });
     yield sse({ choices: [{ index: 0, delta: {}, finish_reason: "tool_calls" }] }) + "data: [DONE]\n\n";
   } else {
     yield sayChunk("There it is: a warm sun over green hills. Ask me anything!");

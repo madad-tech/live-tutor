@@ -1,8 +1,8 @@
 // Live Tutor — browser side.
-// The AI talks (its text is spoken) and draws by writing SVG "papers" with tools,
+// The AI talks (its text is spoken) and draws by writing HTML "papers" with tools,
 // like a coding agent: write_file, read_file, edit_file, view_file. The tools run here,
 // in the browser, and you watch each paper being written live.
-import { runTool, listFiles, getFile, getActive, setActive, onPapersChange, closePartialSvg, loadSvgImage, partialJsonString } from "./papers.js";
+import { runTool, listFiles, getFile, getActive, setActive, onPapersChange, paperDoc, partialJsonString } from "./papers.js";
 
 const $ = (id) => document.getElementById(id);
 const avatarBox = $("avatarBox");
@@ -13,7 +13,7 @@ const textEl = $("text");
 const micBtn = $("mic");
 const voiceOut = $("voiceOut");
 const bargeIn = $("bargeIn");
-const paperImg = $("paperImg");
+const frames = [$("frameA"), $("frameB")];
 const paperEmpty = $("paperEmpty");
 const codeEl = $("code");
 const tabsEl = $("tabs");
@@ -52,34 +52,49 @@ function addMsg(cls, text = "") {
 }
 
 // ---------- the paper on the board ----------
-let renderSeq = 0;
-let shownUrl = null;
 let showCode = false;
 let codeText = "";
+let front = 0; // which of the two frames is visible
+let shownKey = null; // what the visible frame shows
+let loading = false;
+let queued = null;
 
-async function showSvg(svgText, code = svgText) {
-  codeText = code ?? "";
+// Show a paper. The next frame loads in the background and swaps in when ready, so live
+// updates don't flash. While a paper is still being written its scripts stay off.
+function showPaper(content, { live = false } = {}) {
+  codeText = content ?? "";
   if (showCode) {
     const atBottom = codeEl.scrollTop + codeEl.clientHeight >= codeEl.scrollHeight - 30;
     codeEl.textContent = codeText;
-    if (liveWrite && atBottom) codeEl.scrollTop = codeEl.scrollHeight;
+    if (live && atBottom) codeEl.scrollTop = codeEl.scrollHeight;
   }
-  const seq = ++renderSeq;
-  if (!svgText) {
-    paperImg.removeAttribute("src");
+  if (!content) {
+    frames.forEach((f) => f.classList.remove("show"));
     paperEmpty.hidden = false;
+    shownKey = null;
     return;
   }
-  try {
-    const { url } = await loadSvgImage(svgText);
-    if (seq !== renderSeq) return URL.revokeObjectURL(url);
-    paperImg.src = url;
+  const key = (live ? "live:" : "final:") + content;
+  if (key === shownKey) return;
+  if (loading) return void (queued = { content, live });
+  loading = true;
+  const back = frames[1 - front];
+  back.setAttribute("sandbox", live ? "" : "allow-scripts");
+  back.onload = () => {
+    back.onload = null;
+    back.classList.add("show");
+    frames[front].classList.remove("show");
+    front = 1 - front;
+    shownKey = key;
     paperEmpty.hidden = true;
-    if (shownUrl) URL.revokeObjectURL(shownUrl);
-    shownUrl = url;
-  } catch {
-    // Half-written SVG that can't be parsed yet: keep showing the last good frame.
-  }
+    loading = false;
+    if (queued) {
+      const next = queued;
+      queued = null;
+      showPaper(next.content, next);
+    }
+  };
+  back.srcdoc = paperDoc(content, { live });
 }
 
 function renderTabs() {
@@ -98,7 +113,7 @@ function renderTabs() {
 
 function showActive() {
   renderTabs();
-  if (!liveWrite) showSvg(getFile(getActive()) ?? "");
+  if (!liveWrite) showPaper(getFile(getActive()) ?? "");
 }
 onPapersChange(showActive);
 
@@ -108,8 +123,8 @@ function scheduleLive() {
   if (liveTimer) return;
   liveTimer = setTimeout(() => {
     liveTimer = null;
-    if (liveWrite) showSvg(closePartialSvg(liveWrite.content), liveWrite.content);
-  }, 70);
+    if (liveWrite) showPaper(liveWrite.content, { live: true });
+  }, 120);
 }
 
 codeToggle.addEventListener("click", () => {

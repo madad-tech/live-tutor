@@ -1,6 +1,5 @@
-// Papers: the SVG files the AI writes, reads, edits and looks at.
-// They live in the browser. Each one is shown on the board as an <img>, which keeps it
-// fully isolated: an SVG inside <img> can't run scripts or load anything from the network.
+// Papers: the HTML pages the AI writes, reads, edits and looks at.
+// They live in the browser and are shown in a sandboxed frame (see paperDoc).
 
 const files = new Map(); // path -> content
 const version = new Map(); // path -> change counter
@@ -27,73 +26,69 @@ function setFile(path, content) {
 
 // ---------- rendering ----------
 
-// Make any SVG text safe to load as an image: add the namespace if it's missing.
-function asImageSvg(text) {
-  let s = text.trim();
-  const i = s.search(/<svg[\s>]/i);
-  if (i < 0) return null;
-  s = s.slice(i);
-  if (!/^<svg[^>]*\sxmlns=/i.test(s)) s = s.replace(/^<svg/i, '<svg xmlns="http://www.w3.org/2000/svg"');
-  return s;
-}
+// Papers run in a sandboxed frame with no network access at all: no fetches, no external
+// images, fonts or scripts. Inline CSS, SVG and JS work.
+const CSP = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:">`;
 
-// Close whatever is still open in an SVG that is being written, so it can be shown live.
-export function closePartialSvg(text) {
-  let s = text;
-  const lt = s.lastIndexOf("<");
-  if (lt > s.lastIndexOf(">")) s = s.slice(0, lt); // drop a half-written tag
-  const stack = [];
-  const re = /<(\/?)([a-zA-Z][\w:.-]*)((?:[^>"']|"[^"]*"|'[^']*')*?)(\/?)>/g;
-  let m;
-  while ((m = re.exec(s))) {
-    const [, closing, name, , selfClosing] = m;
-    if (selfClosing) continue;
-    if (closing) {
-      const k = stack.lastIndexOf(name);
-      if (k >= 0) stack.length = k;
-    } else stack.push(name);
+// Runs inside the paper: on request, copies the page (canvas drawings included) into an
+// SVG <foreignObject> so the parent can turn it into an image.
+const SNAP_HELPER = `<script>addEventListener("message",async e=>{if(!e.data||e.data.type!=="lt-snap")return;
+await new Promise(r=>setTimeout(r,50));
+const de=document.documentElement,W=de.clientWidth||1000,H=de.clientHeight||600,clone=de.cloneNode(true);
+const src=[...document.querySelectorAll("canvas")],dst=[...clone.querySelectorAll("canvas")];
+src.forEach((c,i)=>{try{const img=document.createElement("img");img.src=c.toDataURL();img.setAttribute("style",c.getAttribute("style")||"");img.className=c.className;img.style.width=c.offsetWidth+"px";img.style.height=c.offsetHeight+"px";dst[i].replaceWith(img)}catch(_){}});
+clone.querySelectorAll("script").forEach(s=>s.remove());
+const x=new XMLSerializer().serializeToString(clone);
+parent.postMessage({type:"lt-snap-result",id:e.data.id,W,H,svg:'<svg xmlns="http://www.w3.org/2000/svg" width="'+W+'" height="'+H+'"><foreignObject width="100%" height="100%">'+x+'</foreignObject></svg>'},"*")})<\/script>`;
+
+// Build the document for the frame: our security policy (and helper) go first.
+export function paperDoc(content, { live = false } = {}) {
+  let s = content;
+  if (live) {
+    const lt = s.lastIndexOf("<");
+    if (lt > s.lastIndexOf(">")) s = s.slice(0, lt); // drop a half-written tag
   }
-  // Text cut mid-entity would break the parser.
-  s = s.replace(/&[#\w]*$/, "");
-  return s + stack.reverse().map((n) => `</${n}>`).join("");
+  const doctype = /^\s*<!doctype[^>]*>/i.exec(s);
+  const head = CSP + (live ? "" : SNAP_HELPER);
+  return doctype ? doctype[0] + head + s.slice(doctype[0].length) : "<!DOCTYPE html>" + head + s;
 }
 
-export function svgToUrl(text) {
-  const svg = asImageSvg(text);
-  if (!svg) return null;
-  return URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
-}
-
-// Load SVG text into an Image; rejects if the browser can't render it.
-export function loadSvgImage(text) {
-  const url = svgToUrl(text);
-  if (!url) return Promise.reject(new Error("no <svg> element found"));
+// Render a paper in an off-screen 1000x600 frame and capture it as a JPEG data URL.
+function snapshot(content) {
   return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => resolve({ img, url });
-    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("the SVG is not valid XML, so it can't be displayed")); };
-    img.src = url;
+    const frame = document.createElement("iframe");
+    frame.setAttribute("sandbox", "allow-scripts");
+    frame.style.cssText = "position:fixed;left:-20000px;top:0;width:1000px;height:600px;border:0;pointer-events:none";
+    const id = Math.random().toString(36).slice(2);
+    const done = (fn, v) => { clearTimeout(timer); removeEventListener("message", onMsg); frame.remove(); fn(v); };
+    const timer = setTimeout(() => done(reject, new Error("the page did not finish rendering in time (is a script stuck?)")), 8000);
+    const onMsg = (e) => {
+      if (e.source !== frame.contentWindow || e.data?.type !== "lt-snap-result" || e.data.id !== id) return;
+      const { svg, W, H } = e.data;
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.min(W, 1600);
+          canvas.height = Math.min(H, 1600);
+          const ctx = canvas.getContext("2d");
+          ctx.fillStyle = "#fff";
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(img, 0, 0);
+          done(resolve, canvas.toDataURL("image/jpeg", 0.85));
+        } catch {
+          done(reject, new Error("this browser can't capture the page as an image"));
+        }
+      };
+      img.onerror = () => done(reject, new Error("the page could not be captured"));
+      // A data: URL (not blob:) keeps the canvas exportable in Chromium browsers.
+      img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+    };
+    addEventListener("message", onMsg);
+    frame.onload = () => setTimeout(() => frame.contentWindow?.postMessage({ type: "lt-snap", id }, "*"), 700); // let scripts and animations settle
+    frame.srcdoc = paperDoc(content);
+    document.body.append(frame);
   });
-}
-
-// Render a paper to a JPEG data URL, so the AI can look at it.
-async function snapshot(text) {
-  const { img, url } = await loadSvgImage(text);
-  try {
-    const w = 1000;
-    const ratio = img.naturalWidth && img.naturalHeight ? img.naturalHeight / img.naturalWidth : 0.6;
-    const h = Math.round(Math.min(1400, Math.max(200, w * ratio)));
-    const canvas = document.createElement("canvas");
-    canvas.width = w;
-    canvas.height = h;
-    const ctx = canvas.getContext("2d");
-    ctx.fillStyle = "#fff";
-    ctx.fillRect(0, 0, w, h);
-    ctx.drawImage(img, 0, 0, w, h);
-    return canvas.toDataURL("image/jpeg", 0.85);
-  } finally {
-    URL.revokeObjectURL(url);
-  }
 }
 
 // ---------- tools ----------
@@ -103,28 +98,18 @@ const withLineNumbers = (text) => text.split("\n").map((l, i) => `${String(i + 1
 const mustRead = (path) =>
   `Error: you must call read_file on "${path}" before modifying it (it changed since you last read it, or you never read it). Nothing was changed.`;
 
-async function validity(content) {
-  try {
-    const { url } = await loadSvgImage(content);
-    URL.revokeObjectURL(url);
-    return "";
-  } catch (e) {
-    return ` Warning: ${e.message}. Fix it.`;
-  }
-}
-
 // Each tool returns { text } and, for view_file, an { image } data URL to show the model.
 export const tools = {
   async write_file({ path, content }) {
     path = normPath(path);
     if (!path) return { text: "Error: path is required." };
     if (typeof content !== "string") return { text: "Error: content must be a string." };
-    if (!path.endsWith(".svg")) return { text: "Error: papers are SVG files; use a path ending in .svg." };
+    if (!/\.html?$/.test(path)) return { text: "Error: papers are HTML pages; use a path ending in .html." };
     if (files.has(path) && readAt.get(path) !== version.get(path)) return { text: mustRead(path) };
     if (content.length > 400_000) return { text: "Error: file too large (max 400 KB)." };
     setFile(path, content);
     readAt.set(path, version.get(path)); // it knows exactly what it just wrote
-    return { text: `Wrote ${path} (${content.split("\n").length} lines).${await validity(content)}` };
+    return { text: `Wrote ${path} (${content.split("\n").length} lines).` };
   },
 
   async read_file({ path }) {
@@ -148,7 +133,7 @@ export const tools = {
     if (count > 1 && !replace_all) return { text: `Error: old_string appears ${count} times. Add more surrounding text to make it unique, or set replace_all.` };
     const updated = replace_all ? text.split(old_string).join(new_string) : text.replace(old_string, () => new_string);
     setFile(path, updated);
-    return { text: `Edited ${path}.${await validity(updated)} Call read_file again before your next change to this file.` };
+    return { text: `Edited ${path}. Call read_file again before your next change to this file.` };
   },
 
   async view_file({ path }) {
@@ -177,7 +162,7 @@ export async function runTool(name, args) {
 
 // ---------- reading tool arguments while they stream ----------
 
-// Pull a string field out of JSON that is still being written, e.g. {"path":"a.svg","content":"<svg ...
+// Pull a string field out of JSON that is still being written, e.g. {"path":"a.html","content":"<html ...
 export function partialJsonString(json, key) {
   const m = new RegExp(`"${key}"\\s*:\\s*"`).exec(json);
   if (!m) return null;
