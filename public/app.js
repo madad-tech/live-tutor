@@ -43,6 +43,57 @@ function updateStatus() {
 }
 
 // ---------- chat log ----------
+// ---- Cost ----
+// DeepSeek prices in US$ per 1M tokens at peak time (api-docs.deepseek.com/quick_start/pricing).
+// Off-peak is half price. Peak: 01:00-04:00 and 06:00-10:00 UTC, Monday to Friday.
+const PRICES = {
+  "deepseek-flash": { hit: 0.006, miss: 0.3, out: 1.2 },
+  "deepseek-v4-pro": { hit: 0.044, miss: 1.32, out: 3.96 },
+};
+const costTotalEl = document.getElementById("costTotal");
+let costTotal = JSON.parse(localStorage.getItem("lt-cost") || "null") ?? { usd: 0, tokens: 0 };
+
+function isPeak(d = new Date()) {
+  const day = d.getUTCDay(), h = d.getUTCHours();
+  return day >= 1 && day <= 5 && ((h >= 1 && h < 4) || (h >= 6 && h < 10));
+}
+function newUsage() {
+  return { steps: 0, hit: 0, miss: 0, out: 0, usd: 0, unknown: false };
+}
+function addUsage(t, model, u) {
+  const hit = u.prompt_cache_hit_tokens ?? u.prompt_tokens_details?.cached_tokens ?? 0;
+  const miss = u.prompt_cache_miss_tokens ?? Math.max(0, (u.prompt_tokens ?? 0) - hit);
+  const out = u.completion_tokens ?? 0;
+  const p = PRICES[model] ?? PRICES[Object.keys(PRICES).find((k) => model?.startsWith(k))];
+  const usd = p ? ((hit * p.hit + miss * p.miss + out * p.out) / 1e6) * (isPeak() ? 1 : 0.5) : 0;
+  const s = t.usage;
+  s.steps++; s.hit += hit; s.miss += miss; s.out += out; s.usd += usd;
+  if (!p) s.unknown = true;
+  costTotal.usd += usd;
+  costTotal.tokens += hit + miss + out;
+  localStorage.setItem("lt-cost", JSON.stringify(costTotal));
+  renderCostTotal();
+}
+const fmtTok = (n) => (n >= 1e6 ? (n / 1e6).toFixed(2) + "M" : n >= 1e3 ? Math.round(n / 1e3) + "k" : String(n));
+const fmtUsd = (x) => "$" + (x < 0.01 ? x.toFixed(4) : x.toFixed(3));
+function renderCostTotal() {
+  costTotalEl.textContent = `Total cost: ${fmtUsd(costTotal.usd)} · ${fmtTok(costTotal.tokens)} tokens`;
+}
+function showCost(t) {
+  const s = t.usage;
+  if (!s || t.costShown || !s.steps) return;
+  t.costShown = true;
+  const input = s.hit + s.miss;
+  addMsg("cost", `${s.steps} step${s.steps > 1 ? "s" : ""} · ${fmtTok(input)} in (${fmtTok(s.hit)} cached) · ${fmtTok(s.out)} out · ${s.unknown ? "price unknown" : fmtUsd(s.usd)}`);
+}
+costTotalEl.addEventListener("click", () => {
+  if (!confirm("Reset the total cost to zero?")) return;
+  costTotal = { usd: 0, tokens: 0 };
+  localStorage.setItem("lt-cost", JSON.stringify(costTotal));
+  renderCostTotal();
+});
+renderCostTotal();
+
 function addMsg(cls, text = "") {
   const el = document.createElement("div");
   el.className = "msg " + cls;
@@ -307,6 +358,7 @@ async function streamStep(t) {
       if (data === "[DONE]") continue;
       let chunk;
       try { chunk = JSON.parse(data); } catch { continue; }
+      if (chunk.usage) addUsage(t, chunk.model, chunk.usage);
       const choice = chunk.choices?.[0];
       if (!choice) continue;
       const d = choice.delta ?? {};
@@ -360,7 +412,7 @@ async function ask(userText) {
   history.push({ role: "user", content: userText });
   addMsg("user", userText);
 
-  const t = { controller: new AbortController(), bubble: null, activity: null, speechBuf: "", partial: null };
+  const t = { controller: new AbortController(), bubble: null, activity: null, speechBuf: "", partial: null, usage: newUsage() };
   turn = t;
   updateStatus();
 
@@ -427,6 +479,7 @@ async function ask(userText) {
   }
 
   if (turn === t) {
+    showCost(t);
     turn = null;
     liveWrite = null;
     showActive();
@@ -441,6 +494,7 @@ function interrupt() {
   if (!t) return updateStatus();
   turn = null;
   t.controller.abort();
+  showCost(t);
 
   // Every tool call must have a result before the next message.
   const last = history.findLast((m) => m.role === "assistant");

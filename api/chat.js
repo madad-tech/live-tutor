@@ -228,6 +228,7 @@ export async function POST(request) {
       body: JSON.stringify({
         model: MODEL,
         stream: true,
+        stream_options: { include_usage: true },
         max_tokens: 32000,
         messages: [{ role: "system", content: SYSTEM }, ...messages],
         tools: TOOLS,

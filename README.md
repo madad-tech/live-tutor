@@ -25,6 +25,8 @@ Rules the app enforces: before changing an existing paper, the AI must `read_fil
 - `api/chat.js`: a Vercel Function that adds the instructions and tool definitions, sends one step to DeepSeek and streams the answer back. Your API key stays on the server.
 - `scripts/dev-server.mjs`: a small local server (not deployed) that runs the same function.
 
+**Cost.** After each reply, a small line shows the steps, input tokens (and how many were cached), output tokens and the price. The side panel shows the total for this browser; click it to reset. Prices come from DeepSeek's price list (off-peak is half price) and are set in `PRICES` in `public/app.js`. A reply you interrupt shows only the steps that finished.
+
 Voice in uses the browser's Web Speech API (🎤, hands-free; Chrome, Edge and Safari). Voice out uses the browser's speech synthesis, with a lip-synced avatar.
 
 ## Deploy on Vercel
