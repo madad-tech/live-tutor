@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Live Tutor</title>
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+<main>
+  <section id="boardWrap">
+    <svg id="board" viewBox="0 0 1000 600" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0 0 L10 5 L0 10 z" fill="context-stroke" />
+        </marker>
+      </defs>
+      <g id="ink"></g>
+    </svg>
+  </section>
+
+  <aside id="side">
+    <div id="avatarBox" data-state="idle">
+      <svg id="avatar" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+        <circle id="halo" cx="100" cy="100" r="94" />
+        <circle cx="100" cy="100" r="80" fill="#ffd6a5" />
+        <path d="M30 85 Q40 20 100 22 Q160 20 170 85 Q150 50 100 52 Q50 50 30 85 Z" fill="#3d2c2e" />
+        <g id="eyes">
+          <ellipse class="eye" cx="72" cy="98" rx="9" ry="11" />
+          <ellipse class="eye" cx="128" cy="98" rx="9" ry="11" />
+        </g>
+        <path id="brows" d="M60 80 Q72 74 84 80 M116 80 Q128 74 140 80" stroke="#3d2c2e" stroke-width="4" fill="none" stroke-linecap="round" />
+        <circle cx="58" cy="122" r="9" fill="#ffadad" opacity=".6" />
+        <circle cx="142" cy="122" r="9" fill="#ffadad" opacity=".6" />
+        <ellipse id="mouth" cx="100" cy="138" rx="16" ry="3" fill="#7a2e3a" />
+      </svg>
+      <div id="status">Ready</div>
+    </div>
+
+    <div id="log"></div>
+
+    <form id="composer">
+      <textarea id="text" rows="2" placeholder="Type, or press the mic and talk…"></textarea>
+      <div class="row">
+        <button type="button" id="mic" title="Talk (hands-free)">🎤</button>
+        <button type="button" id="stop" title="Interrupt (Esc)">✋</button>
+        <button type="submit" id="send">Send</button>
+      </div>
+      <label class="opt"><input type="checkbox" id="voiceOut" checked /> Speak answers</label>
+      <label class="opt"><input type="checkbox" id="bargeIn" checked /> Talking interrupts the tutor</label>
+    </form>
+  </aside>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>

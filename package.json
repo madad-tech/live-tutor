@@ -1,0 +1,21 @@
+{
+  "name": "live-tutor",
+  "version": "1.0.0",
+  "description": "Live AI tutor: an always-on avatar you can talk to or type to, interrupt any time, that explains things while drawing fast on an SVG whiteboard.",
+  "scripts": {
+    "dev": "node server.mjs",
+    "mock": "MOCK=1 node server.mjs",
+    "start": "node server.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0"
+  },
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  }
+}

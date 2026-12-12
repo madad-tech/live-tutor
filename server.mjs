@@ -1,0 +1,53 @@
+// Local dev server: serves public/ and routes POST /api/chat to the same handler Vercel runs.
+// Run: npm run dev   (needs ANTHROPIC_API_KEY, or `npm run mock` to try the UI without a key)
+import http from "node:http";
+import fs from "node:fs/promises";
+import path from "node:path";
+import { Readable } from "node:stream";
+import { fileURLToPath } from "node:url";
+import { POST } from "./api/chat.js";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const PUBLIC = path.join(here, "public");
+const PORT = Number(process.env.PORT || 3000);
+const MIME = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml" };
+
+async function serveStatic(req, res) {
+  const urlPath = new URL(req.url, "http://x").pathname;
+  const file = path.normalize(path.join(PUBLIC, urlPath === "/" ? "index.html" : urlPath));
+  if (!file.startsWith(PUBLIC)) return res.writeHead(403).end();
+  try {
+    const body = await fs.readFile(file);
+    res.writeHead(200, { "content-type": MIME[path.extname(file)] || "application/octet-stream" });
+    res.end(body);
+  } catch {
+    res.writeHead(404).end("not found");
+  }
+}
+
+async function chat(req, res) {
+  const ac = new AbortController();
+  res.on("close", () => ac.abort());
+  const request = new Request(`http://localhost${req.url}`, {
+    method: "POST",
+    headers: req.headers,
+    body: Readable.toWeb(req),
+    duplex: "half",
+    signal: ac.signal,
+  });
+  const response = await POST(request);
+  res.writeHead(response.status, Object.fromEntries(response.headers));
+  if (!response.body) return res.end();
+  const nodeStream = Readable.fromWeb(response.body);
+  nodeStream.on("error", () => res.end());
+  res.on("close", () => nodeStream.destroy());
+  nodeStream.pipe(res);
+}
+
+http
+  .createServer((req, res) => {
+    if (req.method === "POST" && req.url === "/api/chat") return chat(req, res).catch(() => res.end());
+    if (req.method === "GET") return serveStatic(req, res);
+    res.writeHead(405).end();
+  })
+  .listen(PORT, () => console.log(`Live Tutor on http://localhost:${PORT}${process.env.MOCK === "1" ? " (mock mode)" : ""}`));
