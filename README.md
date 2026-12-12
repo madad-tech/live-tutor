@@ -1,6 +1,6 @@
 # Live Tutor
 
-An always-on avatar you can **talk to or type to**. It listens, explains with its voice, and **draws on an SVG whiteboard very fast** while it talks. You can **interrupt it at any moment**: start talking, start typing, press ✋ or hit `Esc`.
+An always-on avatar you can **talk to or type to**. It listens, explains with its voice, and **draws on paper while it talks**: it writes HTML pages you watch appear live, then looks at them and fixes them. You can **interrupt it at any moment**: start talking, start typing, press ✋ or hit `Esc`.
 
 Powered by the DeepSeek API (`deepseek-chat`).
 
