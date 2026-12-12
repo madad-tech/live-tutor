@@ -30,16 +30,55 @@ function setFile(path, content) {
 // images, fonts or scripts. Inline CSS, SVG and JS work.
 const CSP = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:">`;
 
-// Runs inside the paper, before its own code: records script errors and blocked loads, and
-// on request copies the page (canvas drawings included) into an SVG <foreignObject> so the
-// parent can turn it into an image.
+// Runs inside the paper, before its own code. It records script errors and blocked loads,
+// counts elements for a selector, draws pointing effects (spotlight, circle, arrow, underline,
+// glow, label) over the page, and on request copies the page (canvas drawings included) into
+// an SVG <foreignObject> so the parent can turn it into an image.
 const HELPER = `<script>(()=>{const errs=[];
 addEventListener("error",e=>{if(e.message)errs.push(e.message+(e.lineno?" (line "+e.lineno+")":""))});
 addEventListener("unhandledrejection",e=>errs.push("Unhandled promise rejection: "+((e.reason&&e.reason.message)||e.reason)));
 addEventListener("securitypolicyviolation",e=>errs.push("Blocked: "+(e.blockedURI||e.violatedDirective)+" (papers can't load anything from the network)"));
+const NS="http://www.w3.org/2000/svg";let ov=null;
+const mk=(n,a)=>{const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);return e};
+const clr=()=>{if(ov){ov.remove();ov=null}document.querySelectorAll("[data-lt-glow]").forEach(e=>{e.style.filter=e.dataset.ltGlow;delete e.dataset.ltGlow})};
+const find=d=>{if(d.region){const r=d.region,sx=innerWidth/1000,sy=innerHeight/600;return{els:[],rs:[{left:r.x*sx,top:r.y*sy,width:r.width*sx,height:r.height*sy}]}}
+let els=[];try{els=[...document.querySelectorAll(d.selector)].slice(0,30)}catch(_){}
+return{els,rs:els.map(e=>e.getBoundingClientRect()).filter(r=>r.width>0||r.height>0).map(r=>({left:r.left,top:r.top,width:r.width,height:r.height}))}};
+const draw=(el,ms)=>{const L=el.getTotalLength?el.getTotalLength():0;if(!L)return;el.style.strokeDasharray=L;el.style.strokeDashoffset=L;el.animate([{strokeDashoffset:L},{strokeDashoffset:0}],{duration:ms,fill:"forwards",easing:"ease-out"})};
+const point=d=>{clr();const{els,rs}=find(d);if(!rs.length)return 0;
+const W=innerWidth,H=innerHeight,p=10,c=d.color||"#e63946",fx=d.effect||"highlight";
+const U={left:Math.min(...rs.map(r=>r.left)),top:Math.min(...rs.map(r=>r.top))};U.right=Math.max(...rs.map(r=>r.left+r.width));U.bottom=Math.max(...rs.map(r=>r.top+r.height));U.width=U.right-U.left;U.height=U.bottom-U.top;
+ov=document.createElement("div");ov.style.cssText="position:fixed;inset:0;pointer-events:none;z-index:2147483647";
+const svg=mk("svg",{width:W,height:H,viewBox:"0 0 "+W+" "+H});svg.style.cssText="position:absolute;inset:0;overflow:visible";ov.append(svg);document.documentElement.append(ov);
+const line=(dd,w)=>{const e=mk("path",{d:dd,fill:"none",stroke:c,"stroke-width":w||5,"stroke-linecap":"round","stroke-linejoin":"round"});svg.append(e);return e};
+if(fx==="highlight"){const m=mk("mask",{id:"lt-mask"});m.append(mk("rect",{width:W,height:H,fill:"#fff"}));
+rs.forEach(r=>m.append(mk("rect",{x:r.left-p,y:r.top-p,width:r.width+2*p,height:r.height+2*p,rx:12,fill:"#000"})));
+const df=mk("defs",{});df.append(m);svg.append(df);svg.append(mk("rect",{width:W,height:H,fill:"rgba(10,15,30,.5)",mask:"url(#lt-mask)"}));
+rs.forEach(r=>svg.append(mk("rect",{x:r.left-p,y:r.top-p,width:r.width+2*p,height:r.height+2*p,rx:12,fill:"none",stroke:"#ffd60a","stroke-width":4})));
+svg.animate([{opacity:0},{opacity:1}],{duration:300})}
+else if(fx==="circle"){const cx=U.left+U.width/2,cy=U.top+U.height/2,rx=U.width/2+2*p,ry=U.height/2+2*p;
+draw(line("M"+(cx+rx)+" "+cy+" A"+rx+" "+ry+" 0 1 1 "+(cx-rx)+" "+cy+" A"+rx+" "+ry+" 0 1 1 "+(cx+rx*0.97)+" "+(cy-ry*0.25)),600)}
+else if(fx==="underline"){rs.forEach(r=>{const y=r.top+r.height+6;draw(line("M"+(r.left-4)+" "+y+" Q"+(r.left+r.width/2)+" "+(y+8)+" "+(r.left+r.width+4)+" "+(y-2)),400)})}
+else if(fx==="arrow"){const sp={left:U.left,right:W-U.right,top:U.top,bottom:H-U.bottom};const side=Object.keys(sp).sort((a,b)=>sp[b]-sp[a])[0];
+const mx=U.left+U.width/2,my=U.top+U.height/2,g=10,n=130;let ex,ey,sx,sy;
+if(side==="right"){ex=U.right+g;ey=my;sx=ex+n;sy=ey-n*0.6}else if(side==="left"){ex=U.left-g;ey=my;sx=ex-n;sy=ey-n*0.6}else if(side==="top"){ex=mx;ey=U.top-g;sx=ex+n*0.6;sy=ey-n}else{ex=mx;ey=U.bottom+g;sx=ex+n*0.6;sy=ey+n}
+const qx=(sx+ex)/2+(ey-sy)*0.25,qy=(sy+ey)/2-(ex-sx)*0.25,a=Math.atan2(ey-qy,ex-qx),h=18;
+draw(line("M"+sx+" "+sy+" Q"+qx+" "+qy+" "+ex+" "+ey,6),450);
+const head=line("M"+(ex-h*Math.cos(a-0.5))+" "+(ey-h*Math.sin(a-0.5))+" L"+ex+" "+ey+" L"+(ex-h*Math.cos(a+0.5))+" "+(ey-h*Math.sin(a+0.5)),6);head.style.opacity=0;head.animate([{opacity:0},{opacity:1}],{duration:150,delay:400,fill:"forwards"});
+d.labelAt={x:sx,y:sy}}
+else if(fx==="glow"){els.forEach(e=>{e.dataset.ltGlow=e.style.filter||"";e.style.filter="drop-shadow(0 0 6px #ffd60a) drop-shadow(0 0 14px #ffd60a)"});
+if(!els.length)svg.append(mk("rect",{x:U.left-p,y:U.top-p,width:U.width+2*p,height:U.height+2*p,rx:12,fill:"rgba(255,214,10,.25)",stroke:"#ffd60a","stroke-width":3}))}
+if(d.label){const t=document.createElement("div");t.textContent=d.label;
+t.style.cssText="position:absolute;background:"+c+";color:#fff;font:600 18px system-ui,sans-serif;padding:4px 10px;border-radius:8px;white-space:nowrap;box-shadow:0 4px 12px rgba(0,0,0,.25)";ov.append(t);
+const lw=t.offsetWidth,lh=t.offsetHeight;let x,y;if(d.labelAt){x=d.labelAt.x-lw/2;y=d.labelAt.y-lh-4}else{x=U.left+U.width/2-lw/2;y=U.top-lh-2*p-8;if(y<4)y=U.bottom+2*p+8}
+t.style.left=Math.max(4,Math.min(W-lw-4,x))+"px";t.style.top=Math.max(4,Math.min(H-lh-4,y))+"px";t.animate([{opacity:0,transform:"translateY(6px)"},{opacity:1,transform:"none"}],{duration:250})}
+return rs.length};
 addEventListener("message",async e=>{const d=e.data;if(!d||!/^lt-/.test(d.type))return;
+if(d.type==="lt-point")return parent.postMessage({type:"lt-result",id:d.id,count:point(d)},"*");
+if(d.type==="lt-clear")return clr();
 await new Promise(r=>setTimeout(r,50));
 if(d.type==="lt-errors")return parent.postMessage({type:"lt-result",id:d.id,errors:errs.slice(0,10)},"*");
+if(d.type==="lt-count"){let n=-1;try{n=document.querySelectorAll(d.selector).length}catch(_){}return parent.postMessage({type:"lt-result",id:d.id,count:n},"*")}
 const de=document.documentElement,W=de.clientWidth||1000,H=de.clientHeight||600,clone=de.cloneNode(true);
 const src=[...document.querySelectorAll("canvas")],dst=[...clone.querySelectorAll("canvas")];
 src.forEach((c,i)=>{try{const img=document.createElement("img");img.src=c.toDataURL();img.setAttribute("style",c.getAttribute("style")||"");img.className=c.className;img.style.width=c.offsetWidth+"px";img.style.height=c.offsetHeight+"px";dst[i].replaceWith(img)}catch(_){}});
@@ -61,7 +100,7 @@ export function paperDoc(content, { live = false } = {}) {
 
 // Run a paper in an off-screen 1000x600 frame and ask the helper inside it for its errors
 // ("lt-errors") or for a capture ("lt-snap").
-function inspectPage(content, type) {
+function inspectPage(content, type, extra = {}) {
   return new Promise((resolve, reject) => {
     const frame = document.createElement("iframe");
     frame.setAttribute("sandbox", "allow-scripts");
@@ -73,7 +112,7 @@ function inspectPage(content, type) {
       if (e.source === frame.contentWindow && e.data?.type === "lt-result" && e.data.id === id) done(resolve, e.data);
     };
     addEventListener("message", onMsg);
-    frame.onload = () => setTimeout(() => frame.contentWindow?.postMessage({ type: type, id }, "*"), 700); // let scripts and animations settle
+    frame.onload = () => setTimeout(() => frame.contentWindow?.postMessage({ type, id, ...extra }, "*"), 700); // let scripts and animations settle
     frame.srcdoc = paperDoc(content);
     document.body.append(frame);
   });
@@ -110,6 +149,25 @@ async function pageProblems(content) {
     return errors.length ? `\nThe page has errors when it runs:\n- ${errors.join("\n- ")}` : "";
   } catch (e) {
     return `\nProblem: ${e.message}.`;
+  }
+}
+
+// How many elements match a CSS selector in a paper: -1 if the selector is invalid.
+// Checks the file as written first, then the page after its scripts ran.
+export async function countMatches(path, selector) {
+  const content = files.get(normPath(path));
+  if (content == null) return 0;
+  let n;
+  try {
+    n = new DOMParser().parseFromString(content, "text/html").querySelectorAll(selector).length;
+  } catch {
+    return -1;
+  }
+  if (n) return n;
+  try {
+    return (await inspectPage(content, "lt-count", { selector })).count;
+  } catch {
+    return 0;
   }
 }
 

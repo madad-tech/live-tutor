@@ -2,7 +2,7 @@
 // The AI talks (its text is spoken) and draws by writing HTML "papers" with tools,
 // like a coding agent: write_file, read_file, edit_file, view_file. The tools run here,
 // in the browser, and you watch each paper being written live.
-import { runTool, listFiles, getFile, getActive, setActive, onPapersChange, paperDoc, partialJsonString } from "./papers.js";
+import { runTool, listFiles, getFile, getActive, setActive, onPapersChange, paperDoc, partialJsonString, countMatches } from "./papers.js";
 
 const $ = (id) => document.getElementById(id);
 const avatarBox = $("avatarBox");
@@ -21,6 +21,7 @@ const activityEl = $("activity");
 const codeToggle = $("codeToggle");
 
 const MAX_STEPS = 40; // tool rounds per reply
+const WRAP_UP_AT = 25; // after this many, the AI is asked to finish
 const KEEP_IMAGES = 2; // only the latest renders are sent back to the model
 
 // ---------- state ----------
@@ -36,8 +37,8 @@ function setState(state, label) {
 }
 function updateStatus() {
   activityEl.textContent = turn?.activity ?? "";
+  if (speaking || (speechBusy && !turn?.activity)) return setState("speaking");
   if (!turn) return setState(micOn ? "listening" : "idle");
-  if (speaking) return setState("speaking");
   setState("thinking", turn.activity ? turn.activity + "…" : "Thinking…");
 }
 
@@ -154,12 +155,21 @@ let mouthKick = 0;
 })(0);
 
 // ---------- speech out ----------
-const speechQueue = [];
+// Speech has its own queue: it plays alongside the work, never holds it up, and keeps
+// going after the AI has finished working. Only an interrupt stops it.
+const speechQueue = []; // { text, point? }
 let speechBusy = false;
+let speechAbort = new AbortController();
+const recentSpeech = []; // [time, text] of what the tutor said lately, to recognise its own echo
 
-function speak(text, signal) {
+function speak(text, signal, minMs = 0) {
   return new Promise((resolve) => {
-    if (!voiceOut.checked || !("speechSynthesis" in window) || signal.aborted) return resolve();
+    if (signal.aborted) return resolve();
+    if (!voiceOut.checked || !("speechSynthesis" in window)) {
+      // No voice: still give a pointed-at part time to be seen.
+      const timer = setTimeout(resolve, minMs);
+      return signal.addEventListener("abort", () => (clearTimeout(timer), resolve()), { once: true });
+    }
     const u = new SpeechSynthesisUtterance(text);
     u.rate = 1.08;
     let done = false;
@@ -167,13 +177,14 @@ function speak(text, signal) {
       if (done) return;
       done = true;
       speaking = false;
+      lastSpokeAt = Date.now();
       clearTimeout(safety);
       updateStatus();
       resolve();
     };
     // Some browsers occasionally never fire onend: don't let the queue hang.
     const safety = setTimeout(finish, 3000 + text.length * 120);
-    u.onstart = () => { speaking = true; currentSpeech = text; updateStatus(); };
+    u.onstart = () => { speaking = true; currentSpeech = text; recentSpeech.push([Date.now(), text]); updateStatus(); };
     u.onboundary = () => { mouthKick = 5; };
     u.onend = finish;
     u.onerror = finish;
@@ -181,21 +192,76 @@ function speak(text, signal) {
     speechSynthesis.speak(u);
   });
 }
+let lastSpokeAt = 0;
 
-// Speech plays alongside the drawing; it never holds the work up.
-function sayLater(t, text) {
+const speechPending = () => speaking || speechBusy || speechQueue.length > 0;
+
+function stopSpeech() {
+  speechAbort.abort();
+  speechAbort = new AbortController();
+  speechQueue.length = 0;
+  if ("speechSynthesis" in window) speechSynthesis.cancel();
+  speaking = false;
+  clearPoint();
+}
+
+function sayLater(t, text, point = null) {
   text = text.replace(/[*_`#>]+/g, "").trim();
-  if (!text) return;
-  speechQueue.push([t, text]);
+  if (!text && !point) return;
+  speechQueue.push({ text, point });
   if (speechBusy) return;
   speechBusy = true;
   (async () => {
-    while (speechQueue.length) {
-      const [owner, s] = speechQueue.shift();
-      if (owner === turn) await speak(s, owner.controller.signal);
+    const signal = speechAbort.signal;
+    while (speechQueue.length && !signal.aborted) {
+      const item = speechQueue.shift();
+      if (item.point) await showPoint(item.point);
+      if (signal.aborted) break;
+      await speak(item.text, signal, item.point ? Math.max(1800, item.text.length * 55) : 0);
     }
     speechBusy = false;
+    updateStatus();
+    // Leave the last highlight up a moment after the explanation ends.
+    setTimeout(() => { if (!speechPending()) clearPoint(); }, 2500);
   })();
+}
+
+// ---------- pointing at a paper ----------
+const frameWindow = () => frames[front].contentWindow;
+
+async function showPoint(pt) {
+  if (getActive() !== pt.path) setActive(pt.path);
+  // Wait until the paper's finished page is on screen (its scripts are needed for pointing).
+  for (let i = 0; i < 40 && (loading || liveWrite || !shownKey?.startsWith("final:")); i++) await new Promise((r) => setTimeout(r, 50));
+  frameWindow()?.postMessage({ type: "lt-point", id: "p", selector: pt.selector, region: pt.region, effect: pt.effect, label: pt.label }, "*");
+}
+function clearPoint() {
+  frameWindow()?.postMessage({ type: "lt-clear" }, "*");
+}
+
+// The point tool: check the target, then queue it with its sentence. It returns at once,
+// so the AI keeps working while the explanation is spoken.
+const EFFECTS = ["highlight", "circle", "arrow", "underline", "glow"];
+async function pointTool(t, args) {
+  const { path, say, selector, region, effect = "highlight", label } = args ?? {};
+  if (!getFile(path)) return `Error: ${path} does not exist. Files: ${listFiles().join(", ") || "none"}.`;
+  if (typeof say !== "string" || !say.trim()) return "Error: say is required: the sentence to speak while pointing.";
+  if (!EFFECTS.includes(effect)) return `Error: effect must be one of ${EFFECTS.join(", ")}.`;
+  let target;
+  if (region && [region.x, region.y, region.width, region.height].every((v) => typeof v === "number")) {
+    target = { region: { x: region.x, y: region.y, width: region.width, height: region.height } };
+  } else if (typeof selector === "string" && selector.trim()) {
+    const n = await countMatches(path, selector);
+    if (n < 0) return `Error: "${selector}" is not a valid CSS selector.`;
+    if (n === 0) return `Error: nothing in ${path} matches "${selector}". Give the part an id (read_file + edit_file) and point at "#that-id", or use region for pixels on a canvas.`;
+    target = { selector };
+  } else return "Error: give a CSS selector, or a region {x, y, width, height} in the 1000 x 600 page.";
+  if (turn !== t) return "Not run: the user interrupted.";
+  t.bubble ??= addMsg("tutor");
+  t.bubble.textContent += (t.bubble.textContent ? " " : "") + say.trim();
+  logEl.scrollTop = logEl.scrollHeight;
+  sayLater(t, say, { path, effect, label: typeof label === "string" ? label.slice(0, 60) : undefined, ...target });
+  return "Queued: it will be spoken with the pointer in order. Don't wait for it; carry on.";
 }
 
 // Speak whole sentences as soon as they are complete.
@@ -214,7 +280,7 @@ function feedSpeech(t, delta, flush = false) {
 }
 
 // ---------- one model step: stream the reply, show writing live ----------
-const ACTIVITY = { write_file: "Drawing", edit_file: "Editing", read_file: "Reading", view_file: "Looking at" };
+const ACTIVITY = { write_file: "Drawing", edit_file: "Editing", read_file: "Reading", view_file: "Looking at", point: "Explaining" };
 
 async function streamStep(t) {
   const msg = { content: "", tool_calls: [], finish: null };
@@ -304,6 +370,10 @@ async function ask(userText) {
         addMsg("tutor note", `(Stopped after ${MAX_STEPS} steps. Ask me to continue if the drawing isn't finished.)`);
         break;
       }
+      if (step === WRAP_UP_AT) {
+        // Running long: ask the AI to finish instead of continuing to edit.
+        history.push({ role: "user", content: "[Automatic note, not from the user: you have used most of your steps for this reply. Stop editing now. If you were asked to explain, explain with point calls; otherwise finish with one short sentence.]" });
+      }
       const msg = await streamStep(t);
       if (turn !== t) return;
       t.partial = null;
@@ -323,9 +393,11 @@ async function ask(userText) {
         t.activity = ACTIVITY[name] ? `${ACTIVITY[name]} ${args?.path ?? ""}`.trim() : name;
         updateStatus();
         if (name === "write_file") liveWrite = null;
-        const result = args
-          ? await runTool(name, args)
-          : { text: "Error: the tool arguments were not valid JSON (the output may have been cut off). Try again; split very large drawings into a smaller write_file plus edit_file calls." };
+        const result = !args
+          ? { text: "Error: the tool arguments were not valid JSON (the output may have been cut off). Try again; split very large drawings into a smaller write_file plus edit_file calls." }
+          : name === "point"
+            ? { text: await pointTool(t, args) }
+            : await runTool(name, args);
         if (turn !== t) return; // interrupted: interrupt() has already tidied the history
         history.push({ role: "tool", tool_call_id: call.id, content: result.text });
         if (result.image) renders.push([args.path, result.image]);
@@ -364,13 +436,11 @@ async function ask(userText) {
 
 // Stop the tutor right away and leave the conversation in a valid state for the next message.
 function interrupt() {
+  stopSpeech();
   const t = turn;
-  if (!t) return;
+  if (!t) return updateStatus();
   turn = null;
   t.controller.abort();
-  if ("speechSynthesis" in window) speechSynthesis.cancel();
-  speechQueue.length = 0;
-  speaking = false;
 
   // Every tool call must have a result before the next message.
   const last = history.findLast((m) => m.role === "assistant");
@@ -407,7 +477,7 @@ textEl.addEventListener("keydown", (e) => {
   }
 });
 // Starting to type also cuts the tutor off.
-textEl.addEventListener("input", () => { if (turn && textEl.value.trim()) interrupt(); });
+textEl.addEventListener("input", () => { if ((turn || speechPending()) && textEl.value.trim()) interrupt(); });
 $("stop").addEventListener("click", interrupt);
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") interrupt(); });
 
@@ -419,10 +489,14 @@ let pending = "";
 let sendTimer = null;
 let interimEl = null;
 
-// Ignore the tutor's own voice leaking from the speakers into the mic.
+// Ignore the tutor's own voice leaking from the speakers into the mic: compare what the mic
+// heard with everything the tutor said in the last 30 seconds and what it is about to say.
 function isEcho(heard) {
-  if (!speaking || !currentSpeech) return false;
-  const spoken = new Set(currentSpeech.toLowerCase().match(/[\p{L}\p{N}']+/gu) || []);
+  if (!speaking && Date.now() - lastSpokeAt > 2000) return false;
+  const now = Date.now();
+  while (recentSpeech.length && now - recentSpeech[0][0] > 30000) recentSpeech.shift();
+  const said = [...recentSpeech.map((r) => r[1]), ...speechQueue.map((q) => q.text)].join(" ").toLowerCase();
+  const spoken = new Set(said.match(/[\p{L}\p{N}']+/gu) || []);
   const words = heard.toLowerCase().match(/[\p{L}\p{N}']+/gu) || [];
   if (!words.length) return true;
   return words.filter((w) => spoken.has(w)).length / words.length > 0.6;
@@ -444,7 +518,7 @@ function startRecognition() {
     }
     const heard = (pending + " " + interim).trim();
     // Barge-in: once the user clearly starts talking, the tutor stops.
-    if (turn && bargeIn.checked && heard.split(/\s+/).length >= 2) interrupt();
+    if ((turn || speechPending()) && bargeIn.checked && heard.split(/\s+/).length >= 2) interrupt();
     if (heard) {
       interimEl ??= addMsg("user interim");
       interimEl.textContent = heard;

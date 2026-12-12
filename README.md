@@ -14,10 +14,13 @@ The tutor draws like a coding agent writing files. Each drawing is a **paper**: 
 | `read_file(path)` | Read a paper with line numbers |
 | `edit_file(path, old_string, new_string, replace_all?)` | Replace exact text in a paper |
 | `view_file(path)` | Render the paper (1000×600, after its scripts ran) and look at a screenshot |
+| `point(path, say, selector or region, effect, label?)` | Explain one part: say a sentence while that part is highlighted. Effects: `highlight` (spotlight), `circle`, `arrow`, `underline`, `glow` |
+
+When you ask for an explanation, the AI makes the paper, then explains it with one `point` call per sentence. Each sentence is spoken while its part of the paper is highlighted, circled or pointed at. The AI gives the parts of its papers ids so it can point at them.
 
 Rules the app enforces: before changing an existing paper, the AI must `read_file` it, and read it again after every edit. The AI is not asked to review its drawings; it uses `view_file` only when necessary (you ask it to check, or it has a concrete doubt). After every `write_file` and `edit_file`, the app runs the page and reports any script errors or blocked network loads in the tool result, so broken pages get fixed.
 
-- `public/app.js`: the conversation loop. It streams each AI step, shows the paper live while `write_file` is still being generated, runs the tools, sends the results back, and repeats until the AI is done (at most 40 steps per reply). The AI's normal text is spoken aloud while it works. Talking, typing, ✋ or `Esc` interrupt it at any moment.
+- `public/app.js`: the conversation loop. It streams each AI step, shows the paper live while `write_file` is still being generated, runs the tools, sends the results back, and repeats until the AI is done (at most 40 steps per reply). The AI's text is spoken aloud while it works, and speech never stops the work: the tutor keeps drawing while it talks, and keeps talking (and pointing) after the work is done. Talking, typing, ✋ or `Esc` interrupt it at any moment.
 - `public/papers.js`: the papers and the four tools. Papers live in the browser and are shown in a sandboxed frame with a security policy that blocks all network access. While a paper is still being written its scripts are off; once it's complete they run. For `view_file`, a helper inside the frame copies the page (canvas drawings included) into an image. Tabs switch between papers, and `</>` shows the code.
 - `api/chat.js`: a Vercel Function that adds the instructions and tool definitions, sends one step to DeepSeek and streams the answer back. Your API key stays on the server.
 - `scripts/dev-server.mjs`: a small local server (not deployed) that runs the same function.
