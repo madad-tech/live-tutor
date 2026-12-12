@@ -90,7 +90,7 @@ function speak(text, signal) {
 
 // ---------- whiteboard ----------
 const TAGS = new Set(["path", "line", "polyline", "polygon", "rect", "circle", "ellipse", "text"]);
-const ATTRS = new Set(["d", "x", "y", "x1", "y1", "x2", "y2", "cx", "cy", "r", "rx", "ry", "width", "height", "points", "fill", "stroke", "stroke-width", "stroke-dasharray", "font-size", "font-weight", "text-anchor", "transform", "opacity", "marker-end", "marker-start"]);
+const ATTRS = new Set(["d", "x", "y", "x1", "y1", "x2", "y2", "cx", "cy", "r", "rx", "ry", "width", "height", "points", "fill", "stroke", "stroke-width", "stroke-dasharray", "stroke-linecap", "stroke-linejoin", "fill-opacity", "font-size", "font-weight", "text-anchor", "transform", "opacity", "marker-end", "marker-start"]);
 const SAFE_VALUE = /^[\w\s#.,%()\-+*/°]*$/;
 
 // Parse one SVG element from the model and rebuild it from an allowlist (no scripts, links or handlers).

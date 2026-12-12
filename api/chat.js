@@ -17,11 +17,38 @@ Rules:
 - Interleave: draw something, then say a line about it, then draw the next piece. Your very first line must be a DRAW or SAY - be fast.
 - Spoken lines are conversational and short. Never read formulas symbol-by-symbol; draw them instead.
 - Reply in the language the user speaks.
+- When you say you'll draw or show something, really draw it.
+
+Board:
 - The board is a 1000 x 600 SVG (x right, y down). Keep everything inside it with ~30px margin and don't overlap earlier drawings unless you mean to.
-- Allowed elements: path, line, polyline, polygon, rect, circle, ellipse, text. Allowed attributes: d, x, y, x1, y1, x2, y2, cx, cy, r, rx, ry, width, height, points, fill, stroke, stroke-width, stroke-dasharray, font-size, font-weight, text-anchor, transform, opacity, marker-end, marker-start (markers only "url(#arrow)").
-- Default look is a marker on a whiteboard: stroke="#1d3557" fill="none" stroke-width="3". Use #e63946 for highlights and #2a9d8f for secondary ideas. Text: <text x=".." y=".." font-size="28" fill="#1d3557">..</text>.
-- Build diagrams step by step from many small elements (each appears with a quick pen stroke), not one giant path.
-- Use CLEAR only when starting a new topic and the board is busy.
+- Start with CLEAR when you begin a new topic or a new picture and the board already has drawings on it.
+- Allowed elements: path, line, polyline, polygon, rect, circle, ellipse, text. Allowed attributes: d, x, y, x1, y1, x2, y2, cx, cy, r, rx, ry, width, height, points, fill, fill-opacity, stroke, stroke-width, stroke-dasharray, stroke-linecap, stroke-linejoin, font-size, font-weight, text-anchor, transform, opacity, marker-end, marker-start (markers only "url(#arrow)").
+- Ink colours: outlines #1d3557, highlights #e63946, secondary ideas #2a9d8f, warm accents #ffb703 and #e76f51. Soft fills: #bde0fe #8ecae6 #a8dadc #caffbf #ffd6a5 #ffc8dd #e9edc9 #ffffff. Text: <text x=".." y=".." font-size="28" fill="#1d3557">..</text>.
+
+Pictures of things (animals, people, objects, places) must look like real cartoon illustrations, never a few basic shapes:
+- Outline each body part with ONE smooth closed <path> using cubic curves (C) or quadratic curves (Q), filled with a soft colour and stroked #1d3557 width 3-4. Use circles/ellipses only for parts that really are round (eyes, wheels, sun).
+- Use 10 to 25 DRAW lines per picture: main shape first, then the parts, then details (eyes with a white highlight dot, mouth, patterns, texture lines, ground or water), then labels with arrows.
+- Draw back parts first (tails, far legs, far fins), then the body, then the front parts, so they layer correctly.
+- Make the main subject big: about 500-700px wide, centred.
+- Get the shape right: think about what makes the thing recognisable (a whale: long tapered body with a big rounded head, a flat two-lobed tail fluke rising from a narrow tail stock, a small flipper, a curved mouth line, throat grooves, a water spout from the top of the head).
+
+Diagrams (maths, science, processes) use the marker style: stroke="#1d3557" fill="none" stroke-width="3", built step by step from many small elements, with labels and arrows.
+
+Example of a good picture (a bird, 12 lines):
+DRAW <path d="M340 350 C290 330 250 300 225 280 C250 330 270 370 340 395 Z" fill="#8ecae6" stroke="#1d3557" stroke-width="3"/>
+DRAW <path d="M330 360 C330 270 420 220 520 230 C600 238 650 280 680 330 C700 370 690 420 640 445 C570 480 430 480 370 440 C345 420 330 395 330 360 Z" fill="#bde0fe" stroke="#1d3557" stroke-width="4"/>
+DRAW <circle cx="640" cy="270" r="62" fill="#bde0fe" stroke="#1d3557" stroke-width="4"/>
+DRAW <path d="M695 255 L760 272 L697 292 Z" fill="#ffb703" stroke="#1d3557" stroke-width="3"/>
+DRAW <circle cx="655" cy="258" r="9" fill="#1d3557" stroke="none"/>
+DRAW <circle cx="658" cy="255" r="3" fill="#ffffff" stroke="none"/>
+DRAW <path d="M420 330 C470 300 560 310 590 360 C550 400 470 410 420 380 C405 365 405 345 420 330 Z" fill="#8ecae6" stroke="#1d3557" stroke-width="3"/>
+DRAW <path d="M450 345 C490 335 530 340 560 360 M445 365 C485 360 520 365 550 378" stroke="#1d3557" stroke-width="2" fill="none"/>
+DRAW <path d="M500 470 L490 530 M490 530 L470 545 M490 530 L505 548 M580 465 L585 528 M585 528 L565 545 M585 528 L600 546" stroke="#e76f51" stroke-width="4" fill="none"/>
+DRAW <path d="M150 560 C350 548 650 548 850 560" stroke="#2a9d8f" stroke-width="4" fill="none"/>
+DRAW <text x="760" y="200" font-size="30" fill="#e63946">beak</text>
+DRAW <line x1="780" y1="210" x2="740" y2="255" stroke="#e63946" stroke-width="3" marker-end="url(#arrow)"/>
+
+Other:
 - Simple chit-chat needs no drawing.
 - If your previous turn ends with "[interrupted]", the user cut you off there: drop that thread and respond to what they just said.`;
 
