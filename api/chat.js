@@ -1,13 +1,10 @@
-// POST /api/chat — streams Claude's reply as a line protocol (SAY / DRAW / CLEAR).
-// Runs as a Vercel Function; server.mjs reuses it for local development.
-import Anthropic from "@anthropic-ai/sdk";
+// POST /api/chat — streams the AI's reply as a line protocol (SAY / DRAW / CLEAR).
+// Runs as a Vercel Function; scripts/dev-server.mjs reuses it for local development.
+// Uses the DeepSeek API (OpenAI-compatible chat completions with streaming).
 
-const MODEL = process.env.MODEL || "claude-opus-5-5";
-const EFFORT = process.env.EFFORT || "low"; // low = fastest first words
+const API_URL = process.env.DEEPSEEK_BASE_URL || "https://api.deepseek.com/chat/completions";
+const MODEL = process.env.MODEL || "deepseek-chat"; // fast, no long reasoning pause
 const MOCK = process.env.MOCK === "1";
-
-let client;
-const getClient = () => (client ??= new Anthropic());
 
 const SYSTEM = `You are "Tutor", a friendly live explainer shown as an animated avatar next to a whiteboard.
 The user talks to you by voice or text. Everything you write is either SPOKEN aloud or DRAWN on the board, so reply ONLY in this line protocol, one command per line, no markdown, no other text:
@@ -59,6 +56,30 @@ DRAW <line x1="600" y1="330" x2="460" y2="380" stroke="#2a9d8f" stroke-width="3"
 SAY Square the short sides, add them, and you get the long side squared. Interrupt me any time!
 `;
 
+// Read an OpenAI-style SSE stream and pass each text delta to onText.
+async function pipeDeepSeek(response, onText, signal) {
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buf = "";
+  for (;;) {
+    if (signal.aborted) return reader.cancel();
+    const { value, done } = await reader.read();
+    if (done) return;
+    buf += value;
+    let nl;
+    while ((nl = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, nl).trim();
+      buf = buf.slice(nl + 1);
+      if (!line.startsWith("data:")) continue;
+      const data = line.slice(5).trim();
+      if (data === "[DONE]") return reader.cancel();
+      try {
+        const text = JSON.parse(data).choices?.[0]?.delta?.content;
+        if (text) onText(text);
+      } catch {}
+    }
+  }
+}
+
 export async function POST(request) {
   let body;
   try {
@@ -70,7 +91,8 @@ export async function POST(request) {
   if (!messages.length) return new Response("no messages", { status: 400 });
 
   const encoder = new TextEncoder();
-  let apiStream = null;
+  const upstream = new AbortController();
+  request.signal.addEventListener("abort", () => upstream.abort());
 
   const stream = new ReadableStream({
     async start(controller) {
@@ -78,47 +100,53 @@ export async function POST(request) {
       try {
         if (MOCK) {
           const s = MOCK_SCRIPT(messages.at(-1).content);
-          for (let i = 0; i < s.length && !request.signal.aborted; i += 6) {
+          for (let i = 0; i < s.length && !upstream.signal.aborted; i += 6) {
             write(s.slice(i, i + 6));
             await new Promise((r) => setTimeout(r, 12));
           }
+        } else if (!process.env.DEEPSEEK_API_KEY) {
+          write("SAY My API key is missing. Add DEEPSEEK_API_KEY in the server settings and redeploy.\n");
         } else {
-          apiStream = getClient().beta.messages.stream({
-            model: MODEL,
-            max_tokens: 16000,
-            system: [{ type: "text", text: SYSTEM, cache_control: { type: "ephemeral" } }],
-            thinking: { type: "adaptive" },
-            output_config: { effort: EFFORT },
-            betas: ["server-side-fallback-2026-07-01"],
-            fallbacks: "default",
-            messages,
+          const res = await fetch(API_URL, {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              authorization: `Bearer ${process.env.DEEPSEEK_API_KEY}`,
+            },
+            body: JSON.stringify({
+              model: MODEL,
+              stream: true,
+              max_tokens: 4000,
+              temperature: 0.7,
+              messages: [{ role: "system", content: SYSTEM }, ...messages],
+            }),
+            signal: upstream.signal,
           });
-          for await (const event of apiStream) {
-            if (event.type === "content_block_delta" && event.delta.type === "text_delta") write(event.delta.text);
+          if (!res.ok) {
+            const detail = (await res.text().catch(() => "")).slice(0, 300);
+            console.error("DeepSeek error", res.status, detail);
+            const msg =
+              res.status === 401 ? "My API key is invalid. Check DEEPSEEK_API_KEY in the server settings."
+              : res.status === 402 ? "The DeepSeek account is out of balance. Top it up and try again."
+              : res.status === 429 ? "I'm getting too many requests right now, try again in a moment."
+              : `The AI service returned an error (${res.status}).`;
+            write(`SAY ${msg}\n`);
+          } else {
+            await pipeDeepSeek(res, write, upstream.signal);
           }
-          const final = await apiStream.finalMessage();
-          if (final.stop_reason === "refusal") write("\nSAY Sorry, I can't help with that one.\n");
         }
       } catch (err) {
-        if (!request.signal.aborted) {
+        if (!upstream.signal.aborted) {
           console.error(err);
-          const msg =
-            err instanceof Anthropic.AuthenticationError
-              ? "My API key is missing or invalid. Check ANTHROPIC_API_KEY in the server settings."
-              : err instanceof Anthropic.RateLimitError
-                ? "I'm rate limited right now, try again in a moment."
-                : "Something went wrong on the server.";
-          try { write(`\nSAY ${msg}\n`); } catch {}
+          try { write("\nSAY Something went wrong on the server.\n"); } catch {}
         }
       }
       try { controller.close(); } catch {}
     },
     cancel() {
-      apiStream?.abort(); // the user interrupted: stop generating right away
+      upstream.abort(); // the user interrupted: stop generating right away
     },
   });
-
-  request.signal.addEventListener("abort", () => apiStream?.abort());
 
   return new Response(stream, {
     headers: {
