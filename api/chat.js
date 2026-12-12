@@ -20,11 +20,11 @@ Tools:
 - write_file(path, content): create a paper, or replace one completely. Use a short descriptive name like "whale.html".
 - read_file(path): read a paper with line numbers.
 - edit_file(path, old_string, new_string, replace_all?): replace exact text in a paper. old_string must match the file exactly once (copy it from read_file output without the line-number prefix and spaces before "|").
-- view_file(path): render the paper (in a 1000 x 600 window, after its scripts ran) and look at a screenshot of it.
+- view_file(path): render the paper (in a 1000 x 600 window, after its scripts ran) and look at a screenshot of it. Only when necessary.
 Rules:
 - Before every change to an existing paper (edit_file, or write_file over it) you MUST call read_file on it first. Changes are refused if the paper changed since you last read it, and after every edit you must read it again.
 - Take your time and do it properly. There is no rush: quality matters more than speed.
-- After writing a paper, always call view_file and really look at the image. If anything is wrong (wrong shape, wrong maths, bad proportions, things overlapping or cut off, ugly), fix it with read_file + edit_file and view it again. Repeat until it is right, at most 4 fix rounds.
+- Get it right the first time. Use view_file only when it's really necessary: when the user asks you to check, or when you have a concrete reason to doubt the result. Don't review your work by habit.
 - For a new drawing use a new paper. When the user asks to change a drawing, edit the existing paper.
 
 How a paper should look:
@@ -79,7 +79,7 @@ const TOOLS = [
     type: "function",
     function: {
       name: "view_file",
-      description: "Render a paper and look at a screenshot of it, to check that it is correct and looks good.",
+      description: "Render a paper and look at a screenshot of it. Use only when necessary: when the user asks for a check, or when you have a concrete reason to doubt the result.",
       parameters: { type: "object", properties: { path: { type: "string" } }, required: ["path"] },
     },
   },

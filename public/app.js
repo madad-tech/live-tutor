@@ -339,7 +339,7 @@ async function ask(userText) {
         history.push({
           role: "user",
           content: [
-            { type: "text", text: `[Automatic: render of ${path} from view_file. This is not a message from the user.] Look at it carefully. Is everything correct and does it look good? If not, read_file then edit_file to fix it, and view it again.` },
+            { type: "text", text: `[Automatic: screenshot of ${path} from view_file. This is not a message from the user.]` },
             { type: "image_url", image_url: { url: image } },
           ],
         });

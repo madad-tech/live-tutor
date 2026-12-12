@@ -15,7 +15,7 @@ The tutor draws like a coding agent writing files. Each drawing is a **paper**: 
 | `edit_file(path, old_string, new_string, replace_all?)` | Replace exact text in a paper |
 | `view_file(path)` | Render the paper (1000×600, after its scripts ran) and look at a screenshot |
 
-Rules the app enforces: before changing an existing paper, the AI must `read_file` it, and read it again after every edit. The AI looks at each drawing with `view_file` and fixes what's wrong, so quality comes before speed.
+Rules the app enforces: before changing an existing paper, the AI must `read_file` it, and read it again after every edit. The AI is not asked to review its drawings; it uses `view_file` only when necessary (you ask it to check, or it has a concrete doubt). After every `write_file` and `edit_file`, the app runs the page and reports any script errors or blocked network loads in the tool result, so broken pages get fixed.
 
 - `public/app.js`: the conversation loop. It streams each AI step, shows the paper live while `write_file` is still being generated, runs the tools, sends the results back, and repeats until the AI is done (at most 40 steps per reply). The AI's normal text is spoken aloud while it works. Talking, typing, ✋ or `Esc` interrupt it at any moment.
 - `public/papers.js`: the papers and the four tools. Papers live in the browser and are shown in a sandboxed frame with a security policy that blocks all network access. While a paper is still being written its scripts are off; once it's complete they run. For `view_file`, a helper inside the frame copies the page (canvas drawings included) into an image. Tabs switch between papers, and `</>` shows the code.

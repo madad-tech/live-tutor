@@ -30,16 +30,22 @@ function setFile(path, content) {
 // images, fonts or scripts. Inline CSS, SVG and JS work.
 const CSP = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:">`;
 
-// Runs inside the paper: on request, copies the page (canvas drawings included) into an
-// SVG <foreignObject> so the parent can turn it into an image.
-const SNAP_HELPER = `<script>addEventListener("message",async e=>{if(!e.data||e.data.type!=="lt-snap")return;
+// Runs inside the paper, before its own code: records script errors and blocked loads, and
+// on request copies the page (canvas drawings included) into an SVG <foreignObject> so the
+// parent can turn it into an image.
+const HELPER = `<script>(()=>{const errs=[];
+addEventListener("error",e=>{if(e.message)errs.push(e.message+(e.lineno?" (line "+e.lineno+")":""))});
+addEventListener("unhandledrejection",e=>errs.push("Unhandled promise rejection: "+((e.reason&&e.reason.message)||e.reason)));
+addEventListener("securitypolicyviolation",e=>errs.push("Blocked: "+(e.blockedURI||e.violatedDirective)+" (papers can't load anything from the network)"));
+addEventListener("message",async e=>{const d=e.data;if(!d||!/^lt-/.test(d.type))return;
 await new Promise(r=>setTimeout(r,50));
+if(d.type==="lt-errors")return parent.postMessage({type:"lt-result",id:d.id,errors:errs.slice(0,10)},"*");
 const de=document.documentElement,W=de.clientWidth||1000,H=de.clientHeight||600,clone=de.cloneNode(true);
 const src=[...document.querySelectorAll("canvas")],dst=[...clone.querySelectorAll("canvas")];
 src.forEach((c,i)=>{try{const img=document.createElement("img");img.src=c.toDataURL();img.setAttribute("style",c.getAttribute("style")||"");img.className=c.className;img.style.width=c.offsetWidth+"px";img.style.height=c.offsetHeight+"px";dst[i].replaceWith(img)}catch(_){}});
 clone.querySelectorAll("script").forEach(s=>s.remove());
 const x=new XMLSerializer().serializeToString(clone);
-parent.postMessage({type:"lt-snap-result",id:e.data.id,W,H,svg:'<svg xmlns="http://www.w3.org/2000/svg" width="'+W+'" height="'+H+'"><foreignObject width="100%" height="100%">'+x+'</foreignObject></svg>'},"*")})<\/script>`;
+parent.postMessage({type:"lt-result",id:d.id,errors:errs.slice(0,10),W,H,svg:'<svg xmlns="http://www.w3.org/2000/svg" width="'+W+'" height="'+H+'"><foreignObject width="100%" height="100%">'+x+'</foreignObject></svg>'},"*")})})()<\/script>`.replace(/\n/g, ""); // one line, so error line numbers match the paper
 
 // Build the document for the frame: our security policy (and helper) go first.
 export function paperDoc(content, { live = false } = {}) {
@@ -49,46 +55,62 @@ export function paperDoc(content, { live = false } = {}) {
     if (lt > s.lastIndexOf(">")) s = s.slice(0, lt); // drop a half-written tag
   }
   const doctype = /^\s*<!doctype[^>]*>/i.exec(s);
-  const head = CSP + (live ? "" : SNAP_HELPER);
+  const head = CSP + (live ? "" : HELPER);
   return doctype ? doctype[0] + head + s.slice(doctype[0].length) : "<!DOCTYPE html>" + head + s;
 }
 
-// Render a paper in an off-screen 1000x600 frame and capture it as a JPEG data URL.
-function snapshot(content) {
+// Run a paper in an off-screen 1000x600 frame and ask the helper inside it for its errors
+// ("lt-errors") or for a capture ("lt-snap").
+function inspectPage(content, type) {
   return new Promise((resolve, reject) => {
     const frame = document.createElement("iframe");
     frame.setAttribute("sandbox", "allow-scripts");
     frame.style.cssText = "position:fixed;left:-20000px;top:0;width:1000px;height:600px;border:0;pointer-events:none";
     const id = Math.random().toString(36).slice(2);
     const done = (fn, v) => { clearTimeout(timer); removeEventListener("message", onMsg); frame.remove(); fn(v); };
-    const timer = setTimeout(() => done(reject, new Error("the page did not finish rendering in time (is a script stuck?)")), 8000);
+    const timer = setTimeout(() => done(reject, new Error("the page did not finish loading in time (is a script stuck in a loop?)")), 8000);
     const onMsg = (e) => {
-      if (e.source !== frame.contentWindow || e.data?.type !== "lt-snap-result" || e.data.id !== id) return;
-      const { svg, W, H } = e.data;
-      const img = new Image();
-      img.onload = () => {
-        try {
-          const canvas = document.createElement("canvas");
-          canvas.width = Math.min(W, 1600);
-          canvas.height = Math.min(H, 1600);
-          const ctx = canvas.getContext("2d");
-          ctx.fillStyle = "#fff";
-          ctx.fillRect(0, 0, canvas.width, canvas.height);
-          ctx.drawImage(img, 0, 0);
-          done(resolve, canvas.toDataURL("image/jpeg", 0.85));
-        } catch {
-          done(reject, new Error("this browser can't capture the page as an image"));
-        }
-      };
-      img.onerror = () => done(reject, new Error("the page could not be captured"));
-      // A data: URL (not blob:) keeps the canvas exportable in Chromium browsers.
-      img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+      if (e.source === frame.contentWindow && e.data?.type === "lt-result" && e.data.id === id) done(resolve, e.data);
     };
     addEventListener("message", onMsg);
-    frame.onload = () => setTimeout(() => frame.contentWindow?.postMessage({ type: "lt-snap", id }, "*"), 700); // let scripts and animations settle
+    frame.onload = () => setTimeout(() => frame.contentWindow?.postMessage({ type: type, id }, "*"), 700); // let scripts and animations settle
     frame.srcdoc = paperDoc(content);
     document.body.append(frame);
   });
+}
+
+// Turn a capture from the helper into a JPEG data URL.
+function captureToJpeg({ svg, W, H }) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.min(W, 1600);
+        canvas.height = Math.min(H, 1600);
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = "#fff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0);
+        resolve(canvas.toDataURL("image/jpeg", 0.85));
+      } catch {
+        reject(new Error("this browser can't capture the page as an image"));
+      }
+    };
+    img.onerror = () => reject(new Error("the page could not be captured"));
+    // A data: URL (not blob:) keeps the canvas exportable in Chromium browsers.
+    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+  });
+}
+
+// Problems found by running the page, as text to add to a tool result ("" when none).
+async function pageProblems(content) {
+  try {
+    const { errors } = await inspectPage(content, "lt-errors");
+    return errors.length ? `\nThe page has errors when it runs:\n- ${errors.join("\n- ")}` : "";
+  } catch (e) {
+    return `\nProblem: ${e.message}.`;
+  }
 }
 
 // ---------- tools ----------
@@ -109,7 +131,7 @@ export const tools = {
     if (content.length > 400_000) return { text: "Error: file too large (max 400 KB)." };
     setFile(path, content);
     readAt.set(path, version.get(path)); // it knows exactly what it just wrote
-    return { text: `Wrote ${path} (${content.split("\n").length} lines).` };
+    return { text: `Wrote ${path} (${content.split("\n").length} lines).${await pageProblems(content)}` };
   },
 
   async read_file({ path }) {
@@ -133,7 +155,7 @@ export const tools = {
     if (count > 1 && !replace_all) return { text: `Error: old_string appears ${count} times. Add more surrounding text to make it unique, or set replace_all.` };
     const updated = replace_all ? text.split(old_string).join(new_string) : text.replace(old_string, () => new_string);
     setFile(path, updated);
-    return { text: `Edited ${path}. Call read_file again before your next change to this file.` };
+    return { text: `Edited ${path}.${await pageProblems(updated)}\nCall read_file again before your next change to this file.` };
   },
 
   async view_file({ path }) {
@@ -142,8 +164,10 @@ export const tools = {
     active = path;
     onChange();
     try {
-      const image = await snapshot(files.get(path));
-      return { text: `The rendered image of ${path} is attached in the next message.`, image };
+      const result = await inspectPage(files.get(path), "lt-snap");
+      const image = await captureToJpeg(result);
+      const errors = result.errors.length ? `\nThe page has errors when it runs:\n- ${result.errors.join("\n- ")}` : "";
+      return { text: `The screenshot of ${path} is attached in the next message.${errors}`, image };
     } catch (e) {
       return { text: `Error: ${e.message}.` };
     }
