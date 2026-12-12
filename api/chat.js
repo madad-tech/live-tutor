@@ -2,8 +2,6 @@
 // Runs as a Vercel Function; server.mjs reuses it for local development.
 import Anthropic from "@anthropic-ai/sdk";
 
-export const config = { maxDuration: 60 };
-
 const MODEL = process.env.MODEL || "claude-opus-5-5";
 const EFFORT = process.env.EFFORT || "low"; // low = fastest first words
 const MOCK = process.env.MOCK === "1";
