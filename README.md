@@ -16,7 +16,8 @@ Powered by the DeepSeek API (`deepseek-chat`).
   SAY Here's a right triangle.
   CLEAR
   ```
-  The page plays these in order. SVG from the model is rebuilt from an allowlist of tags and attributes before it is shown. When you interrupt, the request is aborted (so generation stops), and the model is told where it was cut off. Your API key stays on the server; the browser never sees it.
+  The page plays these in order. SVG from the model is rebuilt from an allowlist of tags and attributes before it is shown. After a drawing, the page renders the board to a picture and sends it back to the AI, which answers `OK` or clears and redraws it (up to 2 rounds). If the model can't take images, the page says so once and skips this step.
+  When you interrupt, the request is aborted (so generation stops), and the model is told where it was cut off. Your API key stays on the server; the browser never sees it.
 - `scripts/dev-server.mjs`: a tiny local server (not deployed) that runs the same function for development.
 
 ## Deploy on Vercel
@@ -31,6 +32,9 @@ Optional environment variables:
 | Name | Default | What it does |
 |---|---|---|
 | `MODEL` | `deepseek-chat` | DeepSeek model to use (`deepseek-reasoner` thinks first, so it starts talking much later) |
+| `VISION_MODEL` | same as `MODEL` | Model that looks at the board to check drawings. Must accept images |
+| `VISION_API_URL` | DeepSeek's URL | Any OpenAI-compatible `/chat/completions` URL for the checking model |
+| `VISION_API_KEY` | `DEEPSEEK_API_KEY` | Key for the checking model |
 | `MOCK` | (unset) | `1` plays a canned demo without calling the API |
 
 Each push to `main` redeploys automatically.

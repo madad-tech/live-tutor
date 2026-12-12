@@ -170,18 +170,44 @@ function clearBoard() {
   ink.replaceChildren();
 }
 
+// ---------- seeing the board ----------
+const MAX_REVIEWS = 2;
+let reviewsEnabled = true;
+
+// Render the whiteboard to a JPEG so the AI can look at what it drew.
+async function snapshotBoard() {
+  const svg = $("board").cloneNode(true);
+  svg.setAttribute("width", "1000");
+  svg.setAttribute("height", "600");
+  const style = document.createElementNS(SVG_NS, "style");
+  style.textContent = "text{font-family:'Comic Sans MS','Chalkboard SE','Segoe Print',cursive} *{stroke-linecap:round;stroke-linejoin:round}";
+  svg.prepend(style);
+  const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)], { type: "image/svg+xml" }));
+  try {
+    const img = new Image();
+    await new Promise((ok, fail) => { img.onload = ok; img.onerror = fail; img.src = url; });
+    const canvas = document.createElement("canvas");
+    canvas.width = 1000;
+    canvas.height = 600;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, 1000, 600);
+    ctx.drawImage(img, 0, 0, 1000, 600);
+    return canvas.toDataURL("image/jpeg", 0.82);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 // ---------- one tutor reply ----------
-async function ask(userText) {
-  interrupt();
-  history.push({ role: "user", content: userText });
-  addMsg("user", userText);
+// Stream one server reply into the turn's timeline and play it to the end.
+async function playRound(t, payload) {
+  const { controller } = t;
+  t.queue = [];
+  t.finished = false;
+  t.drew = false;
+  let reviewOk = false;
 
-  const controller = new AbortController();
-  const t = { controller, executed: [], queue: [], wake: null, finished: false, bubble: null };
-  turn = t;
-  setState("thinking");
-
-  // Timeline: runs commands one after another until the stream ends or the user cuts in.
   const runner = (async () => {
     for (;;) {
       if (controller.signal.aborted) return;
@@ -193,8 +219,8 @@ async function ask(userText) {
       }
       if (cmd.type === "CLEAR") clearBoard();
       else if (cmd.type === "DRAW") {
-        if (avatarBox.dataset.state === "thinking") setState("speaking");
-        await draw(cmd.arg, controller.signal);
+        if (avatarBox.dataset.state !== "speaking") setState("speaking", t.reviewing ? "Fixing my drawing…" : undefined);
+        if (await draw(cmd.arg, controller.signal)) t.drew = true;
       } else if (cmd.type === "SAY") {
         setState("speaking");
         t.bubble ??= addMsg("tutor");
@@ -208,6 +234,12 @@ async function ask(userText) {
 
   const push = (line) => {
     line = line.trim();
+    if (line === "OK") return void (reviewOk = true);
+    if (line === "NOVISION") {
+      reviewsEnabled = false;
+      addMsg("tutor note", "(The AI model can't look at images, so I can't check my drawings. Set VISION_MODEL on the server to a model that can.)");
+      return;
+    }
     const m = /^(SAY|DRAW|CLEAR)\b\s*(.*)$/.exec(line);
     if (!m) return;
     t.queue.push({ type: m[1], arg: m[2], line });
@@ -219,7 +251,7 @@ async function ask(userText) {
     const res = await fetch("/api/chat", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ messages: history }),
+      body: JSON.stringify(payload),
       signal: controller.signal,
     });
     if (!res.ok || !res.body) throw new Error(`server said ${res.status}`);
@@ -242,6 +274,32 @@ async function ask(userText) {
   t.finished = true;
   t.wake?.();
   await runner;
+  return { drew: t.drew, ok: reviewOk };
+}
+
+async function ask(userText) {
+  interrupt();
+  history.push({ role: "user", content: userText });
+  addMsg("user", userText);
+
+  const controller = new AbortController();
+  const t = { controller, executed: [], queue: [], wake: null, finished: false, bubble: null, reviewing: false };
+  turn = t;
+  setState("thinking");
+
+  let round = await playRound(t, { messages: history });
+
+  // Look at the board and fix the drawing, a couple of times at most.
+  for (let i = 0; i < MAX_REVIEWS && round.drew && reviewsEnabled && turn === t; i++) {
+    t.reviewing = true;
+    setState("thinking", "Checking my drawing…");
+    let image;
+    try { image = await snapshotBoard(); } catch { break; }
+    if (turn !== t) break;
+    const draft = [...history, { role: "assistant", content: t.executed.join("\n") }];
+    round = await playRound(t, { messages: draft, review: { image, round: i + 1 } });
+    if (round.ok) break;
+  }
 
   if (turn === t) {
     // Finished normally.

@@ -6,6 +6,18 @@ const API_URL = process.env.DEEPSEEK_BASE_URL || "https://api.deepseek.com/chat/
 const MODEL = process.env.MODEL || "deepseek-chat"; // fast, no long reasoning pause
 const MOCK = process.env.MOCK === "1";
 
+// Checking drawings: the board is sent back as a picture so the AI can see and fix it.
+// By default this uses the same DeepSeek settings. If that model can't read images,
+// point these at any OpenAI-compatible model that can.
+const VISION_API_URL = process.env.VISION_API_URL || API_URL;
+const VISION_MODEL = process.env.VISION_MODEL || MODEL;
+const VISION_API_KEY = process.env.VISION_API_KEY || process.env.DEEPSEEK_API_KEY;
+
+const REVIEW_PROMPT = (round) => `[Automatic check ${round}, not from the user] This image is a render of the whiteboard right now, after your last reply.
+Look at it carefully and compare it with what the user asked for. Check: is it correct (maths, facts, curve shapes, directions)? Does it look like what it should (proportions, recognisable shape)? Is anything overlapping, cut off at the edges, or unreadable?
+- If it is correct and looks good, reply with exactly one line: OK
+- Otherwise reply with CLEAR, then the full corrected drawing as DRAW lines, optionally one short SAY line about what you fixed. Same line protocol as before, nothing else.`;
+
 const SYSTEM = `You are "Tutor", a friendly live explainer shown as an animated avatar next to a whiteboard.
 The user talks to you by voice or text. Everything you write is either SPOKEN aloud or DRAWN on the board, so reply ONLY in this line protocol, one command per line, no markdown, no other text:
 
@@ -117,6 +129,25 @@ export async function POST(request) {
   const messages = cleanHistory(body?.messages);
   if (!messages.length) return new Response("no messages", { status: 400 });
 
+  const review = body?.review;
+  const isReview = !!review;
+  if (isReview) {
+    const image = review.image;
+    if (typeof image !== "string" || !/^data:image\/(jpeg|png);base64,/.test(image) || image.length > 3_000_000) {
+      return new Response("bad image", { status: 400 });
+    }
+    messages.push({
+      role: "user",
+      content: [
+        { type: "text", text: REVIEW_PROMPT(Number(review.round) || 1) },
+        { type: "image_url", image_url: { url: image } },
+      ],
+    });
+  }
+  const apiUrl = isReview ? VISION_API_URL : API_URL;
+  const apiKey = isReview ? VISION_API_KEY : process.env.DEEPSEEK_API_KEY;
+  const model = isReview ? VISION_MODEL : MODEL;
+
   const encoder = new TextEncoder();
   const upstream = new AbortController();
   request.signal.addEventListener("abort", () => upstream.abort());
@@ -126,22 +157,22 @@ export async function POST(request) {
       const write = (t) => controller.enqueue(encoder.encode(t));
       try {
         if (MOCK) {
-          const s = MOCK_SCRIPT(messages.at(-1).content);
+          const s = isReview ? "OK\n" : MOCK_SCRIPT(messages.at(-1).content);
           for (let i = 0; i < s.length && !upstream.signal.aborted; i += 6) {
             write(s.slice(i, i + 6));
             await new Promise((r) => setTimeout(r, 12));
           }
-        } else if (!process.env.DEEPSEEK_API_KEY) {
+        } else if (!apiKey) {
           write("SAY My API key is missing. Add DEEPSEEK_API_KEY in the server settings and redeploy.\n");
         } else {
-          const res = await fetch(API_URL, {
+          const res = await fetch(apiUrl, {
             method: "POST",
             headers: {
               "content-type": "application/json",
-              authorization: `Bearer ${process.env.DEEPSEEK_API_KEY}`,
+              authorization: `Bearer ${apiKey}`,
             },
             body: JSON.stringify({
-              model: MODEL,
+              model,
               stream: true,
               max_tokens: 4000,
               temperature: 0.7,
@@ -151,7 +182,12 @@ export async function POST(request) {
           });
           if (!res.ok) {
             const detail = (await res.text().catch(() => "")).slice(0, 300);
-            console.error("DeepSeek error", res.status, detail);
+            console.error(isReview ? "Vision check error" : "DeepSeek error", res.status, detail);
+            if (isReview) {
+              // Most likely the model can't take images: tell the page to stop checking.
+              write(res.status === 400 || res.status === 422 ? "NOVISION\n" : "OK\n");
+              return controller.close();
+            }
             const msg =
               res.status === 401 ? "My API key is invalid. Check DEEPSEEK_API_KEY in the server settings."
               : res.status === 402 ? "The DeepSeek account is out of balance. Top it up and try again."

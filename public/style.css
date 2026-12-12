@@ -26,6 +26,7 @@ main { display: flex; height: 100vh; gap: 12px; padding: 12px; }
 .msg { margin: 6px 0; padding: 6px 10px; border-radius: 10px; white-space: pre-wrap; }
 .msg.user { background: #e3f2fd; margin-left: 30px; }
 .msg.tutor { background: #f1faee; margin-right: 30px; }
+.msg.note { background: #fff8e1; font-size: 12px; }
 .msg.interim { opacity: .55; font-style: italic; }
 
 #composer { background: #fff; border-radius: 14px; padding: 10px; box-shadow: 0 2px 14px #0002; }
