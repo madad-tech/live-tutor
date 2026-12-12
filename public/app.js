@@ -1,10 +1,10 @@
 // Live Tutor — browser side.
-// The server streams lines:  SAY <speech> | DRAW <svg element> | CLEAR
-// Lines run in order on one timeline: drawings appear with a quick pen stroke,
-// speech is read aloud, and the user can cut in at any moment.
+// The AI talks (its text is spoken) and draws by writing SVG "papers" with tools,
+// like a coding agent: write_file, read_file, edit_file, view_file. The tools run here,
+// in the browser, and you watch each paper being written live.
+import { runTool, listFiles, getFile, getActive, setActive, onPapersChange, closePartialSvg, loadSvgImage, partialJsonString } from "./papers.js";
 
 const $ = (id) => document.getElementById(id);
-const ink = $("ink");
 const avatarBox = $("avatarBox");
 const statusEl = $("status");
 const mouth = $("mouth");
@@ -13,20 +13,33 @@ const textEl = $("text");
 const micBtn = $("mic");
 const voiceOut = $("voiceOut");
 const bargeIn = $("bargeIn");
+const paperImg = $("paperImg");
+const paperEmpty = $("paperEmpty");
+const codeEl = $("code");
+const tabsEl = $("tabs");
+const activityEl = $("activity");
+const codeToggle = $("codeToggle");
 
-const SVG_NS = "http://www.w3.org/2000/svg";
+const MAX_STEPS = 40; // tool rounds per reply
+const KEEP_IMAGES = 2; // only the latest renders are sent back to the model
 
 // ---------- state ----------
-const history = []; // {role, content}
+const history = []; // chat messages in OpenAI format
 let turn = null; // the reply in progress
 let speaking = false;
 let currentSpeech = "";
+let liveWrite = null; // { path, content } while a file is being written
 
 function setState(state, label) {
   avatarBox.dataset.state = state;
   statusEl.textContent = label ?? { idle: "Ready", listening: "Listening…", thinking: "Thinking…", speaking: "Explaining…" }[state];
 }
-const idleState = () => setState(micOn ? "listening" : "idle", micOn ? "Listening…" : "Ready");
+function updateStatus() {
+  activityEl.textContent = turn?.activity ?? "";
+  if (!turn) return setState(micOn ? "listening" : "idle");
+  if (speaking) return setState("speaking");
+  setState("thinking", turn.activity ? turn.activity + "…" : "Thinking…");
+}
 
 // ---------- chat log ----------
 function addMsg(cls, text = "") {
@@ -38,6 +51,73 @@ function addMsg(cls, text = "") {
   return el;
 }
 
+// ---------- the paper on the board ----------
+let renderSeq = 0;
+let shownUrl = null;
+let showCode = false;
+let codeText = "";
+
+async function showSvg(svgText, code = svgText) {
+  codeText = code ?? "";
+  if (showCode) {
+    const atBottom = codeEl.scrollTop + codeEl.clientHeight >= codeEl.scrollHeight - 30;
+    codeEl.textContent = codeText;
+    if (liveWrite && atBottom) codeEl.scrollTop = codeEl.scrollHeight;
+  }
+  const seq = ++renderSeq;
+  if (!svgText) {
+    paperImg.removeAttribute("src");
+    paperEmpty.hidden = false;
+    return;
+  }
+  try {
+    const { url } = await loadSvgImage(svgText);
+    if (seq !== renderSeq) return URL.revokeObjectURL(url);
+    paperImg.src = url;
+    paperEmpty.hidden = true;
+    if (shownUrl) URL.revokeObjectURL(shownUrl);
+    shownUrl = url;
+  } catch {
+    // Half-written SVG that can't be parsed yet: keep showing the last good frame.
+  }
+}
+
+function renderTabs() {
+  const names = listFiles();
+  if (liveWrite && !names.includes(liveWrite.path)) names.push(liveWrite.path);
+  const current = liveWrite?.path ?? getActive();
+  tabsEl.replaceChildren(...names.map((name) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "tab" + (name === current ? " active" : "");
+    b.textContent = name + (liveWrite?.path === name ? " •" : "");
+    b.onclick = () => { if (!liveWrite) setActive(name); };
+    return b;
+  }));
+}
+
+function showActive() {
+  renderTabs();
+  if (!liveWrite) showSvg(getFile(getActive()) ?? "");
+}
+onPapersChange(showActive);
+
+let liveTimer = null;
+function scheduleLive() {
+  renderTabs();
+  if (liveTimer) return;
+  liveTimer = setTimeout(() => {
+    liveTimer = null;
+    if (liveWrite) showSvg(closePartialSvg(liveWrite.content), liveWrite.content);
+  }, 70);
+}
+
+codeToggle.addEventListener("click", () => {
+  showCode = !showCode;
+  codeToggle.classList.toggle("on", showCode);
+  codeEl.hidden = !showCode;
+  codeEl.textContent = codeText;
+});
 // ---------- avatar ----------
 (function blinkLoop() {
   setTimeout(() => {
@@ -59,14 +139,12 @@ let mouthKick = 0;
 })(0);
 
 // ---------- speech out ----------
+const speechQueue = [];
+let speechBusy = false;
+
 function speak(text, signal) {
   return new Promise((resolve) => {
-    if (!voiceOut.checked || !("speechSynthesis" in window)) {
-      // Without voice, pause just long enough to read along.
-      const t = setTimeout(resolve, Math.min(2500, 250 + text.length * 25));
-      signal.addEventListener("abort", () => (clearTimeout(t), resolve()), { once: true });
-      return;
-    }
+    if (!voiceOut.checked || !("speechSynthesis" in window) || signal.aborted) return resolve();
     const u = new SpeechSynthesisUtterance(text);
     u.rate = 1.08;
     let done = false;
@@ -75,11 +153,12 @@ function speak(text, signal) {
       done = true;
       speaking = false;
       clearTimeout(safety);
+      updateStatus();
       resolve();
     };
-    // Some browsers occasionally never fire onend: don't let the timeline hang.
+    // Some browsers occasionally never fire onend: don't let the queue hang.
     const safety = setTimeout(finish, 3000 + text.length * 120);
-    u.onstart = () => { speaking = true; currentSpeech = text; };
+    u.onstart = () => { speaking = true; currentSpeech = text; updateStatus(); };
     u.onboundary = () => { mouthKick = 5; };
     u.onend = finish;
     u.onerror = finish;
@@ -88,298 +167,214 @@ function speak(text, signal) {
   });
 }
 
-// ---------- whiteboard ----------
-// Everything the model may use: shapes, groups, gradients, soft shadows and blur.
-// Anything else (scripts, links, images, foreignObject, animation, <use>) is dropped.
-const TAGS = new Set([
-  "g", "path", "line", "polyline", "polygon", "rect", "circle", "ellipse", "text", "tspan",
-  "defs", "linearGradient", "radialGradient", "stop", "clipPath", "mask", "pattern",
-  "filter", "feGaussianBlur", "feOffset", "feMerge", "feMergeNode", "feFlood", "feComposite",
-  "feDropShadow", "feColorMatrix", "feBlend", "feTurbulence", "feDisplacementMap",
-]);
-const ATTRS = new Set([
-  "id", "d", "x", "y", "x1", "y1", "x2", "y2", "cx", "cy", "r", "rx", "ry", "fx", "fy", "fr",
-  "width", "height", "points", "transform", "opacity",
-  "fill", "fill-opacity", "fill-rule", "stroke", "stroke-width", "stroke-opacity", "stroke-dasharray",
-  "stroke-linecap", "stroke-linejoin", "stroke-miterlimit", "clip-path", "clip-rule", "mask", "filter",
-  "marker-end", "marker-start", "font-size", "font-weight", "font-style", "font-family", "text-anchor",
-  "dominant-baseline", "letter-spacing", "dx", "dy",
-  "offset", "stop-color", "stop-opacity", "gradientUnits", "gradientTransform", "spreadMethod",
-  "patternUnits", "patternTransform", "viewBox", "preserveAspectRatio", "clipPathUnits", "maskUnits",
-  "filterUnits", "primitiveUnits", "stdDeviation", "in", "in2", "result", "flood-color", "flood-opacity",
-  "operator", "k1", "k2", "k3", "k4", "values", "type", "mode", "baseFrequency", "numOctaves", "seed",
-  "scale", "xChannelSelector", "yChannelSelector", "mix-blend-mode",
-]);
-const SAFE_VALUE = /^[\w\s#.,%()\-+*/°:;'"]*$/;
-const SHAPES = new Set(["path", "line", "polyline", "polygon", "rect", "circle", "ellipse"]);
-
-// url(...) may only point inside the page: url(#id).
-const safeValue = (v) => SAFE_VALUE.test(v) && [...v.matchAll(/url\(([^)]*)\)/gi)].every((m) => /^\s*['"]?#[\w-]+['"]?\s*$/.test(m[1]));
-
-function cleanNode(src, depth = 0) {
-  if (depth > 12 || !TAGS.has(src.localName)) return null;
-  const el = document.createElementNS(SVG_NS, src.localName);
-  for (const { name, value } of src.attributes) {
-    if (!ATTRS.has(name) || value.length > 20000) continue;
-    if (name !== "d" && name !== "points" && !safeValue(value)) continue;
-    el.setAttribute(name, value);
-  }
-  for (const child of src.childNodes) {
-    if (child.nodeType === 3 && (src.localName === "text" || src.localName === "tspan")) el.append(child.textContent.slice(0, 300));
-    else if (child.nodeType === 1) {
-      const c = cleanNode(child, depth + 1);
-      if (c) el.append(c);
+// Speech plays alongside the drawing; it never holds the work up.
+function sayLater(t, text) {
+  text = text.replace(/[*_`#>]+/g, "").trim();
+  if (!text) return;
+  speechQueue.push([t, text]);
+  if (speechBusy) return;
+  speechBusy = true;
+  (async () => {
+    while (speechQueue.length) {
+      const [owner, s] = speechQueue.shift();
+      if (owner === turn) await speak(s, owner.controller.signal);
     }
-  }
-  return el;
-}
-
-// Parse what the model drew and rebuild it from the allowlist. A whole <svg> is unwrapped.
-function buildElements(markup) {
-  const doc = new DOMParser().parseFromString(`<svg xmlns="${SVG_NS}">${markup}</svg>`, "image/svg+xml");
-  if (doc.querySelector("parsererror")) return [];
-  let nodes = [...doc.documentElement.children];
-  if (nodes.length === 1 && nodes[0].localName === "svg") nodes = [...nodes[0].children];
-  return nodes.map((n) => cleanNode(n)).filter(Boolean).map((el) => {
-    // A bare shape with no colours gets the whiteboard-marker look.
-    if (SHAPES.has(el.localName) && !el.hasAttribute("fill") && !el.hasAttribute("stroke")) {
-      el.setAttribute("fill", "none");
-      el.setAttribute("stroke", "#1d3557");
-      el.setAttribute("stroke-width", "3");
-    }
-    return el;
-  });
-}
-
-const wait = (ms, signal) => new Promise((r) => {
-  const t = setTimeout(r, ms);
-  signal.addEventListener("abort", () => (clearTimeout(t), r()), { once: true });
-});
-
-// Text is typed out quickly.
-function typeText(el, signal) {
-  const full = el.textContent;
-  if (el.querySelector("tspan") || !full) return Promise.resolve();
-  el.textContent = "";
-  return new Promise((resolve) => {
-    let i = 0;
-    const step = () => {
-      if (signal.aborted) return (el.textContent = full), resolve();
-      i = Math.min(full.length, i + 2);
-      el.textContent = full.slice(0, i);
-      i < full.length ? setTimeout(step, 14) : resolve();
-    };
-    step();
-  });
-}
-
-// Outlined shapes get a quick pen stroke, then their fill fades in. Filled-only shapes fade in.
-function penStroke(el, signal, maxMs) {
-  const cs = getComputedStyle(el);
-  const stroked = cs.stroke && cs.stroke !== "none" && parseFloat(cs.strokeWidth) > 0;
-  let len = 0;
-  try { len = el.getTotalLength(); } catch {}
-  if (!stroked || !len) {
-    el.animate([{ opacity: 0 }, { opacity: cs.opacity }], { duration: 180 });
-    return wait(90, signal);
-  }
-  const dash = el.style.strokeDasharray;
-  el.style.strokeDasharray = `${len}`;
-  el.style.strokeDashoffset = `${len}`;
-  const filled = cs.fill && cs.fill !== "none";
-  if (filled) el.style.fillOpacity = "0";
-  const anim = el.animate([{ strokeDashoffset: len }, { strokeDashoffset: 0 }], { duration: Math.max(90, Math.min(maxMs, len * 0.45)), easing: "ease-out" });
-  signal.addEventListener("abort", () => anim.finish(), { once: true });
-  return new Promise((resolve) => {
-    const done = () => {
-      el.style.strokeDasharray = dash;
-      el.style.strokeDashoffset = "";
-      if (filled) el.animate([{ fillOpacity: 0 }, { fillOpacity: 1 }], { duration: 150 }).onfinish = () => (el.style.fillOpacity = "");
-      resolve();
-    };
-    anim.onfinish = done;
-    anim.oncancel = done;
-  });
-}
-
-// Draw fast. One element: pen stroke or typing. A group: its parts appear in quick succession.
-async function draw(markup, signal) {
-  const els = buildElements(markup);
-  if (!els.length) return false;
-  for (const el of els) {
-    ink.append(el);
-    if (signal.aborted || el.localName === "defs") continue;
-    if (el.localName === "text") await typeText(el, signal);
-    else if (SHAPES.has(el.localName)) await penStroke(el, signal, 380);
-    else if (el.localName === "g") {
-      const parts = [...el.querySelectorAll("path, line, polyline, polygon, rect, circle, ellipse, text")].filter((p) => !p.closest("defs, clipPath, mask, pattern"));
-      const step = Math.max(8, Math.min(40, 500 / Math.max(1, parts.length)));
-      const jobs = [];
-      for (const p of parts) {
-        if (signal.aborted) break;
-        jobs.push(p.localName === "text" ? typeText(p, signal) : penStroke(p, signal, 300));
-        await wait(step, signal);
-      }
-      await Promise.all(jobs);
-    }
-  }
-  return true;
-}
-
-function clearBoard() {
-  ink.replaceChildren();
-}
-
-// ---------- seeing the board ----------
-const MAX_REVIEWS = 2;
-let reviewsEnabled = true;
-
-// Render the whiteboard to a JPEG so the AI can look at what it drew.
-async function snapshotBoard() {
-  const svg = $("board").cloneNode(true);
-  svg.setAttribute("width", "1000");
-  svg.setAttribute("height", "600");
-  const style = document.createElementNS(SVG_NS, "style");
-  style.textContent = "text{font-family:'Comic Sans MS','Chalkboard SE','Segoe Print',cursive} *{stroke-linecap:round;stroke-linejoin:round}";
-  svg.prepend(style);
-  const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)], { type: "image/svg+xml" }));
-  try {
-    const img = new Image();
-    await new Promise((ok, fail) => { img.onload = ok; img.onerror = fail; img.src = url; });
-    const canvas = document.createElement("canvas");
-    canvas.width = 1000;
-    canvas.height = 600;
-    const ctx = canvas.getContext("2d");
-    ctx.fillStyle = "#fff";
-    ctx.fillRect(0, 0, 1000, 600);
-    ctx.drawImage(img, 0, 0, 1000, 600);
-    return canvas.toDataURL("image/jpeg", 0.82);
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
-
-// ---------- one tutor reply ----------
-// Stream one server reply into the turn's timeline and play it to the end.
-async function playRound(t, payload) {
-  const { controller } = t;
-  t.queue = [];
-  t.finished = false;
-  t.drew = false;
-  let reviewOk = false;
-
-  const runner = (async () => {
-    for (;;) {
-      if (controller.signal.aborted) return;
-      const cmd = t.queue.shift();
-      if (!cmd) {
-        if (t.finished) return;
-        await new Promise((r) => (t.wake = r));
-        continue;
-      }
-      if (cmd.type === "CLEAR") clearBoard();
-      else if (cmd.type === "DRAW") {
-        if (avatarBox.dataset.state !== "speaking") setState("speaking", t.reviewing ? "Fixing my drawing…" : undefined);
-        if (await draw(cmd.arg, controller.signal)) t.drew = true;
-      } else if (cmd.type === "SAY") {
-        setState("speaking");
-        t.bubble ??= addMsg("tutor");
-        t.bubble.textContent += (t.bubble.textContent ? " " : "") + cmd.arg;
-        logEl.scrollTop = logEl.scrollHeight;
-        await speak(cmd.arg, controller.signal);
-      }
-      if (!controller.signal.aborted) t.executed.push(cmd.line);
-    }
+    speechBusy = false;
   })();
-
-  const push = (line) => {
-    line = line.trim();
-    if (line === "OK") return void (reviewOk = true);
-    if (line === "NOVISION") {
-      reviewsEnabled = false;
-      addMsg("tutor note", "(The AI model can't look at images, so I can't check my drawings. Set VISION_MODEL on the server to a model that can.)");
-      return;
-    }
-    const m = /^(SAY|DRAW|CLEAR)\b\s*(.*)$/.exec(line);
-    if (!m) return;
-    t.queue.push({ type: m[1], arg: m[2], line });
-    t.wake?.();
-    t.wake = null;
-  };
-
-  try {
-    const res = await fetch("/api/chat", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(payload),
-      signal: controller.signal,
-    });
-    if (!res.ok || !res.body) throw new Error(`server said ${res.status}`);
-    const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
-    let buf = "";
-    for (;;) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      buf += value;
-      let nl;
-      while ((nl = buf.indexOf("\n")) >= 0) {
-        push(buf.slice(0, nl));
-        buf = buf.slice(nl + 1);
-      }
-    }
-    push(buf);
-  } catch (err) {
-    if (!controller.signal.aborted) push(`SAY Sorry, I couldn't reach the server (${err.message}).`);
-  }
-  t.finished = true;
-  t.wake?.();
-  await runner;
-  return { drew: t.drew, ok: reviewOk };
 }
 
+// Speak whole sentences as soon as they are complete.
+function feedSpeech(t, delta, flush = false) {
+  t.speechBuf += delta;
+  for (;;) {
+    const m = /^([\s\S]*?[.!?…:;])(\s+)/.exec(t.speechBuf) || /^([\s\S]*?)\n+/.exec(t.speechBuf);
+    if (!m) break;
+    sayLater(t, m[1]);
+    t.speechBuf = t.speechBuf.slice(m[0].length);
+  }
+  if (flush) {
+    sayLater(t, t.speechBuf);
+    t.speechBuf = "";
+  }
+}
+
+// ---------- one model step: stream the reply, show writing live ----------
+const ACTIVITY = { write_file: "Drawing", edit_file: "Editing", read_file: "Reading", view_file: "Looking at" };
+
+async function streamStep(t) {
+  const msg = { content: "", tool_calls: [], finish: null };
+  t.partial = msg;
+  const res = await fetch("/api/chat", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ messages: history }),
+    signal: t.controller.signal,
+  });
+  if (!res.ok || !res.body) throw new Error(`server said ${res.status} ${(await res.text().catch(() => "")).slice(0, 120)}`);
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buf = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += value;
+    let nl;
+    while ((nl = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, nl).trim();
+      buf = buf.slice(nl + 1);
+      if (!line.startsWith("data:")) continue;
+      const data = line.slice(5).trim();
+      if (data === "[DONE]") continue;
+      let chunk;
+      try { chunk = JSON.parse(data); } catch { continue; }
+      const choice = chunk.choices?.[0];
+      if (!choice) continue;
+      const d = choice.delta ?? {};
+      if (d.content) {
+        t.bubble ??= addMsg("tutor");
+        if (!msg.content && t.bubble.textContent) t.bubble.textContent += " ";
+        msg.content += d.content;
+        t.bubble.textContent += d.content;
+        logEl.scrollTop = logEl.scrollHeight;
+        feedSpeech(t, d.content);
+      }
+      for (const tc of d.tool_calls ?? []) {
+        const call = (msg.tool_calls[tc.index ?? 0] ??= { id: "", type: "function", function: { name: "", arguments: "" } });
+        if (tc.id) call.id = tc.id;
+        if (tc.function?.name) call.function.name += tc.function.name;
+        if (tc.function?.arguments) call.function.arguments += tc.function.arguments;
+        const name = call.function.name;
+        const path = partialJsonString(call.function.arguments, "path");
+        if (ACTIVITY[name]) t.activity = `${ACTIVITY[name]} ${path ?? "a paper"}`;
+        if (name === "write_file" && path) {
+          const content = partialJsonString(call.function.arguments, "content");
+          if (content != null) {
+            liveWrite = { path, content };
+            scheduleLive();
+          }
+        }
+        updateStatus();
+      }
+      if (choice.finish_reason) msg.finish = choice.finish_reason;
+    }
+  }
+  feedSpeech(t, "", true);
+  msg.tool_calls = msg.tool_calls.filter((c) => c && c.function.name);
+  msg.tool_calls.forEach((c, i) => (c.id ||= `call_${Date.now()}_${i}`));
+  return msg;
+}
+
+// Keep only the latest renders in the conversation, so requests stay small.
+function pruneImages() {
+  let seen = 0;
+  for (let i = history.length - 1; i >= 0; i--) {
+    const m = history[i];
+    if (!Array.isArray(m.content)) continue;
+    if (++seen > KEEP_IMAGES) m.content = m.content.filter((p) => p.type !== "image_url").concat({ type: "text", text: "[older render removed]" });
+  }
+}
+
+// ---------- one tutor reply: talk + tool loop ----------
 async function ask(userText) {
   interrupt();
   history.push({ role: "user", content: userText });
   addMsg("user", userText);
 
-  const controller = new AbortController();
-  const t = { controller, executed: [], queue: [], wake: null, finished: false, bubble: null, reviewing: false };
+  const t = { controller: new AbortController(), bubble: null, activity: null, speechBuf: "", partial: null };
   turn = t;
-  setState("thinking");
+  updateStatus();
 
-  let round = await playRound(t, { messages: history });
+  try {
+    for (let step = 0; ; step++) {
+      if (step === MAX_STEPS) {
+        addMsg("tutor note", `(Stopped after ${MAX_STEPS} steps. Ask me to continue if the drawing isn't finished.)`);
+        break;
+      }
+      const msg = await streamStep(t);
+      if (turn !== t) return;
+      t.partial = null;
+      const assistant = { role: "assistant", content: msg.content || null };
+      if (!msg.tool_calls.length) {
+        if (msg.content) history.push(assistant);
+        break;
+      }
+      assistant.tool_calls = msg.tool_calls;
+      history.push(assistant);
 
-  // Look at the board and fix the drawing, a couple of times at most.
-  for (let i = 0; i < MAX_REVIEWS && round.drew && reviewsEnabled && turn === t; i++) {
-    t.reviewing = true;
-    setState("thinking", "Checking my drawing…");
-    let image;
-    try { image = await snapshotBoard(); } catch { break; }
-    if (turn !== t) break;
-    const draft = [...history, { role: "assistant", content: t.executed.join("\n") }];
-    round = await playRound(t, { messages: draft, review: { image, round: i + 1 } });
-    if (round.ok) break;
+      const renders = [];
+      for (const call of msg.tool_calls) {
+        const name = call.function.name;
+        let args = null;
+        try { args = JSON.parse(call.function.arguments || "{}"); } catch {}
+        t.activity = ACTIVITY[name] ? `${ACTIVITY[name]} ${args?.path ?? ""}`.trim() : name;
+        updateStatus();
+        if (name === "write_file") liveWrite = null;
+        const result = args
+          ? await runTool(name, args)
+          : { text: "Error: the tool arguments were not valid JSON (the output may have been cut off). Try again; split very large drawings into a smaller write_file plus edit_file calls." };
+        if (turn !== t) return; // interrupted: interrupt() has already tidied the history
+        history.push({ role: "tool", tool_call_id: call.id, content: result.text });
+        if (result.image) renders.push([args.path, result.image]);
+      }
+      liveWrite = null;
+      showActive();
+      t.activity = null;
+      updateStatus();
+      // Images can't go inside tool results for this model, so each render follows as its own message.
+      for (const [path, image] of renders) {
+        history.push({
+          role: "user",
+          content: [
+            { type: "text", text: `[Automatic: render of ${path} from view_file. This is not a message from the user.] Look at it carefully. Is everything correct and does it look good? If not, read_file then edit_file to fix it, and view it again.` },
+            { type: "image_url", image_url: { url: image } },
+          ],
+        });
+      }
+      pruneImages();
+    }
+  } catch (err) {
+    if (turn !== t) return;
+    console.error(err);
+    const say = `Sorry, something went wrong: ${err.message}`;
+    addMsg("tutor note", say);
+    sayLater(t, "Sorry, something went wrong.");
   }
 
   if (turn === t) {
-    // Finished normally.
-    history.push({ role: "assistant", content: t.executed.join("\n") || "SAY (no reply)" });
     turn = null;
-    idleState();
+    liveWrite = null;
+    showActive();
+    updateStatus();
   }
 }
 
-// Stop the tutor mid-sentence and remember how far it got.
+// Stop the tutor right away and leave the conversation in a valid state for the next message.
 function interrupt() {
   const t = turn;
   if (!t) return;
   turn = null;
   t.controller.abort();
   if ("speechSynthesis" in window) speechSynthesis.cancel();
+  speechQueue.length = 0;
   speaking = false;
-  history.push({ role: "assistant", content: [...t.executed, "[interrupted]"].join("\n") });
+
+  // Every tool call must have a result before the next message.
+  const last = history.findLast((m) => m.role === "assistant");
+  if (last?.tool_calls) {
+    const answered = new Set(history.filter((m) => m.role === "tool").map((m) => m.tool_call_id));
+    for (const c of last.tool_calls) {
+      if (!answered.has(c.id)) history.push({ role: "tool", tool_call_id: c.id, content: "Not run: the user interrupted." });
+    }
+  }
+  const said = t.partial?.content?.trim();
+  const note = (said ? said + " " : "") + "[interrupted by the user]";
+  const tail = history.at(-1);
+  if (tail?.role === "assistant" && !tail.tool_calls) tail.content = (tail.content ? tail.content + " " : "") + note;
+  else history.push({ role: "assistant", content: note });
+
+  liveWrite = null; // a half-written file is dropped
   t.bubble?.append(" …");
-  idleState();
+  showActive();
+  updateStatus();
 }
 
 // ---------- typing ----------
@@ -399,7 +394,6 @@ textEl.addEventListener("keydown", (e) => {
 // Starting to type also cuts the tutor off.
 textEl.addEventListener("input", () => { if (turn && textEl.value.trim()) interrupt(); });
 $("stop").addEventListener("click", interrupt);
-$("clear").addEventListener("click", clearBoard);
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") interrupt(); });
 
 // ---------- voice in (hands-free) ----------
@@ -482,5 +476,5 @@ micBtn.addEventListener("click", () => {
 
 // Voices load asynchronously in some browsers; touching the list early warms it up.
 if ("speechSynthesis" in window) speechSynthesis.getVoices();
-setState("idle");
-addMsg("tutor", "Hi! Ask me anything — talk with the 🎤 or type. I'll explain and draw on the board. Interrupt me whenever you like.");
+updateStatus();
+addMsg("tutor", "Hi! Ask me anything — talk with the 🎤 or type. I'll explain, and draw on paper while you watch. Interrupt me whenever you like.");

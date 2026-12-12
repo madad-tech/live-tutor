@@ -6,19 +6,23 @@ Powered by the DeepSeek API (`deepseek-chat`).
 
 ## How it works
 
-- `public/`: the web page (plain HTML/CSS/JS, no build step).
-  - Voice in: the browser's Web Speech API, hands-free (🎤). Works in Chrome, Edge and Safari.
-  - Voice out: the browser's speech synthesis, with a lip-synced SVG avatar.
-  - Whiteboard: each shape is drawn with a quick pen stroke (≤ ~0.4 s), and text is typed out.
-- `api/chat.js`: a Vercel Function that streams the AI's reply as simple lines:
-  ```
-  DRAW <path d="M200 480 L600 480 L200 200 Z" stroke="#1d3557" fill="none"/>
-  SAY Here's a right triangle.
-  CLEAR
-  ```
-  The page plays these in order. SVG from the model is rebuilt from an allowlist of tags and attributes before it is shown. After a drawing, the page renders the board to a picture and sends it back to the AI, which answers `OK` or clears and redraws it (up to 2 rounds). If the model can't take images, the page says so once and skips this step.
-  When you interrupt, the request is aborted (so generation stops), and the model is told where it was cut off. Your API key stays on the server; the browser never sees it.
-- `scripts/dev-server.mjs`: a tiny local server (not deployed) that runs the same function for development.
+The tutor draws like a coding agent writing files. Each drawing is a **paper**: an SVG file the AI creates and changes with four tools, while you watch it being written live on the board.
+
+| Tool | What it does |
+|---|---|
+| `write_file(path, content)` | Create a paper, or replace one completely |
+| `read_file(path)` | Read a paper with line numbers |
+| `edit_file(path, old_string, new_string, replace_all?)` | Replace exact text in a paper |
+| `view_file(path)` | Render the paper to an image and look at it |
+
+Rules the app enforces: before changing an existing paper, the AI must `read_file` it, and read it again after every edit. The AI looks at each drawing with `view_file` and fixes what's wrong, so quality comes before speed.
+
+- `public/app.js`: the conversation loop. It streams each AI step, shows the paper live while `write_file` is still being generated, runs the tools, sends the results back, and repeats until the AI is done (at most 40 steps per reply). The AI's normal text is spoken aloud while it works. Talking, typing, ✋ or `Esc` interrupt it at any moment.
+- `public/papers.js`: the papers and the four tools. Papers live in the browser and are shown as images, which browsers isolate: an SVG shown this way can't run scripts or load anything. Tabs switch between papers, and `</>` shows the code.
+- `api/chat.js`: a Vercel Function that adds the instructions and tool definitions, sends one step to DeepSeek and streams the answer back. Your API key stays on the server.
+- `scripts/dev-server.mjs`: a small local server (not deployed) that runs the same function.
+
+Voice in uses the browser's Web Speech API (🎤, hands-free; Chrome, Edge and Safari). Voice out uses the browser's speech synthesis, with a lip-synced avatar.
 
 ## Deploy on Vercel
 
@@ -31,11 +35,8 @@ Optional environment variables:
 
 | Name | Default | What it does |
 |---|---|---|
-| `MODEL` | `deepseek-chat` | DeepSeek model to use (`deepseek-reasoner` thinks first, so it starts talking much later) |
-| `VISION_MODEL` | same as `MODEL` | Model that looks at the board to check drawings. Must accept images |
-| `VISION_API_URL` | DeepSeek's URL | Any OpenAI-compatible `/chat/completions` URL for the checking model |
-| `VISION_API_KEY` | `DEEPSEEK_API_KEY` | Key for the checking model |
-| `MOCK` | (unset) | `1` plays a canned demo without calling the API |
+| `MODEL` | `deepseek-chat` | DeepSeek model to use. It must accept images, or `view_file` can't work |
+| `MOCK` | (unset) | `1` plays a canned demo (draws a sunset) without calling the API |
 
 Each push to `main` redeploys automatically.
 

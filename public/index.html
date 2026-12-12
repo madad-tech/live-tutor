@@ -9,14 +9,16 @@
 <body>
 <main>
   <section id="boardWrap">
-    <svg id="board" viewBox="0 0 1000 600" xmlns="http://www.w3.org/2000/svg">
-      <defs>
-        <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-          <path d="M0 0 L10 5 L0 10 z" fill="context-stroke" />
-        </marker>
-      </defs>
-      <g id="ink"></g>
-    </svg>
+    <header id="paperBar">
+      <div id="tabs"></div>
+      <span id="activity"></span>
+      <button type="button" id="codeToggle" title="Show the SVG code">&lt;/&gt;</button>
+    </header>
+    <div id="paperArea">
+      <img id="paperImg" alt="" />
+      <div id="paperEmpty">The tutor's drawings appear here, live, while they are being written.</div>
+      <pre id="code" hidden></pre>
+    </div>
   </section>
 
   <aside id="side">
@@ -44,7 +46,6 @@
       <div class="row">
         <button type="button" id="mic" title="Talk (hands-free)">🎤</button>
         <button type="button" id="stop" title="Interrupt (Esc)">✋</button>
-        <button type="button" id="clear" title="Clear the board">🧽</button>
         <button type="submit" id="send">Send</button>
       </div>
       <label class="opt"><input type="checkbox" id="voiceOut" checked /> Speak answers</label>
