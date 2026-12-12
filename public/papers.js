@@ -43,23 +43,34 @@ const mk=(n,a)=>{const e=document.createElementNS(NS,n);for(const k in a)e.setAt
 const clr=()=>{if(ov){ov.remove();ov=null}document.querySelectorAll("[data-lt-glow]").forEach(e=>{e.style.filter=e.dataset.ltGlow;delete e.dataset.ltGlow})};
 const find=d=>{if(d.region){const r=d.region,sx=innerWidth/1000,sy=innerHeight/600;return{els:[],rs:[{left:r.x*sx,top:r.y*sy,width:r.width*sx,height:r.height*sy}]}}
 let els=[];try{els=[...document.querySelectorAll(d.selector)].slice(0,30)}catch(_){}
-return{els,rs:els.map(e=>e.getBoundingClientRect()).filter(r=>r.width>0||r.height>0).map(r=>({left:r.left,top:r.top,width:r.width,height:r.height}))}};
+const box=e=>{const r=e.getBoundingClientRect();return{left:r.left,top:r.top,width:r.width,height:r.height}},vis=r=>r.width>0||r.height>0;
+const rs=els.map(box).filter(vis);let ps=null;
+if(els.length===1){const k=[...els[0].children].filter(c=>!/^(defs|title|desc|style|script|lineargradient|radialgradient|clippath|mask|filter)$/i.test(c.tagName)).map(box).filter(vis);if(spread(k))ps=k}else if(spread(rs))ps=rs;
+return{els,rs,ps}};
+const spread=rs=>{if(rs.length<2||rs.length>8)return false;const l=Math.min(...rs.map(r=>r.left)),t=Math.min(...rs.map(r=>r.top)),R=Math.max(...rs.map(r=>r.left+r.width)),B=Math.max(...rs.map(r=>r.top+r.height));
+return rs.reduce((s,r)=>s+r.width*r.height,0)<0.25*(R-l)*(B-t)};
 const draw=(el,ms)=>{const L=el.getTotalLength?el.getTotalLength():0;if(!L)return;el.style.strokeDasharray=L;el.style.strokeDashoffset=L;el.animate([{strokeDashoffset:L},{strokeDashoffset:0}],{duration:ms,fill:"forwards",easing:"ease-out"})};
-const point=d=>{clr();const{els,rs}=find(d);if(!rs.length)return 0;
+const point=d=>{clr();const{els,rs,ps}=find(d);if(!rs.length)return 0;const each=ps||rs;
 const W=innerWidth,H=innerHeight,p=10,c=d.color||"#e63946",fx=d.effect||"highlight";
 const U={left:Math.min(...rs.map(r=>r.left)),top:Math.min(...rs.map(r=>r.top))};U.right=Math.max(...rs.map(r=>r.left+r.width));U.bottom=Math.max(...rs.map(r=>r.top+r.height));U.width=U.right-U.left;U.height=U.bottom-U.top;
 ov=document.createElement("div");ov.style.cssText="position:fixed;inset:0;pointer-events:none;z-index:2147483647";
 const svg=mk("svg",{width:W,height:H,viewBox:"0 0 "+W+" "+H});svg.style.cssText="position:absolute;inset:0;overflow:visible";ov.append(svg);document.documentElement.append(ov);
 const line=(dd,w)=>{const e=mk("path",{d:dd,fill:"none",stroke:c,"stroke-width":w||5,"stroke-linecap":"round","stroke-linejoin":"round"});svg.append(e);return e};
-if(fx==="highlight"){const m=mk("mask",{id:"lt-mask"});m.append(mk("rect",{width:W,height:H,fill:"#fff"}));
-rs.forEach(r=>m.append(mk("rect",{x:r.left-p,y:r.top-p,width:r.width+2*p,height:r.height+2*p,rx:12,fill:"#000"})));
+const inside=r=>{const l=Math.max(r.left,p+2),t=Math.max(r.top,p+2),R=Math.min(r.left+r.width,W-p-2),B=Math.min(r.top+r.height,H-p-2);return{left:l,top:t,width:Math.max(0,R-l),height:Math.max(0,B-t)}};
+if(fx==="highlight"){const m=mk("mask",{id:"lt-mask"});each.splice(0,each.length,...each.map(inside));m.append(mk("rect",{width:W,height:H,fill:"#fff"}));
+each.forEach(r=>m.append(mk("rect",{x:r.left-p,y:r.top-p,width:r.width+2*p,height:r.height+2*p,rx:12,fill:"#000"})));
 const df=mk("defs",{});df.append(m);svg.append(df);svg.append(mk("rect",{width:W,height:H,fill:"rgba(10,15,30,.5)",mask:"url(#lt-mask)"}));
-rs.forEach(r=>svg.append(mk("rect",{x:r.left-p,y:r.top-p,width:r.width+2*p,height:r.height+2*p,rx:12,fill:"none",stroke:"#ffd60a","stroke-width":4})));
+each.forEach(r=>svg.append(mk("rect",{x:r.left-p,y:r.top-p,width:r.width+2*p,height:r.height+2*p,rx:12,fill:"none",stroke:"#ffd60a","stroke-width":4})));
 svg.animate([{opacity:0},{opacity:1}],{duration:300})}
-else if(fx==="circle"){const cx=U.left+U.width/2,cy=U.top+U.height/2,rx=U.width/2+2*p,ry=U.height/2+2*p;
-draw(line("M"+(cx+rx)+" "+cy+" A"+rx+" "+ry+" 0 1 1 "+(cx-rx)+" "+cy+" A"+rx+" "+ry+" 0 1 1 "+(cx+rx*0.97)+" "+(cy-ry*0.25)),600)}
-else if(fx==="underline"){rs.forEach(r=>{const y=r.top+r.height+6;draw(line("M"+(r.left-4)+" "+y+" Q"+(r.left+r.width/2)+" "+(y+8)+" "+(r.left+r.width+4)+" "+(y-2)),400)})}
-else if(fx==="arrow"){const sp={left:U.left,right:W-U.right,top:U.top,bottom:H-U.bottom};const side=Object.keys(sp).sort((a,b)=>sp[b]-sp[a])[0];
+else if(fx==="circle"){(ps||[U]).forEach(r=>{if(r.width>W*0.55||r.height>H*0.55){const b=inside(r),x0=b.left-p,y0=b.top-p,x1=b.left+b.width+p,y1=b.top+b.height+p;
+return draw(line("M"+(x0+20)+" "+y0+" L"+(x1-20)+" "+(y0+3)+" Q"+x1+" "+y0+" "+(x1-2)+" "+(y0+20)+" L"+x1+" "+(y1-20)+" Q"+(x1+2)+" "+y1+" "+(x1-20)+" "+y1+" L"+(x0+20)+" "+(y1-3)+" Q"+x0+" "+y1+" "+(x0+2)+" "+(y1-20)+" L"+x0+" "+(y0+20)+" Q"+x0+" "+y0+" "+(x0+24)+" "+(y0+2)),700)}
+const cx=r.left+r.width/2,cy=r.top+r.height/2,rx=Math.max(18,r.width*0.68+p),ry=Math.max(18,r.height*0.68+p);
+draw(line("M"+(cx+rx)+" "+cy+" A"+rx+" "+ry+" 0 1 1 "+(cx-rx)+" "+cy+" A"+rx+" "+ry+" 0 1 1 "+(cx+rx*0.97)+" "+(cy-ry*0.25)),600)})}
+else if(fx==="underline"){each.forEach(r=>{const y=r.top+r.height+6;draw(line("M"+(r.left-4)+" "+y+" Q"+(r.left+r.width/2)+" "+(y+8)+" "+(r.left+r.width+4)+" "+(y-2)),400)})}
+else if(fx==="arrow"){const L=els.length===1&&els[0].getTotalLength&&(U.width>150||U.height>150)?els[0]:null;
+if(L){try{const n=60,len=L.getTotalLength(),m=L.getScreenCTM(),on=[];for(let i=0;i<=n;i++){const q=L.getPointAtLength(len*i/n),x=m.a*q.x+m.c*q.y+m.e,y=m.b*q.x+m.d*q.y+m.f;if(x>40&&x<W-40&&y>40&&y<H-40)on.push([x,y])}
+if(on.length){const[x,y]=on[Math.floor(on.length*0.3)];Object.assign(U,{left:x-4,top:y-4,right:x+4,bottom:y+4,width:8,height:8})}}catch(_){}}
+const sp={left:U.left,right:W-U.right,top:U.top,bottom:H-U.bottom};const side=Object.keys(sp).sort((a,b)=>sp[b]-sp[a])[0];
 const mx=U.left+U.width/2,my=U.top+U.height/2,g=10,n=130;let ex,ey,sx,sy;
 if(side==="right"){ex=U.right+g;ey=my;sx=ex+n;sy=ey-n*0.6}else if(side==="left"){ex=U.left-g;ey=my;sx=ex-n;sy=ey-n*0.6}else if(side==="top"){ex=mx;ey=U.top-g;sx=ex+n*0.6;sy=ey-n}else{ex=mx;ey=U.bottom+g;sx=ex+n*0.6;sy=ey+n}
 const qx=(sx+ex)/2+(ey-sy)*0.25,qy=(sy+ey)/2-(ex-sx)*0.25,a=Math.atan2(ey-qy,ex-qx),h=18;
@@ -119,19 +130,20 @@ function inspectPage(content, type, extra = {}) {
 }
 
 // Turn a capture from the helper into a JPEG data URL.
-function captureToJpeg({ svg, W, H }) {
+function captureToJpeg({ svg, W, H }, type = "image/jpeg", scale = 1) {
+  if (scale !== 1) svg = svg.replace(/^<svg ([^>]*?)width="\d+" height="\d+"/, `<svg $1width="${W * scale}" height="${H * scale}" viewBox="0 0 ${W} ${H}"`);
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => {
       try {
         const canvas = document.createElement("canvas");
-        canvas.width = Math.min(W, 1600);
-        canvas.height = Math.min(H, 1600);
+        canvas.width = Math.min(W * scale, 3200);
+        canvas.height = Math.min(H * scale, 3200);
         const ctx = canvas.getContext("2d");
         ctx.fillStyle = "#fff";
         ctx.fillRect(0, 0, canvas.width, canvas.height);
         ctx.drawImage(img, 0, 0);
-        resolve(canvas.toDataURL("image/jpeg", 0.85));
+        resolve(canvas.toDataURL(type, 0.85));
       } catch {
         reject(new Error("this browser can't capture the page as an image"));
       }
@@ -171,12 +183,31 @@ export async function countMatches(path, selector) {
   }
 }
 
+// ---------- saving, new lesson, download ----------
+
+// At the start of each reply: older file contents are dropped from the conversation, so the
+// AI has to read a paper again before editing it.
+export function forgetReads() { readAt.clear(); }
+export const exportPapers = () => ({ files: [...files], active });
+export function importPapers(data) {
+  files.clear(); version.clear(); readAt.clear();
+  for (const [p, c] of data?.files ?? []) { files.set(p, c); version.set(p, 1); }
+  active = files.has(data?.active) ? data.active : (listFiles().at(-1) ?? null);
+  onChange();
+}
+// A picture of a paper (after its scripts ran), as a PNG data URL at 2x.
+export async function paperImage(path) {
+  const content = files.get(path);
+  if (content == null) throw new Error("no such paper");
+  return captureToJpeg(await inspectPage(content, "lt-snap"), "image/png", 2);
+}
+
 // ---------- tools ----------
 
 const withLineNumbers = (text) => text.split("\n").map((l, i) => `${String(i + 1).padStart(4)}| ${l}`).join("\n");
 
 const mustRead = (path) =>
-  `Error: you must call read_file on "${path}" before modifying it (it changed since you last read it, or you never read it). Nothing was changed.`;
+  `Error: call read_file on "${path}" first: you haven't read or written it in this reply (older contents are left out of the conversation). Nothing was changed.`;
 
 // Each tool returns { text } and, for view_file, an { image } data URL to show the model.
 export const tools = {
@@ -185,11 +216,11 @@ export const tools = {
     if (!path) return { text: "Error: path is required." };
     if (typeof content !== "string") return { text: "Error: content must be a string." };
     if (!/\.html?$/.test(path)) return { text: "Error: papers are HTML pages; use a path ending in .html." };
-    if (files.has(path) && readAt.get(path) !== version.get(path)) return { text: mustRead(path) };
     if (content.length > 400_000) return { text: "Error: file too large (max 400 KB)." };
     setFile(path, content);
     readAt.set(path, version.get(path)); // it knows exactly what it just wrote
-    return { text: `Wrote ${path} (${content.split("\n").length} lines).${await pageProblems(content)}` };
+    const problems = await pageProblems(content);
+    return { text: `Wrote ${path} (${content.split("\n").length} lines).${problems}`, ok: !problems };
   },
 
   async read_file({ path }) {
@@ -213,7 +244,9 @@ export const tools = {
     if (count > 1 && !replace_all) return { text: `Error: old_string appears ${count} times. Add more surrounding text to make it unique, or set replace_all.` };
     const updated = replace_all ? text.split(old_string).join(new_string) : text.replace(old_string, () => new_string);
     setFile(path, updated);
-    return { text: `Edited ${path}.${await pageProblems(updated)}\nCall read_file again before your next change to this file.` };
+    readAt.set(path, version.get(path)); // it knows its own edit
+    const problems = await pageProblems(updated);
+    return { text: `Edited ${path}.${problems}`, ok: !problems };
   },
 
   async view_file({ path }) {

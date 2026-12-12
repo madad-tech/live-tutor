@@ -2,7 +2,7 @@
 // The AI talks (its text is spoken) and draws by writing HTML "papers" with tools,
 // like a coding agent: write_file, read_file, edit_file, view_file. The tools run here,
 // in the browser, and you watch each paper being written live.
-import { runTool, listFiles, getFile, getActive, setActive, onPapersChange, paperDoc, partialJsonString, countMatches } from "./papers.js";
+import { runTool, listFiles, getFile, getActive, setActive, onPapersChange, paperDoc, partialJsonString, countMatches, forgetReads, exportPapers, importPapers, paperImage } from "./papers.js";
 
 const $ = (id) => document.getElementById(id);
 const avatarBox = $("avatarBox");
@@ -20,9 +20,9 @@ const tabsEl = $("tabs");
 const activityEl = $("activity");
 const codeToggle = $("codeToggle");
 
-const MAX_STEPS = 40; // tool rounds per reply
-const WRAP_UP_AT = 25; // after this many, the AI is asked to finish
-const KEEP_IMAGES = 2; // only the latest renders are sent back to the model
+const MAX_STEPS = 20; // tool rounds per reply
+const WRAP_UP_AT = 12; // after this many, the AI is asked to finish
+const KEEP_IMAGES = 1; // only the latest render is sent back to the model
 
 // ---------- state ----------
 const history = []; // chat messages in OpenAI format
@@ -149,23 +149,47 @@ function showPaper(content, { live = false } = {}) {
   back.srcdoc = paperDoc(content, { live });
 }
 
+// Papers are always laid out at 1000 x 600 (what the AI sees with view_file) and scaled to fit.
+const paperArea = $("paperArea");
+new ResizeObserver(() => {
+  const w = paperArea.clientWidth, h = paperArea.clientHeight, s = Math.min(w / 1000, h / 600);
+  paperArea.style.setProperty("--s", s);
+  paperArea.style.setProperty("--x", (w - 1000 * s) / 2 + "px");
+  paperArea.style.setProperty("--y", (h - 600 * s) / 2 + "px");
+}).observe(paperArea);
+
+// While the tutor is explaining with the pointer, the board follows its voice: changes the AI
+// makes meanwhile appear when the explanation reaches them, not when they are written.
+let pointing = false;
+const boardBusy = () => pointing || speechQueue.some((i) => i.point);
+let boardPath = null; // the paper on the board
+
 function renderTabs() {
   const names = listFiles();
   if (liveWrite && !names.includes(liveWrite.path)) names.push(liveWrite.path);
-  const current = liveWrite?.path ?? getActive();
+  const current = liveWrite?.path ?? boardPath ?? getActive();
   tabsEl.replaceChildren(...names.map((name) => {
     const b = document.createElement("button");
     b.type = "button";
     b.className = "tab" + (name === current ? " active" : "");
     b.textContent = name + (liveWrite?.path === name ? " •" : "");
-    b.onclick = () => { if (!liveWrite) setActive(name); };
+    b.onclick = () => {
+      if (liveWrite) return;
+      setActive(name);
+      boardPath = name;
+      showPaper(getFile(name));
+      renderTabs();
+    };
     return b;
   }));
 }
 
 function showActive() {
+  if (!liveWrite && !boardBusy()) {
+    boardPath = getActive();
+    showPaper(getFile(boardPath) ?? "");
+  }
   renderTabs();
-  if (!liveWrite) showPaper(getFile(getActive()) ?? "");
 }
 onPapersChange(showActive);
 
@@ -175,12 +199,13 @@ function scheduleLive() {
   if (liveTimer) return;
   liveTimer = setTimeout(() => {
     liveTimer = null;
-    if (liveWrite) showPaper(liveWrite.content, { live: true });
+    if (liveWrite && !boardBusy()) showPaper(liveWrite.content, { live: true });
   }, 120);
 }
 
 codeToggle.addEventListener("click", () => {
   showCode = !showCode;
+  $("download").title = showCode ? "Download the HTML file" : "Download as a picture";
   codeToggle.classList.toggle("on", showCode);
   codeEl.hidden = !showCode;
   codeEl.textContent = codeText;
@@ -253,6 +278,7 @@ function stopSpeech() {
   speechQueue.length = 0;
   if ("speechSynthesis" in window) speechSynthesis.cancel();
   speaking = false;
+  pointing = false;
   clearPoint();
 }
 
@@ -266,12 +292,15 @@ function sayLater(t, text, point = null) {
     const signal = speechAbort.signal;
     while (speechQueue.length && !signal.aborted) {
       const item = speechQueue.shift();
+      pointing = !!item.point;
       if (item.point) await showPoint(item.point);
       if (signal.aborted) break;
       await speak(item.text, signal, item.point ? Math.max(1800, item.text.length * 55) : 0);
     }
     speechBusy = false;
+    pointing = false;
     updateStatus();
+    if (!speechAbort.signal.aborted) setTimeout(() => { if (!speechPending()) showActive(); }, 2500);
     // Leave the last highlight up a moment after the explanation ends.
     setTimeout(() => { if (!speechPending()) clearPoint(); }, 2500);
   })();
@@ -281,9 +310,12 @@ function sayLater(t, text, point = null) {
 const frameWindow = () => frames[front].contentWindow;
 
 async function showPoint(pt) {
-  if (getActive() !== pt.path) setActive(pt.path);
-  // Wait until the paper's finished page is on screen (its scripts are needed for pointing).
-  for (let i = 0; i < 40 && (loading || liveWrite || !shownKey?.startsWith("final:")); i++) await new Promise((r) => setTimeout(r, 50));
+  // Show the paper as it was when the AI pointed (later stages appear later), finished, with scripts on.
+  const key = "final:" + pt.content;
+  boardPath = pt.path;
+  renderTabs();
+  if (shownKey !== key) showPaper(pt.content);
+  for (let i = 0; i < 60 && (loading || shownKey !== key); i++) await new Promise((r) => setTimeout(r, 50));
   frameWindow()?.postMessage({ type: "lt-point", id: "p", selector: pt.selector, region: pt.region, effect: pt.effect, label: pt.label }, "*");
 }
 function clearPoint() {
@@ -295,24 +327,24 @@ function clearPoint() {
 const EFFECTS = ["highlight", "circle", "arrow", "underline", "glow"];
 async function pointTool(t, args) {
   const { path, say, selector, region, effect = "highlight", label } = args ?? {};
-  if (!getFile(path)) return `Error: ${path} does not exist. Files: ${listFiles().join(", ") || "none"}.`;
-  if (typeof say !== "string" || !say.trim()) return "Error: say is required: the sentence to speak while pointing.";
-  if (!EFFECTS.includes(effect)) return `Error: effect must be one of ${EFFECTS.join(", ")}.`;
+  if (!getFile(path)) return { text: `Error: ${path} does not exist. Files: ${listFiles().join(", ") || "none"}.` };
+  if (typeof say !== "string" || !say.trim()) return { text: "Error: say is required: the sentence to speak while pointing." };
+  if (!EFFECTS.includes(effect)) return { text: `Error: effect must be one of ${EFFECTS.join(", ")}.` };
   let target;
   if (region && [region.x, region.y, region.width, region.height].every((v) => typeof v === "number")) {
     target = { region: { x: region.x, y: region.y, width: region.width, height: region.height } };
   } else if (typeof selector === "string" && selector.trim()) {
     const n = await countMatches(path, selector);
-    if (n < 0) return `Error: "${selector}" is not a valid CSS selector.`;
-    if (n === 0) return `Error: nothing in ${path} matches "${selector}". Give the part an id (read_file + edit_file) and point at "#that-id", or use region for pixels on a canvas.`;
+    if (n < 0) return { text: `Error: "${selector}" is not a valid CSS selector.` };
+    if (n === 0) return { text: `Error: nothing in ${path} matches "${selector}". Give the part an id (read_file + edit_file) and point at "#that-id", or use region for pixels on a canvas.` };
     target = { selector };
-  } else return "Error: give a CSS selector, or a region {x, y, width, height} in the 1000 x 600 page.";
-  if (turn !== t) return "Not run: the user interrupted.";
+  } else return { text: "Error: give a CSS selector, or a region {x, y, width, height} in the 1000 x 600 page." };
+  if (turn !== t) return { text: "Not run: the user interrupted." };
   t.bubble ??= addMsg("tutor");
   t.bubble.textContent += (t.bubble.textContent ? " " : "") + say.trim();
   logEl.scrollTop = logEl.scrollHeight;
-  sayLater(t, say, { path, effect, label: typeof label === "string" ? label.slice(0, 60) : undefined, ...target });
-  return "Queued: it will be spoken with the pointer in order. Don't wait for it; carry on.";
+  sayLater(t, say, { path, content: getFile(path), effect, label: typeof label === "string" ? label.slice(0, 60) : undefined, ...target });
+  return { text: "Queued.", ok: true };
 }
 
 // Speak whole sentences as soon as they are complete.
@@ -371,7 +403,10 @@ async function streamStep(t) {
         feedSpeech(t, d.content);
       }
       for (const tc of d.tool_calls ?? []) {
-        const call = (msg.tool_calls[tc.index ?? 0] ??= { id: "", type: "function", function: { name: "", arguments: "" } });
+        const idx = tc.index ?? 0;
+        // A new call starts: the earlier ones are complete, so run them now, while the AI keeps writing.
+        if (!msg.tool_calls[idx]) for (let j = 0; j < idx; j++) dispatch(t, msg.tool_calls[j]);
+        const call = (msg.tool_calls[idx] ??= { id: "", type: "function", function: { name: "", arguments: "" } });
         if (tc.id) call.id = tc.id;
         if (tc.function?.name) call.function.name += tc.function.name;
         if (tc.function?.arguments) call.function.arguments += tc.function.arguments;
@@ -393,8 +428,35 @@ async function streamStep(t) {
   feedSpeech(t, "", true);
   msg.tool_calls = msg.tool_calls.filter((c) => c && c.function.name);
   msg.tool_calls.forEach((c, i) => (c.id ||= `call_${Date.now()}_${i}`));
+  msg.tool_calls.forEach((c) => dispatch(t, c));
+  await t.exec;
   return msg;
 }
+
+// Tool calls run one after another, in order, as soon as each is complete.
+function dispatch(t, call) {
+  if (!call || call.dispatched) return;
+  call.dispatched = true;
+  t.exec = t.exec.then(() => runCall(t, call));
+}
+
+async function runCall(t, call) {
+  if (turn !== t) return;
+  const name = call.function.name;
+  let args = null;
+  try { args = JSON.parse(call.function.arguments || "{}"); } catch {}
+  t.activity = ACTIVITY[name] ? `${ACTIVITY[name]} ${args?.path ?? ""}`.trim() : name;
+  updateStatus();
+  if (name === "write_file" && liveWrite?.path === args?.path) liveWrite = null;
+  if (name === "point" && args?.final === true) call.final = true;
+  call.result = !args
+    ? { text: "Error: the tool arguments were not valid JSON (the output may have been cut off). Try again; split very large drawings into a smaller write_file plus edit_file calls." }
+    : name === "point"
+      ? await pointTool(t, args)
+      : await runTool(name, args);
+}
+
+const cleanCall = (c) => ({ id: c.id, type: "function", function: { name: c.function.name, arguments: c.function.arguments } });
 
 // Keep only the latest renders in the conversation, so requests stay small.
 function pruneImages() {
@@ -406,13 +468,90 @@ function pruneImages() {
   }
 }
 
+// After each reply, shrink what earlier replies cost in later requests: the full text of written
+// papers, file contents that were read, long edits and screenshots are replaced by short notes.
+// (The AI reads a paper again when it needs it.) Requests then stay small and the start of the
+// conversation stays the same from reply to reply, so DeepSeek bills it at the cheaper cached price.
+function compactHistory() {
+  for (let i = history.length - 1; i >= 0; i--) {
+    const m = history[i];
+    if (m.role === "user" && Array.isArray(m.content)) { history.splice(i, 1); continue; }
+    if (m.role === "tool" && m.content.length > 400) m.content = m.content.slice(0, 160) + " …(omitted)";
+    for (const c of m.tool_calls ?? []) {
+      let a;
+      try { a = JSON.parse(c.function.arguments); } catch { continue; }
+      let changed = false;
+      if (c.function.name === "write_file" && typeof a.content === "string" && !a.content.startsWith("(omitted")) {
+        a.content = `(omitted: ${a.content.split("\n").length} lines)`;
+        changed = true;
+      }
+      for (const k of ["old_string", "new_string"]) {
+        if (typeof a[k] === "string" && a[k].length > 200) { a[k] = "(omitted)"; changed = true; }
+      }
+      if (changed) c.function.arguments = JSON.stringify(a);
+    }
+  }
+}
+
+// ---------- saving the lesson (this browser only) ----------
+function saveLesson() {
+  compactHistory();
+  const log = [...logEl.children].filter((e) => !e.classList.contains("interim")).map((e) => [e.className.replace(/^msg ?/, ""), e.textContent]);
+  try {
+    localStorage.setItem("lt-lesson", JSON.stringify({ history, papers: exportPapers(), log }));
+  } catch (e) {
+    console.warn("Could not save the lesson:", e);
+  }
+}
+
+const GREETING = "Hi! Ask me anything — talk with the 🎤 or type. I'll explain, and draw on paper while you watch. Interrupt me whenever you like.";
+function loadLesson() {
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem("lt-lesson") || "null"); } catch {}
+  if (!saved?.history?.length) return addMsg("tutor", GREETING);
+  history.push(...saved.history);
+  for (const [cls, text] of saved.log ?? []) addMsg(cls, text);
+  importPapers(saved.papers);
+}
+
+$("newLesson").addEventListener("click", () => {
+  if (history.length && !confirm("Start a new lesson? This conversation and its papers will be cleared.")) return;
+  interrupt();
+  history.length = 0;
+  importPapers({ files: [] });
+  logEl.replaceChildren();
+  addMsg("tutor", GREETING);
+  localStorage.removeItem("lt-lesson");
+});
+
+// Download the paper on the board: a picture, or the HTML file when the code view is open.
+$("download").addEventListener("click", async () => {
+  const path = boardPath ?? getActive();
+  const content = path && getFile(path);
+  if (!content) return;
+  const a = document.createElement("a");
+  if (showCode) {
+    a.href = URL.createObjectURL(new Blob([content], { type: "text/html" }));
+    a.download = path;
+  } else {
+    try {
+      a.href = await paperImage(path);
+    } catch (e) {
+      return alert("This browser couldn't make a picture of the paper: " + e.message);
+    }
+    a.download = path.replace(/\.html?$/, "") + ".png";
+  }
+  a.click();
+});
+
 // ---------- one tutor reply: talk + tool loop ----------
 async function ask(userText) {
   interrupt();
+  forgetReads(); // older paper contents are no longer in the conversation
   history.push({ role: "user", content: userText });
   addMsg("user", userText);
 
-  const t = { controller: new AbortController(), bubble: null, activity: null, speechBuf: "", partial: null, usage: newUsage() };
+  const t = { controller: new AbortController(), bubble: null, activity: null, speechBuf: "", partial: null, usage: newUsage(), exec: Promise.resolve() };
   turn = t;
   updateStatus();
 
@@ -434,25 +573,13 @@ async function ask(userText) {
         if (msg.content) history.push(assistant);
         break;
       }
-      assistant.tool_calls = msg.tool_calls;
+      assistant.tool_calls = msg.tool_calls.map(cleanCall);
       history.push(assistant);
-
       const renders = [];
       for (const call of msg.tool_calls) {
-        const name = call.function.name;
-        let args = null;
-        try { args = JSON.parse(call.function.arguments || "{}"); } catch {}
-        t.activity = ACTIVITY[name] ? `${ACTIVITY[name]} ${args?.path ?? ""}`.trim() : name;
-        updateStatus();
-        if (name === "write_file") liveWrite = null;
-        const result = !args
-          ? { text: "Error: the tool arguments were not valid JSON (the output may have been cut off). Try again; split very large drawings into a smaller write_file plus edit_file calls." }
-          : name === "point"
-            ? { text: await pointTool(t, args) }
-            : await runTool(name, args);
-        if (turn !== t) return; // interrupted: interrupt() has already tidied the history
+        const result = call.result ?? { text: "Not run." };
         history.push({ role: "tool", tool_call_id: call.id, content: result.text });
-        if (result.image) renders.push([args.path, result.image]);
+        if (result.image) renders.push([JSON.parse(call.function.arguments).path, result.image]);
       }
       liveWrite = null;
       showActive();
@@ -469,6 +596,8 @@ async function ask(userText) {
         });
       }
       pruneImages();
+      // The AI marked its last point as final and everything worked: the reply ends, no extra request.
+      if (msg.tool_calls.some((c) => c.final) && msg.tool_calls.every((c) => c.result?.ok)) break;
     }
   } catch (err) {
     if (turn !== t) return;
@@ -484,6 +613,7 @@ async function ask(userText) {
     liveWrite = null;
     showActive();
     updateStatus();
+    saveLesson();
   }
 }
 
@@ -496,6 +626,14 @@ function interrupt() {
   t.controller.abort();
   showCost(t);
 
+  // Calls that already ran while the message was streaming stay in the conversation.
+  const p = t.partial;
+  const ran = p?.tool_calls.filter((c) => c?.result && c.id) ?? [];
+  if (ran.length) {
+    history.push({ role: "assistant", content: p.content || null, tool_calls: ran.map(cleanCall) });
+    for (const c of ran) history.push({ role: "tool", tool_call_id: c.id, content: c.result.text });
+    p.content = "";
+  }
   // Every tool call must have a result before the next message.
   const last = history.findLast((m) => m.role === "assistant");
   if (last?.tool_calls) {
@@ -514,6 +652,7 @@ function interrupt() {
   t.bubble?.append(" …");
   showActive();
   updateStatus();
+  saveLesson();
 }
 
 // ---------- typing ----------
@@ -620,4 +759,4 @@ micBtn.addEventListener("click", () => {
 // Voices load asynchronously in some browsers; touching the list early warms it up.
 if ("speechSynthesis" in window) speechSynthesis.getVoices();
 updateStatus();
-addMsg("tutor", "Hi! Ask me anything — talk with the 🎤 or type. I'll explain, and draw on paper while you watch. Interrupt me whenever you like.");
+loadLesson();
