@@ -186,7 +186,10 @@ function renderDetail(raw) {
   const t0 = steps[0]?.t ?? 0;
   const span = steps.length ? Math.max(...steps.map((s) => s.t + (s.ms || 0))) - t0 : 0;
   const errors = steps.filter((s) => s.error).length;
-  let html = `<h2>Conversation</h2><div class="muted">started ${steps[0] ? time(t0) : ""} · ${sec(span)} from first to last step</div>` +
+  let html = `<div class="cardHead"><h2>Conversation</h2><div class="spacer"></div>` +
+    `<button class="ghost" type="button" id="copyText" title="Copy the whole conversation, every detail, as plain text">Copy as text</button>` +
+    `<button class="ghost" type="button" id="exportText" title="Download the whole conversation, every detail, as a .txt file">Download as text</button></div>` +
+    `<div class="muted">started ${steps[0] ? time(t0) : ""} · ${sec(span)} from first to last step</div>` +
     `<div class="summary">` +
     `<span>Total <b>${usd(dsCost + gptCost)}</b></span>` +
     (gpt.length ? `<span>GPT voice <b>${usd(gptCost)}</b> · ${gpt.length} responses${firsts.length ? ` · voice starts after ${sec(firsts.reduce((a, b) => a + b, 0) / firsts.length)} on average` : ""}</span>` : "") +
@@ -208,6 +211,22 @@ function renderDetail(raw) {
   if (open) html += `</div>`;
   const el = $("detail");
   el.innerHTML = html;
+  $("exportText").addEventListener("click", () => {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([conversationText(steps)], { type: "text/plain;charset=utf-8" }));
+    a.download = `live-tutor-${new Date(t0).toISOString().slice(0, 16).replace(/[:T]/g, "-")}-${selected.slice(0, 8)}.txt`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
+  $("copyText").addEventListener("click", async (e) => {
+    try {
+      await navigator.clipboard.writeText(conversationText(steps));
+      e.target.textContent = "Copied ✓";
+    } catch {
+      e.target.textContent = "Copy failed";
+    }
+    setTimeout(() => (e.target.textContent = "Copy as text"), 2000);
+  });
   el.querySelectorAll(".callHead").forEach((h) => h.addEventListener("click", () => {
     const call = h.parentElement;
     call.classList.toggle("open");
@@ -297,6 +316,76 @@ function callBlock(key, name, args, raw, result) {
   return `<div class="call${openCalls.has(key) ? " open" : ""}" data-key="${key}">` +
     `<div class="callHead"><span class="callName">${esc(name)}</span><span class="callSum">${esc(summary(name, args, raw))}</span></div>` +
     result + `<div class="callBody">${body(name, args, raw)}</div></div>`;
+}
+
+// The whole conversation as plain text, nothing cut: every step in order with what it was sent,
+// what it said, every tool call with its full arguments (pages included) and the result it got
+// back, timing, tokens and cost. For reading, searching, or pasting into another chat.
+function conversationText(steps) {
+  const results = new Map();
+  for (const s of steps) for (const m of s.input ?? []) if (m.role === "tool") results.set(m.id, m.content);
+  const t0 = steps[0]?.t ?? 0;
+  const ds = steps.filter((s) => !isMaster(s)), gpt = steps.filter(isMaster);
+  const sum = (list) => list.reduce((a, s) => a + (s.cost || 0), 0);
+  const line = "=".repeat(78), thin = "-".repeat(78);
+  const indent = (text, pre = "    ") => String(text ?? "").replace(/\n/g, "\n" + pre);
+  const pretty = (raw) => { try { return JSON.stringify(JSON.parse(raw), null, 2); } catch { return raw; } };
+  const out = [
+    "LIVE TUTOR - CONVERSATION EXPORT",
+    line,
+    `Conversation id: ${selected}`,
+    `Started:         ${new Date(t0).toISOString()}`,
+    `Mode:            ${gpt.length ? "dual (GPT voice + DeepSeek drawing)" : "DeepSeek only"}`,
+    `Total cost:      ${usd(sum(steps))}`,
+    gpt.length ? `GPT voice:       ${usd(sum(gpt))} in ${gpt.length} responses` : null,
+    `DeepSeek:        ${usd(sum(ds))} in ${ds.length} requests`,
+    `Steps with errors: ${steps.filter((s) => s.error).length}`,
+    line,
+    "",
+  ].filter((x) => x != null);
+  steps.forEach((s, i) => {
+    const at = `${new Date(s.t).toISOString().slice(11, 23)} (+${sec(s.t - t0)})`;
+    if (isMaster(s)) {
+      const u = s.usage;
+      out.push(thin, `#${i + 1}  GPT VOICE (${s.model ?? ""})  ${at}`, thin);
+      out.push(`  started by:   ${s.why === "afterPoint" ? "a point result" : s.why === "continue" ? "automatic 'continue' nudge" : "new input"}`);
+      out.push(`  status:       ${s.status ?? ""}${s.error ? "  ERROR: " + s.error : ""}`);
+      out.push(`  timing:       ${s.firstAudioMs != null ? `voice after ${sec(s.firstAudioMs)}, ` : ""}${s.ms != null ? `done after ${sec(s.ms)}` : ""}`);
+      if (u) out.push(`  tokens in:    text ${u.text}, audio ${u.audio}, image ${u.image} (cached ${u.cached})`, `  tokens out:   text ${u.textOut}, audio ${u.audioOut}`);
+      out.push(`  cost:         ${usd(s.cost || 0)}`);
+      for (const m of s.input ?? []) out.push("", "  >> INPUT:", "    " + indent(m.content));
+      if (s.said) out.push("", "  << SAID:", "    " + indent(s.said));
+      for (const c of s.calls ?? []) out.push("", `  << TOOL CALL ${c.name}:`, "    " + indent(pretty(c.arguments)), "  -> RESULT:", "    " + indent(c.result));
+    } else {
+      const u = s.usage;
+      out.push(thin, `#${i + 1}  DEEPSEEK${s.mode === "draw" ? " DRAWING" : ""} (${s.model ?? ""})  ${at}`, thin);
+      out.push(`  timing:       ${s.firstMs != null ? `first token ${sec(s.firstMs)}, ` : ""}done after ${sec(s.ms || 0)}${s.finish ? `, finish: ${s.finish}` : ""}${s.interrupted ? ", INTERRUPTED" : ""}`);
+      if (u) out.push(`  tokens:       ${u.hit + u.miss} in (${u.hit} cached, ${u.miss} not), ${u.out} out`);
+      out.push(`  cost:         ${usd(s.cost || 0)}`);
+      if (s.error) out.push(`  ERROR:        ${s.error}`);
+      for (const m of s.input ?? []) {
+        if (m.role === "tool") out.push("", `  >> TOOL RESULT (${m.id}):`, "    " + indent(m.content));
+        else out.push("", `  >> ${m.role.toUpperCase()}:`, "    " + indent(m.content));
+      }
+      if (s.output?.content) out.push("", "  << SAID:", "    " + indent(s.output.content));
+      for (const c of s.output?.tool_calls ?? []) {
+        let a = null;
+        try { a = JSON.parse(c.arguments); } catch {}
+        out.push("", `  << TOOL CALL ${c.name} (${c.id}):`);
+        if (a && typeof a === "object") {
+          for (const [k, v] of Object.entries(a)) {
+            if (typeof v === "string" && v.includes("\n")) out.push(`    ${k}:`, "      | " + indent(v, "      | "));
+            else out.push(`    ${k}: ${typeof v === "string" ? v : JSON.stringify(v)}`);
+          }
+        } else out.push("    (arguments not valid JSON)", "    " + indent(c.arguments));
+        const r = results.get(c.id);
+        out.push("  -> RESULT:", "    " + (r == null ? "(no result sent back: the reply ended here, or it was interrupted)" : indent(r)));
+      }
+    }
+    out.push("");
+  });
+  out.push(line, "END", "");
+  return out.join("\n");
 }
 
 // Papers can't load anything from the network here either.
