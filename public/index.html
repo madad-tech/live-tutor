@@ -63,6 +63,12 @@
           <option value="tide">Tide (DeepSeek)</option>
         </select>
       </label>
+      <div class="opt" id="bvoiceRow">
+        <select id="bvoice" title="Which of your browser's voices reads the answers"></select>
+        <label title="Speed">🐢<input type="range" id="brate" min="0.6" max="1.6" step="0.05" />🐇</label>
+        <label title="Pitch">low<input type="range" id="bpitch" min="0.5" max="1.5" step="0.05" />high</label>
+        <button type="button" id="btest" title="Hear it">▶</button>
+      </div>
       <label class="opt"><input type="checkbox" id="bargeIn" checked /> Talking interrupts the tutor</label>
       <label class="opt" title="When you drag, answer or click on the board, the tutor sees it and comments without being asked."><input type="checkbox" id="watch" checked /> The tutor reacts to what I do on the board</label>
       <div class="opt" id="costTotal" title="DeepSeek cost of every reply in this browser. Click to reset.">Total cost: $0.0000</div>

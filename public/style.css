@@ -66,3 +66,10 @@ main { display: flex; height: 100vh; gap: 12px; padding: 12px; }
   #log { min-height: 160px; max-height: 40vh; }
   #text { font-size: 16px; } /* no zoom-in on focus in iOS */
 }
+
+#bvoiceRow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+#bvoiceRow[hidden] { display: none; }
+#bvoice { font: inherit; font-size: 12px; flex: 1 0 100%; max-width: 100%; border: 1px solid #ccd; border-radius: 6px; background: #fff; color: inherit; }
+#bvoiceRow label { display: flex; align-items: center; gap: 2px; font-size: 11px; }
+#bvoiceRow input[type=range] { width: 70px; }
+#btest { font-size: 11px; padding: 0 6px; }

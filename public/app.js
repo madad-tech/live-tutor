@@ -292,6 +292,36 @@ voiceSel.value = localStorage.getItem("lt-voice2") || "browser";
 if (!voiceSel.value) voiceSel.value = "browser";
 voiceSel.addEventListener("change", () => { localStorage.setItem("lt-voice2", voiceSel.value); noVoice.delete(voiceSel.value); });
 const noVoice = new Set(); // voices the server can't give (mock mode, no key): the browser voice is used instead
+// Browser voice settings: which system voice, speed, pitch (saved in this browser).
+const bset = Object.assign({ name: "", rate: 1.08, pitch: 1 }, JSON.parse(localStorage.getItem("lt-bvoice") || "{}"));
+const bvoiceSel = $("bvoice"), brate = $("brate"), bpitch = $("bpitch");
+brate.value = bset.rate; bpitch.value = bset.pitch;
+const saveB = () => { bset.name = bvoiceSel.value; bset.rate = +brate.value; bset.pitch = +bpitch.value; localStorage.setItem("lt-bvoice", JSON.stringify(bset)); };
+function listBrowserVoices() {
+  if (!("speechSynthesis" in window)) return;
+  const lang = (navigator.language || "en").slice(0, 2).toLowerCase();
+  const good = (v) => /natural|online|google|premium|enhanced|neural/i.test(v.name);
+  const all = speechSynthesis.getVoices().slice().sort((a, b) =>
+    (b.lang.toLowerCase().startsWith(lang) - a.lang.toLowerCase().startsWith(lang)) || (good(b) - good(a)) || a.name.localeCompare(b.name));
+  bvoiceSel.innerHTML = "";
+  bvoiceSel.append(new Option("default voice", ""));
+  for (const v of all) bvoiceSel.append(new Option(`${v.name} (${v.lang})${good(v) ? " ★" : ""}`, v.name));
+  bvoiceSel.value = all.some((v) => v.name === bset.name) ? bset.name : "";
+}
+const browserVoice = () => bset.name && speechSynthesis.getVoices().find((v) => v.name === bset.name);
+if ("speechSynthesis" in window) { listBrowserVoices(); speechSynthesis.addEventListener("voiceschanged", listBrowserVoices); }
+for (const el of [bvoiceSel, brate, bpitch]) el.addEventListener("change", saveB);
+$("btest").addEventListener("click", () => {
+  saveB();
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance("Hi! This is how I will sound when I explain things.");
+  const v = browserVoice(); if (v) { u.voice = v; u.lang = v.lang; }
+  u.rate = bset.rate; u.pitch = bset.pitch;
+  speechSynthesis.speak(u);
+});
+const showBRow = () => { $("bvoiceRow").hidden = voiceSel.value !== "browser"; };
+showBRow(); voiceSel.addEventListener("change", showBRow);
+
 const deepseekVoice = () => voiceOut.checked && voiceSel.value !== "browser" && !noVoice.has(voiceSel.value);
 
 let audioCtx = null;
@@ -386,7 +416,9 @@ function speakBrowser(text, signal, minMs = 0) {
       return signal.addEventListener("abort", () => (clearTimeout(timer), resolve()), { once: true });
     }
     const u = new SpeechSynthesisUtterance(text);
-    u.rate = 1.08;
+    const bv = browserVoice();
+    if (bv) { u.voice = bv; u.lang = bv.lang; }
+    u.rate = bset.rate; u.pitch = bset.pitch;
     let done = false;
     const finish = () => {
       if (done) return;
