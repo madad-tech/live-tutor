@@ -508,7 +508,13 @@ function onStudentEvent(raw) {
 
 addEventListener("message", (e) => {
   if (e.data?.type === "lt-event" && e.source === frameWindow() && !loading) onStudentEvent(e.data.event);
+  // A script error on the board (e.g. when the student used a slider): the tutor hears about it with the next message.
+  if (e.data?.type === "lt-error" && e.source === frameWindow() && boardPath && !loading) {
+    const line = `- ${boardPath}: ${String(e.data.message).slice(0, 200)}`;
+    if (boardErrors.length < 3 && !boardErrors.includes(line)) boardErrors.push(line);
+  }
 });
+const boardErrors = [];
 
 function scheduleReaction(delay) {
   clearTimeout(reactTimer);
@@ -525,13 +531,14 @@ function scheduleReaction(delay) {
 
 // The student's actions as a message for the tutor, then cleared.
 function takeStudentEvents() {
-  if (!studentEvents.length) return "";
+  const errors = boardErrors.length ? `[Script errors on the board while it was used; fix them:]\n${boardErrors.splice(0).join("\n")}` : "";
+  if (!studentEvents.length) return errors;
   const lines = studentEvents.map((ev) => `- on ${ev.path}: ${describeEvent(ev)}`);
   for (const ev of studentEvents) ev.el?.classList.add("sent");
   studentEvents.length = 0;
   urgent = false;
   clearTimeout(reactTimer);
-  return `[Board: what the student did on the papers (not words)]\n${lines.join("\n")}`;
+  return `[Board: what the student did on the papers (not words)]\n${lines.join("\n")}` + (errors ? "\n" + errors : "");
 }
 
 // The point tool: check the target, then queue it with its sentence. It returns at once,

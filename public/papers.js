@@ -38,8 +38,9 @@ const CSP = `<meta http-equiv="Content-Security-Policy" content="default-src 'no
 // glow, label) over the page, and on request copies the page (canvas drawings included) into
 // an SVG <foreignObject> so the parent can turn it into an image.
 const HELPER = `<script>(()=>{const errs=[];
-addEventListener("error",e=>{if(e.message)errs.push(e.message+(e.lineno?" (line "+e.lineno+")":""))});
-addEventListener("unhandledrejection",e=>errs.push("Unhandled promise rejection: "+((e.reason&&e.reason.message)||e.reason)));
+let tryingControls=false;const report=m=>{errs.push(m);if(!tryingControls)try{parent.postMessage({type:"lt-error",message:String(m).slice(0,200)},"*")}catch(_){}};
+addEventListener("error",e=>{if(e.message)report((tryingControls?"When a control was used: ":"")+e.message+(e.lineno?" (line "+e.lineno+")":""))});
+addEventListener("unhandledrejection",e=>report("Unhandled promise rejection: "+((e.reason&&e.reason.message)||e.reason)));
 addEventListener("securitypolicyviolation",e=>errs.push("Blocked: "+(e.blockedURI||e.violatedDirective)+" (papers can't load anything from the network)"));
 const NS="http://www.w3.org/2000/svg";let ov=null;
 const mk=(n,a)=>{const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);return e};
@@ -91,6 +92,10 @@ addEventListener("message",async e=>{const d=e.data;if(!d||!/^lt-/.test(d.type))
 if(d.type==="lt-point")return parent.postMessage({type:"lt-result",id:d.id,count:point(d)},"*");
 if(d.type==="lt-clear")return clr();
 await new Promise(r=>setTimeout(r,50));
+if(d.type==="lt-errors"&&d.exercise){/* try what the student can use: sliders at min, middle and max, choices, buttons */tryingControls=true;const fire=(el,t)=>el.dispatchEvent(new Event(t,{bubbles:true}));
+for(const el of [...document.querySelectorAll("input,select")].slice(0,20)){try{if(el.type==="range"||(el.type==="number"&&el.min!==""&&el.max!=="")){const lo=+(el.min||0),hi=el.max!==""?+el.max:100,v0=el.value;for(const v of [lo,(lo+hi)/2,hi,v0]){el.value=v;fire(el,"input");fire(el,"change")}}else if(el.type==="checkbox"||el.type==="radio"){el.click();el.click()}else if(el.tagName==="SELECT"){const v0=el.value;for(const o of el.options){el.value=o.value;fire(el,"change")}el.value=v0;fire(el,"change")}}catch(_){}}
+for(const b of [...document.querySelectorAll("button")].slice(0,12)){try{b.click()}catch(_){}}
+await new Promise(r=>setTimeout(r,300));tryingControls=false}
 if(d.type==="lt-errors")return parent.postMessage({type:"lt-result",id:d.id,errors:errs.slice(0,10)},"*");
 if(d.type==="lt-empty"){const ids=[...document.querySelectorAll("[id]")].filter(e=>!e.childElementCount&&!e.textContent.trim()&&!/^(img|canvas|input|textarea|video|audio|iframe|use|image|br|hr|stop|path|circle|rect|ellipse|line|polyline|polygon|text|tspan)$/i.test(e.tagName)&&(e.tagName.toLowerCase()==="g"||(()=>{const r=e.getBoundingClientRect();return r.width*r.height===0})())).map(e=>e.id);return parent.postMessage({type:"lt-result",id:d.id,ids},"*")}
 if(d.type==="lt-count"){let n=-1;try{n=document.querySelectorAll(d.selector).length}catch(_){}return parent.postMessage({type:"lt-result",id:d.id,count:n},"*")}
@@ -255,7 +260,7 @@ function composeFrames(caps, times) {
 // Problems found by running the page, as text to add to a tool result ("" when none).
 async function pageProblems(content) {
   try {
-    const { errors } = await inspectPage(content, "lt-errors");
+    const { errors } = await inspectPage(content, "lt-errors", { exercise: true });
     return errors.length ? `\nThe page has errors when it runs:\n- ${errors.join("\n- ")}` : "";
   } catch (e) {
     return `\nProblem: ${e.message}.`;

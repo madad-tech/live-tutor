@@ -43,6 +43,8 @@ An always-on AI tutor (avatar) you talk to or type to. It answers by voice, draw
 - Fixing a drawing: the prompt makes it view_file before and after (it does, and passes `times` for animations), capped at two rounds per reply. Before the cap it went round 5 times on a moon animation (137 s, $0.015).
 - DeepSeek streams sometimes go silent (seen 2 times in about 10 animation replies, once for 4 minutes). The app gives up on a stream after 45 s of silence (`STALL_MS`), keeps what came (minus a half-written call), and carries on, or asks again if nothing came.
 - Removing an older screenshot mid-reply changes earlier messages and breaks DeepSeek's cache from there; renders are kept within a reply (`KEEP_IMAGES` 4, about 550 tokens each) and dropped by compaction at the end.
+- Maths pages: first drafts were mostly correct (checked 10 lessons by hand); errors were hand-placed axis labels (e.g. "4π" where 2π belongs) and script errors in slider/button handlers that only happen when used. The prompt now says to place ticks with the curve's scale functions and compute every shown number in code; the load check (`pageProblems`) now also moves every slider (min/mid/max), select, checkbox and button and reports errors; errors on the live board are sent with the next message. A screenshot can't tell the model that a curve is mathematically wrong.
+- It skipped the opening sentence on follow-up replies (read/write first: 12-19 s of silence). The prompt now says it holds for changes too: back to about 1 s.
 - Fix the root cause in prompt + code together; check by running real sessions again.
 
 ## Browser gotchas (checked)
