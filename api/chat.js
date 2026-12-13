@@ -6,7 +6,10 @@
 import { tokenCost, newInput, recordStep, overLimit, accessOk, validSession } from "./_lib.js";
 
 const API_URL = process.env.DEEPSEEK_BASE_URL || "https://api.deepseek.com/chat/completions";
-const MODEL = process.env.MODEL || "deepseek-chat"; // must accept images for view_file
+const MODEL = process.env.MODEL || "deepseek-flash"; // must accept images for view_file
+// Thinking (reasoning before answering): off, low, high or max. The app may ask for another level per request.
+const EFFORTS = ["off", "low", "high", "max"];
+const THINKING = EFFORTS.includes(process.env.THINKING) ? process.env.THINKING : "off";
 const MOCK = process.env.MOCK === "1";
 
 const SYSTEM = `You are "Tutor", a friendly live explainer shown as an animated avatar. The user talks to you by voice or text.
@@ -167,6 +170,7 @@ function cleanMessages(list) {
       }
     } else if (m?.role === "assistant") {
       const msg = { role: "assistant", content: typeof m.content === "string" ? m.content : null };
+      if (typeof m.reasoning_content === "string" && m.reasoning_content) msg.reasoning_content = m.reasoning_content.slice(0, 100000);
       if (Array.isArray(m.tool_calls) && m.tool_calls.length) {
         msg.tool_calls = m.tool_calls.map((c) => ({
           id: String(c.id),
@@ -285,6 +289,7 @@ export async function POST(request) {
   let body;
   try { body = JSON.parse(raw); } catch { return new Response("bad json", { status: 400 }); }
   const messages = cleanMessages(body?.messages);
+  const effort = EFFORTS.includes(body?.effort) ? body.effort : THINKING;
   if (!messages) return new Response("no messages", { status: 400 });
 
   const headers = { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-cache, no-transform", "x-accel-buffering": "no" };
@@ -293,7 +298,7 @@ export async function POST(request) {
   const started = Date.now();
   // Everything about this step goes to the admin page (when storage is set up).
   const record = (step) =>
-    recordStep(session, { t: started, ms: Date.now() - started, model: MODEL, input: newInput(messages), ...step }, country).catch((e) => console.error("record:", e.message));
+    recordStep(session, { t: started, ms: Date.now() - started, model: MODEL, effort, input: newInput(messages), ...step }, country).catch((e) => console.error("record:", e.message));
 
   if (await overLimit()) {
     const say = "Today's spending limit for this app has been reached. Please come back tomorrow.";
@@ -327,6 +332,7 @@ export async function POST(request) {
         stream: true,
         stream_options: { include_usage: true },
         max_tokens: 32000,
+        ...(effort === "off" ? { thinking: { type: "disabled" } } : { reasoning_effort: effort }),
         messages: [{ role: "system", content: SYSTEM }, ...messages],
         tools: TOOLS,
       }),
@@ -359,7 +365,7 @@ function relay(body, upstream, record, started, headers) {
   const reader = body.getReader();
   const decoder = new TextDecoder();
   const encoder = new TextEncoder();
-  const out = { content: "", tool_calls: [] };
+  const out = { content: "", tool_calls: [], reasoning: "" };
   let buf = "", usage = null, model = MODEL, finish = null, firstMs = null, recorded = false;
   const parse = (line) => {
     if (!line.startsWith("data:")) return null;
@@ -372,6 +378,7 @@ function relay(body, upstream, record, started, headers) {
     const choice = chunk.choices?.[0];
     const d = choice?.delta ?? {};
     if (d.content) out.content += d.content;
+    if (d.reasoning_content) out.reasoning += d.reasoning_content;
     for (const tc of d.tool_calls ?? []) {
       const c = (out.tool_calls[tc.index ?? 0] ??= { id: "", name: "", arguments: "" });
       if (tc.id) c.id = tc.id;
@@ -396,7 +403,7 @@ function relay(body, upstream, record, started, headers) {
       interrupted: interrupted || undefined,
       usage: c && { hit: c.hit, miss: c.miss, out: c.out },
       cost: c?.usd ?? 0,
-      output: { content: out.content, tool_calls: out.tool_calls.filter(Boolean).map((t) => ({ ...t, arguments: t.arguments.length > 60000 ? t.arguments.slice(0, 60000) + " …(cut)" : t.arguments })) },
+      output: { reasoning: out.reasoning ? out.reasoning.slice(0, 20000) : undefined, content: out.content, tool_calls: out.tool_calls.filter(Boolean).map((t) => ({ ...t, arguments: t.arguments.length > 60000 ? t.arguments.slice(0, 60000) + " …(cut)" : t.arguments })) },
     });
   };
   return new Response(new ReadableStream({

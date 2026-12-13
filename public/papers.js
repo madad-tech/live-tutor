@@ -88,15 +88,37 @@ t.style.cssText="position:absolute;background:"+c+";color:#fff;font:600 18px sys
 const lw=t.offsetWidth,lh=t.offsetHeight;let x,y;if(d.labelAt){x=d.labelAt.x-lw/2;y=d.labelAt.y-lh-4}else{x=U.left+U.width/2-lw/2;y=U.top-lh-2*p-8;if(y<4)y=U.bottom+2*p+8}
 t.style.left=Math.max(4,Math.min(W-lw-4,x))+"px";t.style.top=Math.max(4,Math.min(H-lh-4,y))+"px";t.animate([{opacity:0,transform:"translateY(6px)"},{opacity:1,transform:"none"}],{duration:250})}
 return rs.length};
+/* layout check: text that overlaps other text, is hidden under something, or is cut off */
+const layout=()=>{const P=[],T=[],W=innerWidth,H=innerHeight,cs=e=>getComputedStyle(e);
+const vis=e=>{for(let x=e;x&&x.nodeType===1;x=x.parentNode){const s=cs(x);if(s.display==="none"||s.visibility==="hidden"||+s.opacity<0.1)return false}return true};
+const name=(e,t)=>{const s=t.replace(/\\s+/g," ").trim(),i=e.closest("[id]");return '"'+(s.length>40?s.slice(0,38)+"…":s)+'"'+(i?" (in #"+i.id+")":"")};
+const desc=z=>z.id?"#"+z.id:z.tagName.toLowerCase()+(z.className&&typeof z.className==="string"?"."+z.className.trim().split(/\\s+/)[0]:"")+(z.closest("[id]")?" in #"+z.closest("[id]").id:"");
+const tw=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let n;
+while((n=tw.nextNode())&&T.length<400){if(!n.textContent.trim())continue;let e=n.parentElement;if(!e||/^(script|style|title|option|textarea|desc|metadata)$/i.test(e.tagName))continue;
+const sv=e.closest("text");if(sv){if(T.some(b=>b.e===sv)||!vis(sv))continue;const r=sv.getBoundingClientRect();if(r.width*r.height>0)T.push({e:sv,t:sv.textContent,r});continue}
+if(e.closest("svg")&&!e.closest("foreignObject"))continue;if(!vis(e))continue;const g=document.createRange();g.selectNodeContents(n);for(const r of g.getClientRects())if(r.width>2&&r.height>2)T.push({e,t:n.textContent,r})}
+const area=r=>r.width*r.height,ov=(a,b)=>Math.max(0,Math.min(a.right,b.right)-Math.max(a.left,b.left))*Math.max(0,Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top));
+const add=m=>{if(!P.includes(m))P.push(m)};
+for(let i=0;i<T.length;i++)for(let j=i+1;j<T.length;j++){const a=T[i],b=T[j];if(a.e===b.e||a.e.contains(b.e)||b.e.contains(a.e))continue;if(ov(a.r,b.r)>0.2*Math.min(area(a.r),area(b.r)))add("text "+name(a.e,a.t)+" overlaps text "+name(b.e,b.t))}
+const paints=z=>{if(z===document.body||z===document.documentElement||/^(svg|g|text|tspan|canvas|foreignObject)$/i.test(z.tagName))return false;const s=cs(z);if(+s.opacity<0.5)return false;
+if(z instanceof SVGElement)return s.fill!=="none"&&!/rgba\\(.*, 0(\\.[0-4]\\d*)?\\)$/.test(s.fill)&&+s.fillOpacity>=0.5&&+s.opacity>=0.5;
+if(/^(IMG|VIDEO|INPUT|BUTTON|SELECT|TEXTAREA)$/.test(z.tagName))return true;const m=s.backgroundColor.match(/rgba?\\(([^)]+)\\)/);if(m){const p=m[1].split(",");if(p.length<4||+p[3]>=0.5)return true}return s.backgroundImage!=="none"};
+for(const b of T){const r=b.r;
+if(r.right>W+3||r.left<-3||r.bottom>H+3||r.top<-3){add("text "+name(b.e,b.t)+" is cut off at the "+(r.right>W+3?"right":r.left<-3?"left":r.bottom>H+3?"bottom":"top")+" edge of the board (1000 x 600)");continue}
+let clip=false;for(let x=b.e instanceof SVGElement?b.e.parentElement:b.e;x&&x!==document.body&&x!==document.documentElement;x=x.parentElement){const s=cs(x);if(s.overflowX!=="visible"||s.overflowY!=="visible"){const c=x.getBoundingClientRect();if(r.right>c.right+3||r.bottom>c.bottom+3||r.left<c.left-3||r.top<c.top-3){add("text "+name(b.e,b.t)+" doesn't fit inside "+desc(x)+" and is cut off");clip=true}break}}if(clip)continue;
+let hid=0,tot=0,cov=null;for(const fx of [0.25,0.5,0.75]){const x=r.left+r.width*fx,y=r.top+r.height/2;const st=document.elementsFromPoint(x,y);const k=st.findIndex(z=>z===b.e||b.e.contains(z));if(k<0)continue;tot++;const c=st.slice(0,k).find(z=>!z.contains(b.e)&&paints(z));if(c){hid++;cov=c}}
+if(tot&&hid*2>tot)add("text "+name(b.e,b.t)+" is hidden under "+desc(cov)+" (drawn on top of it)")}
+return P.slice(0,8)};
 addEventListener("message",async e=>{const d=e.data;if(!d||!/^lt-/.test(d.type))return;
 if(d.type==="lt-point")return parent.postMessage({type:"lt-result",id:d.id,count:point(d)},"*");
 if(d.type==="lt-clear")return clr();
 await new Promise(r=>setTimeout(r,50));
+const lay=d.type==="lt-errors"&&d.layout?layout():[];
 if(d.type==="lt-errors"&&d.exercise){/* try what the student can use: sliders at min, middle and max, choices, buttons */tryingControls=true;const fire=(el,t)=>el.dispatchEvent(new Event(t,{bubbles:true}));
 for(const el of [...document.querySelectorAll("input,select")].slice(0,20)){try{if(el.type==="range"||(el.type==="number"&&el.min!==""&&el.max!=="")){const lo=+(el.min||0),hi=el.max!==""?+el.max:100,v0=el.value;for(const v of [lo,(lo+hi)/2,hi,v0]){el.value=v;fire(el,"input");fire(el,"change")}}else if(el.type==="checkbox"||el.type==="radio"){el.click();el.click()}else if(el.tagName==="SELECT"){const v0=el.value;for(const o of el.options){el.value=o.value;fire(el,"change")}el.value=v0;fire(el,"change")}}catch(_){}}
 for(const b of [...document.querySelectorAll("button")].slice(0,12)){try{b.click()}catch(_){}}
 await new Promise(r=>setTimeout(r,300));tryingControls=false}
-if(d.type==="lt-errors")return parent.postMessage({type:"lt-result",id:d.id,errors:errs.slice(0,10)},"*");
+if(d.type==="lt-errors")return parent.postMessage({type:"lt-result",id:d.id,errors:errs.slice(0,10),layout:lay},"*");
 if(d.type==="lt-empty"){const ids=[...document.querySelectorAll("[id]")].filter(e=>!e.childElementCount&&!e.textContent.trim()&&!/^(img|canvas|input|textarea|video|audio|iframe|use|image|br|hr|stop|path|circle|rect|ellipse|line|polyline|polygon|text|tspan)$/i.test(e.tagName)&&(e.tagName.toLowerCase()==="g"||(()=>{const r=e.getBoundingClientRect();return r.width*r.height===0})())).map(e=>e.id);return parent.postMessage({type:"lt-result",id:d.id,ids},"*")}
 if(d.type==="lt-count"){let n=-1;try{n=document.querySelectorAll(d.selector).length}catch(_){}return parent.postMessage({type:"lt-result",id:d.id,count:n},"*")}
 const snap=()=>{const de=document.documentElement,W=de.clientWidth||1000,H=de.clientHeight||600,clone=de.cloneNode(true);
@@ -260,8 +282,10 @@ function composeFrames(caps, times) {
 // Problems found by running the page, as text to add to a tool result ("" when none).
 async function pageProblems(content) {
   try {
-    const { errors } = await inspectPage(content, "lt-errors", { exercise: true });
-    return errors.length ? `\nThe page has errors when it runs:\n- ${errors.join("\n- ")}` : "";
+    const { errors, layout = [] } = await inspectPage(content, "lt-errors", { exercise: true, layout: true });
+    let out = errors.length ? `\nThe page has errors when it runs:\n- ${errors.join("\n- ")}` : "";
+    if (layout.length) out += `\nLayout problems (move or resize things so nothing overlaps or is cut off):\n- ${layout.join("\n- ")}`;
+    return out;
   } catch (e) {
     return `\nProblem: ${e.message}.`;
   }
@@ -269,6 +293,12 @@ async function pageProblems(content) {
 
 // How many elements match a CSS selector in a paper: -1 if the selector is invalid.
 // Checks the file as written first, then the page after its scripts ran.
+// What the automatic checks find in a paper now ("" when nothing): script errors and layout problems.
+export async function checkPaper(path) {
+  const content = files.get(normPath(path));
+  return content == null ? "" : (await pageProblems(content)).trim();
+}
+
 export async function countMatches(path, selector) {
   const content = files.get(normPath(path));
   if (content == null) return 0;
@@ -325,6 +355,24 @@ const mustRead = (path) =>
   `Error: call read_file on "${path}" first: you haven't read or written it in this reply (older contents are left out of the conversation). Nothing was changed.`;
 
 // Each tool returns { text } and, for view_file, an { image } data URL to show the model.
+// The one place where old's lines appear in text with only leading/trailing spaces different:
+// the exact text found there, "many" if there are several, or null.
+function looseFind(text, old) {
+  const lines = text.split("\n");
+  const want = old.split("\n").map((l) => l.trim());
+  while (want.length && !want.at(-1)) want.pop();
+  while (want.length && !want[0]) want.shift();
+  if (!want.length) return null;
+  const hits = [];
+  for (let i = 0; i + want.length <= lines.length; i++) {
+    if (want.every((w, k) => lines[i + k].trim() === w)) hits.push(i);
+    if (hits.length > 1) return "many";
+  }
+  if (!hits.length) return null;
+  const found = lines.slice(hits[0], hits[0] + want.length).join("\n");
+  return text.split(found).length === 2 ? found : "many";
+}
+
 export const tools = {
   async write_file({ path, content }) {
     path = normPath(path);
@@ -354,9 +402,16 @@ export const tools = {
     if (readAt.get(path) !== version.get(path)) return { text: mustRead(path) };
     if (typeof old_string !== "string" || typeof new_string !== "string" || !old_string) return { text: "Error: old_string and new_string are required." };
     if (old_string === new_string) return { text: "Error: old_string and new_string are the same." };
-    const text = files.get(path);
-    const count = text.split(old_string).length - 1;
-    if (count === 0) return { text: "Error: old_string was not found. Copy it exactly from read_file output, without the line-number prefix." };
+    let text = files.get(path);
+    let count = text.split(old_string).length - 1;
+    if (count === 0) {
+      // Like coding agents do: accept a match that differs only in spaces at the start or end of lines.
+      const loose = looseFind(text, old_string);
+      if (loose === null) return { text: "Error: old_string was not found. Copy it exactly from read_file output, without the line-number prefix." };
+      if (loose === "many") return { text: "Error: old_string was not found exactly, and it matches several places when spaces are ignored. Copy it exactly from read_file output." };
+      old_string = loose;
+      count = 1;
+    }
     if (count > 1 && !replace_all) return { text: `Error: old_string appears ${count} times. Add more surrounding text to make it unique, or set replace_all.` };
     const updated = replace_all ? text.split(old_string).join(new_string) : text.replace(old_string, () => new_string);
     setFile(path, updated);

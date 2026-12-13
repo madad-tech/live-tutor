@@ -61,8 +61,10 @@ async function run(browser, name, turns) {
     out.push({ q, firstText, workDone, total: Date.now() - t0 - 2000, cost: await p.$$eval(".msg.cost", (e) => e.at(-1)?.textContent), said: (await p.$$eval(".msg.tutor", (e) => e.at(-1).textContent)).slice(0, 300) });
   }
   const id = await p.evaluate(() => JSON.parse(localStorage.getItem("lt-lesson")).id);
+  // What the automatic checks still find in the final papers (script errors, overlaps, cut-off text).
+  const left = await p.evaluate(async () => { const m = await import("/papers.js"); const o = {}; for (const f of m.listFiles()) o[f] = await m.checkPaper(f); return o; });
   await p.close();
-  return { name, id, turns: out, errs };
+  return { name, id, turns: out, errs, left };
 }
 
 (async () => {
@@ -78,6 +80,7 @@ async function run(browser, name, turns) {
   const s = (v) => (v ? (v / 1000).toFixed(1) + "s" : "-");
   for (const r of results) {
     console.log(`\n===== ${r.name}${r.errs.length ? "  PAGE ERRORS: " + r.errs.join(" | ") : ""}`);
+    for (const [f, v] of Object.entries(r.left ?? {})) console.log(` final ${f}: ${v ? v.replace(/\n/g, " | ") : "no problems found"}`);
     for (const t of r.turns) console.log(` Q: ${t.q}\n   first text ${s(t.firstText)} | work done ${s(t.workDone)} | all spoken ${s(t.total)} | ${t.cost}\n   said: ${t.said.slice(0, 200)}`);
     const results = new Map();
     for (const st of r.steps) for (const m of st.input ?? []) if (m.role === "tool") results.set(m.id, m.content);

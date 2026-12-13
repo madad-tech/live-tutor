@@ -618,6 +618,10 @@ async function streamStep(t) {
       const choice = chunk.choices?.[0];
       if (!choice) continue;
       const d = choice.delta ?? {};
+      if (d.reasoning_content) {
+        msg.reasoning = (msg.reasoning ?? "") + d.reasoning_content;
+        if (!msg.content && !msg.tool_calls.length) { t.activity ??= "Thinking"; updateStatus(); }
+      }
       if (d.content) {
         msg.content += d.content;
         // After an automatic reaction the tutor may choose to say nothing: "[silent]" is never shown or spoken.
@@ -720,6 +724,7 @@ function compactHistory() {
     const m = history[i];
     if (m.role === "user" && Array.isArray(m.content)) { history.splice(i, 1); continue; }
     if (m.role === "tool" && m.content.length > 400) m.content = m.content.slice(0, 160) + " …(omitted)";
+    delete m.reasoning_content; // the thinking of past replies isn't needed again
     for (const c of m.tool_calls ?? []) {
       let a;
       try { a = JSON.parse(c.function.arguments); } catch { continue; }
@@ -832,6 +837,7 @@ async function ask(userText, { auto = false } = {}) {
         }
       }
       const assistant = { role: "assistant", content: msg.content || null };
+      if (msg.reasoning) assistant.reasoning_content = msg.reasoning; // kept within the reply, dropped by compaction
       if (!msg.tool_calls.length && msg.stalled) {
         history.push(assistant, { role: "user", content: "[Automatic note, not from the user: your last message was cut off by a network problem. Carry on from where it stopped.]" });
         continue;
