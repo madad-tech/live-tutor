@@ -2,6 +2,7 @@
 // The AI talks (its text is spoken) and draws by writing HTML "papers" with tools,
 // like a coding agent: write_file, read_file, edit_file, view_file. The tools run here,
 // in the browser, and you watch each paper being written live.
+import { createMaster } from "./master.js";
 import { runTool, listFiles, getFile, getActive, setActive, onPapersChange, paperDoc, partialJsonString, countMatches, forgetReads, exportPapers, importPapers, paperImage, emptySpots, setBoardCapture } from "./papers.js";
 
 const $ = (id) => document.getElementById(id);
@@ -19,6 +20,8 @@ const codeEl = $("code");
 const tabsEl = $("tabs");
 const activityEl = $("activity");
 const codeToggle = $("codeToggle");
+const modeSel = $("mode");
+const masterModelSel = $("masterModel");
 
 const MAX_STEPS = 20; // tool rounds per reply
 const WRAP_UP_AT = 12; // after this many, the AI is asked to finish
@@ -40,6 +43,7 @@ function setState(state, label) {
 function updateStatus() {
   activityEl.textContent = turn?.activity ?? "";
   if (speaking || (speechBusy && !turn?.activity)) return setState("speaking");
+  if (!turn && dual() && master.busy()) return setState("thinking");
   if (!turn) return setState(micOn ? "listening" : "idle");
   setState("thinking", turn.activity ? turn.activity + "…" : "Thinking…");
 }
@@ -49,7 +53,7 @@ function updateStatus() {
 // Prices live on the server (api/_lib.js): it adds the cost of each step to the stream, and of
 // each spoken sentence in a response header.
 const costTotalEl = document.getElementById("costTotal");
-let costTotal = { usd: 0, tokens: 0, voice: 0, ...JSON.parse(localStorage.getItem("lt-cost") || "{}") };
+let costTotal = { usd: 0, tokens: 0, voice: 0, master: 0, ...JSON.parse(localStorage.getItem("lt-cost") || "{}") };
 const saveCost = () => (localStorage.setItem("lt-cost", JSON.stringify(costTotal)), renderCostTotal());
 
 function newUsage() {
@@ -72,7 +76,7 @@ function addCost(t, usd) {
 const fmtTok = (n) => (n >= 1e6 ? (n / 1e6).toFixed(2) + "M" : n >= 1e3 ? Math.round(n / 1e3) + "k" : String(n));
 const fmtUsd = (x) => "$" + (x < 0.01 ? x.toFixed(4) : x.toFixed(3));
 function renderCostTotal() {
-  costTotalEl.textContent = `Total cost: ${fmtUsd(costTotal.usd + costTotal.voice)} · AI ${fmtUsd(costTotal.usd)} (${fmtTok(costTotal.tokens)} tokens) · voice ${fmtUsd(costTotal.voice)}`;
+  costTotalEl.textContent = `Total cost: ${fmtUsd(costTotal.usd + costTotal.voice + costTotal.master)} · AI ${fmtUsd(costTotal.usd)} (${fmtTok(costTotal.tokens)} tokens) · voice ${fmtUsd(costTotal.voice)}` + (costTotal.master ? ` · GPT voice ${fmtUsd(costTotal.master)}` : "");
 }
 function addVoiceCost(usd) {
   costTotal.voice += usd || 0;
@@ -87,7 +91,7 @@ function showCost(t) {
 }
 costTotalEl.addEventListener("click", () => {
   if (!confirm("Reset the total cost to zero?")) return;
-  costTotal = { usd: 0, tokens: 0, voice: 0 };
+  costTotal = { usd: 0, tokens: 0, voice: 0, master: 0 };
   saveCost();
 });
 renderCostTotal();
@@ -178,7 +182,8 @@ new ResizeObserver(() => {
 // While the tutor is explaining with the pointer, the board follows its voice: changes the AI
 // makes meanwhile appear when the explanation reaches them, not when they are written.
 let pointing = false;
-const boardBusy = () => pointing || speechQueue.some((i) => i.point);
+let pointHold = 0; // dual model: a point keeps its paper on the board a moment, even while a new stage is written
+const boardBusy = () => pointing || speechQueue.some((i) => i.point) || Date.now() < pointHold;
 let boardPath = null; // the paper on the board
 
 function renderTabs() {
@@ -515,6 +520,13 @@ function scheduleReaction(delay) {
   if (!studentEvents.length || !watchEl.checked) return;
   reactTimer = setTimeout(() => {
     if (!studentEvents.length || !watchEl.checked) return;
+    if (dual()) {
+      if (master.busy() || textEl.value.trim()) return scheduleReaction(1000);
+      if (autoStreak >= MAX_AUTO) return;
+      autoStreak++;
+      master.boardEvents(takeStudentEvents() + "\n[Automatic: the student said nothing. React in one short sentence if it helps them learn; otherwise call stay_quiet.]", masterModelSel.value).catch((e) => addMsg("tutor note", `(Voice model: ${e.message})`));
+      return;
+    }
     // Wait while the tutor is busy, or the student is typing or talking.
     if (turn || speechPending() || textEl.value.trim() || pending.trim() || interimEl) return scheduleReaction(1000);
     if (autoStreak >= MAX_AUTO) return; // sent with the student's next message instead
@@ -582,7 +594,7 @@ const SILENT = "[silent]";
 async function streamStep(t) {
   const msg = { content: "", tool_calls: [], finish: null };
   t.partial = msg;
-  const res = await api("/api/chat", { messages: history }, t.controller.signal);
+  const res = await api("/api/chat", { messages: history, ...(t.worker ? { mode: "draw" } : {}) }, t.controller.signal);
   if (!res.ok || !res.body) throw new Error(`server said ${res.status} ${(await res.text().catch(() => "")).slice(0, 120)}`);
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
   let buf = "";
@@ -611,7 +623,8 @@ async function streamStep(t) {
       const choice = chunk.choices?.[0];
       if (!choice) continue;
       const d = choice.delta ?? {};
-      if (d.content) {
+      if (d.content && t.worker) msg.content += d.content; // the drawer's text is never spoken
+      else if (d.content) {
         msg.content += d.content;
         // After an automatic reaction the tutor may choose to say nothing: "[silent]" is never shown or spoken.
         const head = msg.content.trimStart().toLowerCase();
@@ -684,13 +697,22 @@ async function runCall(t, call) {
   updateStatus();
   if (name === "write_file" && liveWrite?.path === args?.path) liveWrite = null;
   if (name === "point" && args?.final === true) call.final = true;
+  if (t.worker && args?.done === true) call.final = true;
   if ((name === "write_file" || name === "edit_file") && args?.path) t.touched.add(args.path);
-  call.result = !args
+  const idsBefore = t.worker && args?.path ? pageIds(getFile(args.path)) : null;
+  call.result = t.worker && name === "point" ? { text: "Error: you don't point; the master explains." } : !args
     ? { text: "Error: the tool arguments were not valid JSON (the output may have been cut off). Try again; split very large drawings into a smaller write_file plus edit_file calls." }
     : name === "point"
       ? await pointTool(t, args)
       : await runTool(name, args);
+  // Dual model: tell the master what this stage put on the board, so it can explain it now.
+  if (t.worker && turn === t && (name === "write_file" || name === "edit_file") && !call.result.text.startsWith("Error")) {
+    const fresh = pageIds(getFile(args.path)).filter((id) => !idsBefore.includes(id)).slice(0, 20);
+    const stage = typeof args.stage === "string" ? args.stage.trim() : "";
+    master.boardUpdate(`[Board update] ${args.path}: ${stage || (name === "write_file" ? "new paper" : "changed")}${fresh.length ? ` (new ids: ${fresh.map((id) => "#" + id).join(", ")})` : ""}`);
+  }
 }
+const pageIds = (html) => [...new Set([...(html ?? "").matchAll(/\bid\s*=\s*["']([^"']+)["']/g)].map((m) => m[1]))];
 
 const cleanCall = (c) => ({ id: c.id, type: "function", function: { name: c.function.name, arguments: c.function.arguments } });
 
@@ -756,6 +778,8 @@ function loadLesson() {
 $("newLesson").addEventListener("click", () => {
   if (history.length && !confirm("Start a new lesson? This conversation and its papers will be cleared.")) return;
   interrupt();
+  drawQueue.length = 0;
+  master.close();
   history.length = 0;
   lessonId = crypto.randomUUID();
   importPapers({ files: [] });
@@ -787,19 +811,22 @@ $("download").addEventListener("click", async () => {
 });
 
 // ---------- one tutor reply: talk + tool loop ----------
-async function ask(userText, { auto = false } = {}) {
+async function ask(userText, { auto = false, worker = false } = {}) {
   interrupt();
   forgetReads(); // older paper contents are no longer in the conversation
-  if (!auto) autoStreak = 0;
-  const board = takeStudentEvents();
-  const content = auto
+  if (!auto && !worker) autoStreak = 0;
+  const board = worker ? "" : takeStudentEvents();
+  const content = worker
+    ? `[Master] ${userText}`
+    : auto
     ? board + "\n[Automatic: the student said nothing. React to what they did if it helps them learn; otherwise reply with exactly [silent].]"
     : board ? `${board}\n\nThe student says: ${userText}` : userText;
   if (!content.trim()) return;
   history.push({ role: "user", content });
-  if (!auto) addMsg("user", userText);
+  if (worker) addMsg("drawer", "✏️ " + userText);
+  else if (!auto) addMsg("user", userText);
 
-  const t = { auto, controller: new AbortController(), bubble: null, activity: null, speechBuf: "", partial: null, usage: newUsage(), exec: Promise.resolve(), touched: new Set(), nagged: false, stalls: 0 };
+  const t = { auto, worker, controller: new AbortController(), bubble: null, activity: null, speechBuf: "", partial: null, usage: newUsage(), exec: Promise.resolve(), touched: new Set(), nagged: false, stalls: 0 };
   turn = t;
   updateStatus();
 
@@ -846,7 +873,9 @@ async function ask(userText, { auto = false } = {}) {
           t.nagged = true;
           endReply = false;
           const last = msg.tool_calls.findLast((c) => c.final);
-          last.result = { text: `Not finished: these parts are still empty: ${spots.slice(0, 8).join(", ")}. Fill them with edit_file and explain them with point (final: true on the very last point), or remove them.` };
+          last.result = { text: t.worker
+            ? `Not finished: these parts are still empty: ${spots.slice(0, 8).join(", ")}. Fill them with edit_file (done: true on the last one), or remove them.`
+            : `Not finished: these parts are still empty: ${spots.slice(0, 8).join(", ")}. Fill them with edit_file and explain them with point (final: true on the very last point), or remove them.` };
         }
       }
       const renders = [];
@@ -878,7 +907,8 @@ async function ask(userText, { auto = false } = {}) {
     console.error(err);
     const say = `Sorry, something went wrong: ${err.message}`;
     addMsg("tutor note", say);
-    sayLater(t, "Sorry, something went wrong.");
+    if (worker) t.error = err.message;
+    else sayLater(t, "Sorry, something went wrong.");
   }
 
   if (turn === t) {
@@ -889,6 +919,7 @@ async function ask(userText, { auto = false } = {}) {
     updateStatus();
     saveLesson();
   }
+  return t;
 }
 
 // Stop the tutor right away and leave the conversation in a valid state for the next message.
@@ -929,13 +960,100 @@ function interrupt() {
   saveLesson();
 }
 
+// ---------- dual model: GPT realtime voice (the master) + DeepSeek drawing ----------
+const dual = () => modeSel.value === "dual";
+modeSel.value = localStorage.getItem("lt-mode") || "single";
+masterModelSel.value = localStorage.getItem("lt-master-model") || "gpt-realtime";
+function applyMode() {
+  document.body.classList.toggle("dual", dual());
+  if (!dual()) master.close();
+}
+modeSel.addEventListener("change", () => {
+  localStorage.setItem("lt-mode", modeSel.value);
+  interrupt();
+  if (micOn) micBtn.click();
+  applyMode();
+});
+masterModelSel.addEventListener("change", () => { localStorage.setItem("lt-master-model", masterModelSel.value); master.close(); });
+
+// The master's drawing jobs run one after another, each a DeepSeek reply in "draw" mode.
+const drawQueue = [];
+let drawing = false;
+async function runDrawQueue() {
+  if (drawing) return;
+  drawing = true;
+  while (drawQueue.length && dual()) {
+    const task = drawQueue.shift();
+    const t = await ask(task, { worker: true });
+    if (!t) continue;
+    const papers = [...t.touched];
+    master.boardUpdate(t.error
+      ? `[Board update] The drawing assistant failed: ${t.error}`
+      : `[Board update] Finished drawing${papers.length ? " " + papers.join(", ") : ""}. Everything for this request is on the board now.`);
+  }
+  drawing = false;
+}
+
+const master = createMaster({
+  api,
+  getAudio,
+  getAnalyser: () => analyser,
+  addMsg,
+  setSpeaking(v) {
+    speaking = playingAudio = v;
+    if (!v) lastSpokeAt = Date.now();
+    updateStatus();
+  },
+  draw(task) { drawQueue.push(task); runDrawQueue(); },
+  async point(args) {
+    // Like the point tool, without a sentence: the master speaks it itself.
+    const { path, selector, region, effect = "highlight", label } = args ?? {};
+    if (!getFile(path)) return { text: `Error: ${path} does not exist (yet). Papers: ${listFiles().join(", ") || "none"}.` };
+    if (!EFFECTS.includes(effect)) return { text: `Error: effect must be one of ${EFFECTS.join(", ")}.` };
+    let target;
+    if (region && [region.x, region.y, region.width, region.height].every((v) => typeof v === "number")) target = { region };
+    else if (typeof selector === "string" && selector.trim()) {
+      const n = await countMatches(path, selector);
+      if (n < 0) return { text: `Error: "${selector}" is not a valid CSS selector.` };
+      if (n === 0) return { text: `Error: nothing in ${path} matches "${selector}". Use an id from the board updates.` };
+      target = { selector };
+    } else return { text: "Error: give a selector (\"#id\") or a region." };
+    pointHold = Date.now() + 4000;
+    setTimeout(() => (liveWrite ? scheduleLive() : showActive()), 4100);
+    await showPoint({ path, content: getFile(path), effect, label: typeof label === "string" ? label.slice(0, 60) : undefined, ...target });
+    return { text: "ok", ok: true };
+  },
+  async look(path) {
+    const r = await runTool("view_file", { path });
+    return { text: r.text.replace("attached in the next message", "attached below"), image: r.image };
+  },
+  listFiles,
+  recentLog: () => [...logEl.children].filter((e) => /\b(user|tutor)\b/.test(e.className) && !e.classList.contains("note") && !e.classList.contains("interim")).slice(-12).map((e) => (e.classList.contains("user") ? "Student: " : "Tutor: ") + e.textContent.slice(0, 300)).join("\n"),
+  onCost(usd) { costTotal.master += usd; saveCost(); },
+  onUserSpoke() { autoStreak = 0; },
+  canHearWhileSpeaking: () => bargeIn.checked,
+});
+applyMode();
+
+async function masterSays(text) {
+  autoStreak = 0;
+  const board = takeStudentEvents();
+  addMsg("user", text);
+  try {
+    await master.userSays(board ? `${board}\n\nThe student says: ${text}` : text, masterModelSel.value);
+  } catch (e) {
+    addMsg("tutor note", `(Couldn't reach the voice model: ${e.message})`);
+  }
+}
+
 // ---------- typing ----------
 $("composer").addEventListener("submit", (e) => {
   e.preventDefault();
   const text = textEl.value.trim();
   if (!text) return;
   textEl.value = "";
-  ask(text);
+  if (dual()) masterSays(text);
+  else ask(text);
 });
 textEl.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !e.shiftKey) {
@@ -944,9 +1062,18 @@ textEl.addEventListener("keydown", (e) => {
   }
 });
 // Starting to type also cuts the tutor off.
-textEl.addEventListener("input", () => { if ((turn || speechPending()) && textEl.value.trim()) interrupt(); });
-$("stop").addEventListener("click", interrupt);
-document.addEventListener("keydown", (e) => { if (e.key === "Escape") interrupt(); });
+textEl.addEventListener("input", () => {
+  if (!textEl.value.trim()) return;
+  if (dual()) master.interruptSpeech(); // the drawing carries on
+  else if (turn || speechPending()) interrupt();
+});
+// ✋ and Esc stop everything: the voice and the drawing.
+function stopAll() {
+  if (dual()) { drawQueue.length = 0; master.interruptSpeech(); }
+  interrupt();
+}
+$("stop").addEventListener("click", stopAll);
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") stopAll(); });
 
 // ---------- voice in (hands-free) ----------
 const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -1013,7 +1140,23 @@ function startRecognition() {
   rec.start();
 }
 
-micBtn.addEventListener("click", () => {
+micBtn.addEventListener("click", async () => {
+  if (dual()) {
+    // The voice model hears the microphone itself (and decides when the student has finished).
+    micOn = !micOn;
+    micBtn.classList.toggle("on", micOn);
+    if (!micOn) return master.stopMic(), updateStatus();
+    getAudio();
+    try {
+      await master.startMic(masterModelSel.value);
+      updateStatus();
+    } catch (e) {
+      micOn = false;
+      micBtn.classList.remove("on");
+      setState("idle", "Microphone: " + e.message);
+    }
+    return;
+  }
   if (!Recognition) {
     setState("idle", "Voice input needs Chrome, Edge or Safari");
     return;

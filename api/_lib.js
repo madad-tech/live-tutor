@@ -12,6 +12,27 @@ export const PRICES = {
 // Text-to-speech per 10,000 characters (limited-time price; list price $0.45). Chinese counts 2.
 export const VOICE_PRICE = 0.225;
 
+// OpenAI realtime (the master voice in dual-model mode), per 1M tokens: text, audio and image
+// input (and their cached price), text and audio output. Speech-to-text of the student's words
+// (gpt-4o-mini-transcribe) is billed separately by the minute and is not counted here.
+export const REALTIME_PRICES = {
+  "gpt-realtime": { text: 4, textCached: 0.4, audio: 32, audioCached: 0.4, image: 5, imageCached: 0.5, textOut: 16, audioOut: 64 },
+  "gpt-realtime-mini": { text: 0.6, textCached: 0.06, audio: 10, audioCached: 0.3, image: 0.8, imageCached: 0.08, textOut: 2.4, audioOut: 20 },
+};
+
+export function realtimeCost(model, u) {
+  const p = REALTIME_PRICES[model];
+  if (!p || !u) return 0;
+  const i = u.input_token_details ?? {}, c = i.cached_tokens_details ?? {}, o = u.output_token_details ?? {};
+  const fresh = (k) => Math.max(0, (i[k + "_tokens"] ?? 0) - (c[k + "_tokens"] ?? 0));
+  return (
+    fresh("text") * p.text + (c.text_tokens ?? 0) * p.textCached +
+    fresh("audio") * p.audio + (c.audio_tokens ?? 0) * p.audioCached +
+    fresh("image") * p.image + (c.image_tokens ?? 0) * p.imageCached +
+    (o.text_tokens ?? 0) * p.textOut + (o.audio_tokens ?? 0) * p.audioOut
+  ) / 1e6;
+}
+
 export function isPeak(d = new Date()) {
   const day = d.getUTCDay(), h = d.getUTCHours();
   return day >= 1 && day <= 5 && ((h >= 1 && h < 4) || (h >= 6 && h < 10));
@@ -141,6 +162,19 @@ export async function recordVoice(session, chars, usd) {
   await redis([
     ["HINCRBYFLOAT", `lt:day:${d}`, "voice", usd],
     ["HINCRBY", `lt:day:${d}`, "voiceChars", chars],
+    ["EXPIRE", `lt:day:${d}`, 400 * DAY],
+    ...(session ? [["HINCRBYFLOAT", `lt:session:${session}`, "voice", usd], ["EXPIRE", `lt:session:${session}`, KEEP_DAYS * DAY]] : []),
+  ]);
+}
+
+// The master voice's cost (dual-model mode), reported by the browser after each response.
+// Counted with the voice, which is what it replaces.
+export async function recordMaster(session, usd) {
+  if (!storeKind() || !(usd > 0) || usd > 5) return;
+  const d = today();
+  await redis([
+    ["HINCRBYFLOAT", `lt:day:${d}`, "voice", usd],
+    ["HINCRBYFLOAT", `lt:day:${d}`, "master", usd],
     ["EXPIRE", `lt:day:${d}`, 400 * DAY],
     ...(session ? [["HINCRBYFLOAT", `lt:session:${session}`, "voice", usd], ["EXPIRE", `lt:session:${session}`, KEEP_DAYS * DAY]] : []),
   ]);

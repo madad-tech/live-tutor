@@ -51,7 +51,17 @@
         <button type="button" id="newLesson" title="New lesson (clears the conversation and papers)">＋</button>
         <button type="submit" id="send">Send</button>
       </div>
-      <label class="opt"><input type="checkbox" id="voiceOut" checked /> Speak answers with
+      <label class="opt" title="Dual: a GPT realtime voice talks with you and has DeepSeek draw on the board for it.">Tutor
+        <select id="mode">
+          <option value="single">DeepSeek (talks and draws)</option>
+          <option value="dual">Dual: GPT voice + DeepSeek draws</option>
+        </select>
+        <select id="masterModel" class="dualOnly">
+          <option value="gpt-realtime">gpt-realtime</option>
+          <option value="gpt-realtime-mini">gpt-realtime-mini</option>
+        </select>
+      </label>
+      <label class="opt singleOnly"><input type="checkbox" id="voiceOut" checked /> Speak answers with
         <select id="voice">
           <option value="stella">Stella (DeepSeek)</option>
           <option value="tide">Tide (DeepSeek)</option>

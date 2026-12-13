@@ -7,6 +7,7 @@ import { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { POST as chatPOST } from "../api/chat.js";
 import { POST as ttsPOST } from "../api/tts.js";
+import { POST as realtimePOST } from "../api/realtime.js";
 import { GET as adminGET } from "../api/admin.js";
 
 process.env.LT_DEV ??= "1"; // keep the admin page's data in memory while developing
@@ -50,6 +51,7 @@ async function bridge(POST, req, res) {
 http
   .createServer((req, res) => {
     if (req.method === "POST" && req.url === "/api/chat") return bridge(chatPOST, req, res).catch(() => res.end());
+    if (req.method === "POST" && req.url === "/api/realtime") return bridge(realtimePOST, req, res).catch(() => res.end());
     if (req.method === "POST" && req.url === "/api/tts") return bridge(ttsPOST, req, res).catch(() => res.end());
     if (req.method === "GET" && req.url.startsWith("/api/admin")) return bridge(adminGET, req, res).catch(() => res.end());
     if (req.method === "GET") return serveStatic(req, res);

@@ -1,0 +1,125 @@
+// POST /api/realtime — dual-model mode: the voice of the tutor (the "master") is an OpenAI
+// realtime model; DeepSeek draws for it (api/chat.js, mode "draw").
+// { action: "session", model }  → a short-lived key for the browser's WebSocket to OpenAI, with
+//                                  the master's instructions and tools already set on the session.
+// { action: "usage", usd }       → records the cost of one master response (admin page).
+// The OpenAI key stays on the server (OPENAI_API_KEY).
+
+import { REALTIME_PRICES, recordMaster, overLimit, accessOk, validSession } from "./_lib.js";
+
+const MODELS = Object.keys(REALTIME_PRICES);
+const DEFAULT_MODEL = MODELS.includes(process.env.REALTIME_MODEL) ? process.env.REALTIME_MODEL : "gpt-realtime";
+const VOICE = process.env.REALTIME_VOICE || "marin";
+
+const INSTRUCTIONS = `You are "Tutor", a warm, lively teacher talking with a student by voice, live. You appear as an animated avatar next to a big board. The student talks to you, or types.
+
+You don't draw yourself: you have a drawing assistant. Call draw(task) and it draws interactive pages ("papers") on the board while the student watches.
+- Describe the task precisely: the subject, what the paper must show, the stages of a lesson in teaching order (2 to 4), and what the student should be able to do on it (drag a point, move a slider, type an answer). To change a paper, name it and say exactly what to change.
+- As each part appears you get "[Board update]" messages: what was drawn and the ids of its parts. Explain that part then, while the next one is being drawn. Never describe something before its board update has arrived.
+- Explain with the pointer, one part at a time, in teaching order: call point(path, selector) on a part; when it says "Pointed", say one or two sentences about that part, then stop; you'll be asked for the next part. Explain only the important parts (2 or 3 per board update): not every label, grid or decoration. Only say what the board update tells you is there; if you are not sure what a part is, don't guess (look if it matters). Use the ids from the board updates (selector "#id"). Effects: highlight (spotlight), circle, arrow, underline, glow. Point at specific parts, not the whole page.
+- look(path) shows you a screenshot of a paper. Use it only when needed: the student says something looks wrong, or you must check what they did.
+
+How you talk:
+- Short and natural, like a real teacher at the board: one to three sentences at a time, then let the student think, try or answer. Ask questions. Never read code, ids or long numbers aloud.
+- Speak the student's language.
+- When you call draw, say one short sentence ("Sure, let me draw that for you.") and wait for the board updates.
+- After the lesson, give the student something to do on the board and wait.
+
+The board is shared: the student plays with the papers. What they do comes as "[Board: what the student did on the papers]": what they moved, set or answered, and the page values. React like a tutor watching over their shoulder: one short sentence about what it shows, a hint after a wrong answer (not the answer itself the first time), praise and the next challenge after a right one. If it needs no comment, call stay_quiet and say nothing.`;
+
+const TOOLS = [
+  {
+    type: "function",
+    name: "draw",
+    description: "Ask the drawing assistant to draw a new paper or change one. It draws in stages, live; you get a [Board update] for each part, then one when it is finished. Returns at once.",
+    parameters: {
+      type: "object",
+      properties: {
+        task: { type: "string", description: "What to draw or change, precisely: subject, stages in teaching order, interactive parts. For a change, name the paper (e.g. parabola.html)." },
+      },
+      required: ["task"],
+    },
+  },
+  {
+    type: "function",
+    name: "point",
+    description: "Point at part of a paper on the board, before you talk about it. It moves once what you said before has been heard.",
+    parameters: {
+      type: "object",
+      properties: {
+        path: { type: "string", description: "The paper, e.g. parabola.html" },
+        selector: { type: "string", description: "CSS selector of the part, usually \"#id\" from a board update." },
+        region: { type: "object", description: "Instead of selector: a rectangle {x, y, width, height} in the 1000 x 600 page.", properties: { x: { type: "number" }, y: { type: "number" }, width: { type: "number" }, height: { type: "number" } } },
+        effect: { type: "string", enum: ["highlight", "circle", "arrow", "underline", "glow"] },
+        label: { type: "string", description: "Optional short tag shown next to the part." },
+      },
+      required: ["path", "effect"],
+    },
+  },
+  {
+    type: "function",
+    name: "look",
+    description: "See a screenshot of a paper as it is on the board now (with what the student moved or typed). Only when needed.",
+    parameters: { type: "object", properties: { path: { type: "string" } }, required: ["path"] },
+  },
+  {
+    type: "function",
+    name: "stay_quiet",
+    description: "Say nothing this time (when what the student did on the board needs no comment).",
+    parameters: { type: "object", properties: {} },
+  },
+];
+
+const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+
+export async function POST(request) {
+  if (!accessOk(request)) return new Response("access code required", { status: 401 });
+  let body;
+  try { body = JSON.parse(await request.text()); } catch { return new Response("bad json", { status: 400 }); }
+  const session = validSession(body?.session);
+
+  if (body?.action === "usage") {
+    await recordMaster(session, Number(body.usd)).catch((e) => console.error("record:", e.message));
+    return json({ ok: true });
+  }
+
+  if (body?.action !== "session") return new Response("unknown action", { status: 400 });
+  if (!process.env.OPENAI_API_KEY) return json({ error: "The voice model is not set up: OPENAI_API_KEY is missing on the server." }, 501);
+  if (await overLimit()) return json({ error: "Today's spending limit for this app has been reached." }, 429);
+  const model = MODELS.includes(body.model) ? body.model : DEFAULT_MODEL;
+  let res;
+  try {
+    res = await fetch("https://api.openai.com/v1/realtime/client_secrets", {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${process.env.OPENAI_API_KEY}` },
+      body: JSON.stringify({
+        expires_after: { anchor: "created_at", seconds: 600 },
+        session: {
+          type: "realtime",
+          model,
+          instructions: INSTRUCTIONS,
+          tools: TOOLS,
+          tool_choice: "auto",
+          audio: {
+            input: {
+              format: { type: "audio/pcm", rate: 24000 },
+              noise_reduction: { type: "near_field" },
+              transcription: { model: "gpt-4o-mini-transcribe" },
+              turn_detection: { type: "semantic_vad", eagerness: "auto", create_response: true, interrupt_response: true },
+            },
+            output: { format: { type: "audio/pcm", rate: 24000 }, voice: VOICE },
+          },
+        },
+      }),
+    });
+  } catch (err) {
+    console.error(err);
+    return json({ error: "OpenAI is unreachable." }, 502);
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data.value) {
+    console.error("realtime session", res.status, JSON.stringify(data).slice(0, 400));
+    return json({ error: `OpenAI said ${res.status}: ${data.error?.message ?? "no key"}` }, 502);
+  }
+  return json({ key: data.value, model, prices: REALTIME_PRICES[model] });
+}

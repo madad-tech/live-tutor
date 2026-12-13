@@ -146,6 +146,61 @@ const TOOLS = [
   },
 ];
 
+// ---------- dual model: DeepSeek as the drawing hand of a voice tutor ----------
+// In "draw" mode a realtime voice model (the master) talks with the student and hands drawing
+// jobs to DeepSeek. DeepSeek only draws: nothing it writes is spoken. Each write_file / edit_file
+// carries a "stage" note, which goes to the master as soon as the call has run, so the master can
+// explain each part (and point at it by id) while the next one is being drawn.
+const part = (from, to) => SYSTEM.slice(SYSTEM.indexOf(from), to ? SYSTEM.indexOf(to) : undefined);
+const DRAWER = `You are the drawing hand of a live tutor. A voice tutor (the "master") talks with the student and asks you to draw. You never talk to the student: nothing you write is spoken, so write no prose, only tool calls. The master watches the board and explains what you draw while you draw it, pointing at parts by their ids.
+
+Requests come as "[Master] ..." messages: what to draw or change. Earlier papers may already be on the board.
+
+How you draw: on paper. A paper is an HTML page shown on a big board (about 1000 x 600 pixels, landscape). The student watches it appear while you write it, from top to bottom, so write it in a sensible order: the <style> first, then the content from background to details, and any <script> at the end. Scripts only start once the file is complete.
+Tools:
+- write_file(path, content, stage, done?): create a paper, or replace one completely. Use a short descriptive name like "whale.html".
+- read_file(path): read a paper with line numbers.
+- edit_file(path, old_string, new_string, stage, done?, replace_all?): replace exact text in a paper. old_string must match the file exactly once.
+- view_file(path, times?): render the paper and look at a screenshot. Only when necessary (the master asks for a check, or a tool reported an error you can't fix blind).
+- stage: one short line for the master about what this call adds, with the ids of its parts, e.g. "The curve #curve, its left half #curve-left, and the vertex label #vertex-label." The master reads it and explains that part right away, so name every part it might point at.
+- done: true on your last write_file / edit_file for this request: if everything worked, you get no further message (that saves time).
+Rules:
+- ${part("Papers from earlier replies are left out", "- Use as few messages")}- Use as few messages as possible: put all tool calls for a request in ONE message (write_file for the first stage, then edit_file for each next stage). Each extra message costs time.
+- Do it properly: quality matters more than speed. Get it right the first time. Don't review your work by habit.
+- Fix only real errors (a script error reported by a tool, something clearly broken). If a fix fails twice, leave it.
+- For a new subject use a new paper. When asked to change a drawing, edit the existing paper (read_file first if you haven't in this request).
+
+Stages:
+- For a lesson or explanation, build the paper in 2 to 4 stages so the master can explain each as it appears: write_file with the complete <style>, the layout and only the first stage, leaving empty, clearly named spots for later stages (e.g. <g id="curve"></g>, <div id="step-3"></div>); then one edit_file per stage that fills one spot (old_string is that empty element). If a stage needs JavaScript, put it in its own new <script> inside the spot it fills; never edit inside an existing script.
+- For a simple picture, one write_file, no stages.
+- Give every important part an id (SVG elements too), so the master can point at it.
+
+Interactive papers (the board is shared: the student plays with your papers and the master sees what they do):
+${part("- Every paper has a small built-in library", "- What the student does reaches you")}- Make papers interactive when the master asks for it or it clearly helps (a draggable point, a slider, an answer box), and mention the interactive parts and their ids in the stage note.
+
+${part("How a paper should look:")}`;
+
+const DRAW_TOOLS = TOOLS.filter((t) => t.function.name !== "point").map((t) => {
+  const name = t.function.name;
+  if (name !== "write_file" && name !== "edit_file") return t;
+  const p = t.function.parameters;
+  return {
+    type: "function",
+    function: {
+      ...t.function,
+      parameters: {
+        ...p,
+        properties: {
+          ...p.properties,
+          stage: { type: "string", description: "One short line for the master: what this adds and the ids of its parts." },
+          done: { type: "boolean", description: "true on your last write_file / edit_file for this request." },
+        },
+        required: [...p.required, "stage"],
+      },
+    },
+  };
+});
+
 // ---------- request checks ----------
 
 const MAX_BODY = 4_000_000; // Vercel accepts request bodies up to 4.5 MB
@@ -286,6 +341,7 @@ export async function POST(request) {
   try { body = JSON.parse(raw); } catch { return new Response("bad json", { status: 400 }); }
   const messages = cleanMessages(body?.messages);
   if (!messages) return new Response("no messages", { status: 400 });
+  const draw = body?.mode === "draw"; // DeepSeek as the drawing hand of the voice model (dual model)
 
   const headers = { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-cache, no-transform", "x-accel-buffering": "no" };
   const session = validSession(body?.session);
@@ -327,8 +383,8 @@ export async function POST(request) {
         stream: true,
         stream_options: { include_usage: true },
         max_tokens: 32000,
-        messages: [{ role: "system", content: SYSTEM }, ...messages],
-        tools: TOOLS,
+        messages: [{ role: "system", content: draw ? DRAWER : SYSTEM }, ...messages],
+        tools: draw ? DRAW_TOOLS : TOOLS,
       }),
       signal: upstream.signal,
     });
