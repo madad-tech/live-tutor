@@ -2,6 +2,8 @@
 
 An always-on avatar you can **talk to or type to**. It listens, explains with its voice, and **draws on paper while it talks**: it writes HTML pages you watch appear live, then looks at them and fixes them. You can **interrupt it at any moment**: start talking, start typing, press ✋ or hit `Esc`.
 
+**The board is shared.** The student doesn't only watch: they play with what the tutor draws. They can drag a point, move a slider or type an answer on the page, and the tutor sees exactly what they did and reacts by voice ("You made *a* bigger, and look, *c* grew too, but less."). Other tutors show you a drawing. Here you play with the lesson, and the tutor watches what you do.
+
 Powered by the DeepSeek API (`deepseek-chat`).
 
 ## How it works
@@ -20,8 +22,32 @@ The tutor draws like a coding agent writing files. Each drawing is a **paper**: 
 
 Rules the app enforces: to edit a paper, the AI must know its current text: it wrote, read or edited it in this reply, or it calls `read_file` first. `write_file` can replace a paper without reading it. The AI is not asked to review its drawings; it uses `view_file` only when necessary (you ask it to check, or it has a concrete doubt). After every `write_file` and `edit_file`, the app runs the page and reports any script errors or blocked network loads in the tool result, so broken pages get fixed.
 
+### The shared board
+
+Every paper gets a small built-in library, so the tutor builds interactive pages from ready parts instead of writing drag code from scratch:
+
+| In the paper | What happens |
+|---|---|
+| `data-lt-drag` on an SVG or HTML element | The student can drag it. `="x"` or `="y"` limits it to one axis, `data-lt-min-x` / `max-x` / `min-y` / `max-y` bound it, and `data-lt-snap` rounds to a grid. While it moves, it fires an `lt-move` event, so the page updates what depends on it. The drop is reported |
+| `<input>`, `<select>`, `<textarea>` | Every change is reported (id and value) |
+| `data-lt-answer="q1"` on a container | An answer box: its button or Enter checks it. `data-lt-expect="25"` on a field (and `data-lt-tolerance`) checks it exactly and at once, and the box gets `data-lt-result="right"` or `"wrong"`. Buttons with `data-lt-value` make a multiple choice, and the right one has `data-lt-correct` |
+| `data-lt-click` | Clicks are reported |
+| `LT.state({a: 3, c: 5})` / `LT.emit(type, data)` | Values sent with every report, so the tutor knows what the student sees / report anything else |
+
+The student's actions appear in the chat (✋, in purple). They are sent to the tutor as short text, which costs far less than a screenshot. They go with the student's next message, or on their own when the student says nothing.
+
+**When the tutor reacts by itself** ("The tutor reacts to what I do on the board", on by default):
+- 0.6 s after an answer or a click, and 2.5 s after the student stops moving things. Moving the same thing several times counts as one move, the last one.
+- Never while it is talking or working, or while the student is typing or speaking. It waits until it's done.
+- It reacts in a sentence or two: it says what the move shows, gives a hint after a wrong answer, and praises and gives the next challenge after a right one. When there's nothing worth saying it answers `[silent]`, which is neither shown nor spoken.
+- After 6 automatic reactions in a row it stops reacting on its own until the student says something, to keep costs down. Their actions are still sent with their next message.
+
+The tutor's lessons end with something to do on the board ("drag C up and watch side c"), and then it waits. `view_file` shows the paper as it is on the board, with what the student moved or typed. Editing a paper reloads it and resets what the student moved, so the tutor is told to react by talking and pointing rather than redrawing.
+
+### Files
+
 - `public/app.js`: the conversation loop. It streams each AI step, shows the paper live while `write_file` is still being generated, runs the tools, sends the results back, and repeats until the AI is done (at most 20 steps per reply). The AI's text is spoken aloud while it works, and speech never stops the work: the tutor keeps drawing while it talks, and keeps talking (and pointing) after the work is done. Talking, typing, ✋ or `Esc` interrupt it at any moment.
-- `public/papers.js`: the papers and the four tools. Papers live in the browser and are shown in a sandboxed frame with a security policy that blocks all network access. While a paper is still being written its scripts are off; once it's complete they run. For `view_file`, a helper inside the frame copies the page (canvas drawings included) into an image. Tabs switch between papers, and `</>` shows the code.
+- `public/papers.js`: the papers, the four tools and the shared-board library. Papers live in the browser and are shown in a sandboxed frame with a security policy that blocks all network access. While a paper is still being written its scripts are off; once it's complete they run. For `view_file`, a helper inside the frame copies the page (canvas drawings included) into an image. Tabs switch between papers, and `</>` shows the code.
 - `api/chat.js`: a Vercel Function that adds the instructions and tool definitions, sends one step to DeepSeek and streams the answer back. Your API key stays on the server.
 - `scripts/dev-server.mjs`: a small local server (not deployed) that runs the same function.
 
@@ -55,7 +81,7 @@ Optional environment variables:
 | Name | Default | What it does |
 |---|---|---|
 | `MODEL` | `deepseek-chat` | DeepSeek model to use. It must accept images, or `view_file` can't work |
-| `MOCK` | (unset) | `1` plays a canned demo (draws a sunset) without calling the API |
+| `MOCK` | (unset) | `1` plays a canned demo without calling the API: an interactive right triangle you can drag, with an answer box, and canned reactions to what you do |
 | `ADMIN_PASSWORD` | (unset) | Password for the admin page at `/admin`. Without it the admin page is off |
 | `DAILY_LIMIT_USD` | (unset) | Spending limit per day (UTC), AI and voice together, e.g. `2`. Once it's reached, the tutor answers that it's out of budget until tomorrow and the voice falls back to the browser's free voice. Needs the storage below |
 | `ACCESS_CODE` | (unset) | If set, the app asks for this code once (it's kept in the browser) and refuses requests without it. Without it, anyone with the link can use your DeepSeek account |

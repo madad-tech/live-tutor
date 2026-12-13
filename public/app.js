@@ -2,7 +2,7 @@
 // The AI talks (its text is spoken) and draws by writing HTML "papers" with tools,
 // like a coding agent: write_file, read_file, edit_file, view_file. The tools run here,
 // in the browser, and you watch each paper being written live.
-import { runTool, listFiles, getFile, getActive, setActive, onPapersChange, paperDoc, partialJsonString, countMatches, forgetReads, exportPapers, importPapers, paperImage, emptySpots } from "./papers.js";
+import { runTool, listFiles, getFile, getActive, setActive, onPapersChange, paperDoc, partialJsonString, countMatches, forgetReads, exportPapers, importPapers, paperImage, emptySpots, setBoardCapture } from "./papers.js";
 
 const $ = (id) => document.getElementById(id);
 const avatarBox = $("avatarBox");
@@ -438,6 +438,101 @@ function clearPoint() {
   frameWindow()?.postMessage({ type: "lt-clear" }, "*");
 }
 
+// view_file looks at the board itself when that paper is on it, so the tutor sees what the student did.
+setBoardCapture((path, content) => {
+  if (boardPath !== path || shownKey !== "final:" + content || loading || showCode) return Promise.resolve(null);
+  const win = frameWindow();
+  return new Promise((resolve) => {
+    const id = "snap" + Math.random().toString(36).slice(2);
+    const done = (v) => { clearTimeout(timer); removeEventListener("message", onMsg); resolve(v); };
+    const timer = setTimeout(() => done(null), 4000);
+    const onMsg = (e) => { if (e.source === win && e.data?.type === "lt-result" && e.data.id === id) done(e.data); };
+    addEventListener("message", onMsg);
+    win.postMessage({ type: "lt-snap", id }, "*");
+  });
+});
+
+// ---------- the shared board: what the student does ----------
+// Papers report the student's actions (dragging, sliders, typed answers, clicks). They are shown
+// in the chat and sent to the tutor with the next message. If the student stays quiet, the tutor
+// reacts on its own: right after an answer or a click, or once the student pauses after moving
+// things. It never cuts itself off for that: it waits until it has finished talking.
+const watchEl = $("watch");
+watchEl.checked = localStorage.getItem("lt-watch") !== "0";
+watchEl.addEventListener("change", () => { localStorage.setItem("lt-watch", watchEl.checked ? "1" : "0"); if (watchEl.checked) scheduleReaction(); });
+const studentEvents = []; // actions not yet sent to the tutor
+let reactTimer = null;
+let urgent = false;
+let autoStreak = 0; // reactions in a row without the student saying anything
+const MAX_AUTO = 6;
+const QUIET_MS = 2500; // pause after moving things before the tutor reacts
+const fmtVal = (v) => (typeof v === "string" ? JSON.stringify(v.slice(0, 120)) : JSON.stringify(v));
+const fmtState = (st) => Object.entries(st).slice(0, 12).map(([k, v]) => `${k}=${fmtVal(v)}`).join(", ");
+
+function describeEvent(ev) {
+  const what =
+    ev.type === "drag" ? `moved ${ev.target} to (${ev.x}, ${ev.y})`
+    : ev.type === "input" ? `set ${ev.target} to ${fmtVal(ev.value)}`
+    : ev.type === "click" ? `clicked ${ev.target}`
+    : ev.type === "answer" ? `answered ${ev.target}: ${Object.entries(ev.values ?? {}).map(([k, v]) => `${k}=${fmtVal(v)}`).join(", ") || "(empty)"}` + (ev.correct === true ? " → correct" : ev.correct === false ? ` → wrong: ${ev.wrong.join("; ")}` : "")
+    : `${ev.type}${ev.target ? " " + ev.target : ""}${Object.keys(ev.data ?? {}).length ? " " + JSON.stringify(ev.data).slice(0, 200) : ""}`;
+  return what + (ev.state ? ` · page: ${fmtState(ev.state)}` : "");
+}
+
+function onStudentEvent(raw) {
+  if (!raw || typeof raw.type !== "string" || !boardPath) return;
+  const ev = { path: boardPath, type: raw.type.slice(0, 40) };
+  if (raw.target != null) ev.target = String(raw.target).slice(0, 60);
+  if (raw.type === "drag") { ev.x = Number(raw.x); ev.y = Number(raw.y); }
+  else if (raw.type === "input") ev.value = typeof raw.value === "boolean" ? raw.value : String(raw.value ?? "").slice(0, 200);
+  else if (raw.type === "answer") {
+    ev.values = Object.fromEntries(Object.entries(raw.values ?? {}).slice(0, 10).map(([k, v]) => [String(k).slice(0, 40), typeof v === "boolean" ? v : String(v).slice(0, 200)]));
+    if (typeof raw.correct === "boolean") { ev.correct = raw.correct; ev.wrong = (raw.wrong ?? []).slice(0, 10).map((w) => String(w).slice(0, 120)); }
+  } else if (raw.type !== "click") {
+    const { type, target, state, ...data } = raw;
+    try { if (JSON.stringify(data).length < 600) ev.data = data; } catch {}
+  }
+  if (raw.state && typeof raw.state === "object") ev.state = Object.fromEntries(Object.entries(raw.state).slice(0, 12).map(([k, v]) => [String(k).slice(0, 40), typeof v === "number" || typeof v === "boolean" ? v : String(v).slice(0, 80)]));
+  // Moving the same thing again replaces the earlier move: only where it ended up matters.
+  const last = studentEvents.at(-1);
+  if (last && last.path === ev.path && last.target === ev.target && last.type === ev.type && (ev.type === "drag" || ev.type === "input")) {
+    studentEvents.pop();
+    last.el?.remove();
+  }
+  ev.el = addMsg("student", "✋ " + describeEvent(ev));
+  studentEvents.push(ev);
+  if (ev.type === "answer" || ev.type === "click") urgent = true;
+  scheduleReaction();
+}
+
+addEventListener("message", (e) => {
+  if (e.data?.type === "lt-event" && e.source === frameWindow() && !loading) onStudentEvent(e.data.event);
+});
+
+function scheduleReaction(delay) {
+  clearTimeout(reactTimer);
+  if (!studentEvents.length || !watchEl.checked) return;
+  reactTimer = setTimeout(() => {
+    if (!studentEvents.length || !watchEl.checked) return;
+    // Wait while the tutor is busy, or the student is typing or talking.
+    if (turn || speechPending() || textEl.value.trim() || pending.trim() || interimEl) return scheduleReaction(1000);
+    if (autoStreak >= MAX_AUTO) return; // sent with the student's next message instead
+    autoStreak++;
+    ask("", { auto: true });
+  }, delay ?? (urgent ? 600 : QUIET_MS));
+}
+
+// The student's actions as a message for the tutor, then cleared.
+function takeStudentEvents() {
+  if (!studentEvents.length) return "";
+  const lines = studentEvents.map((ev) => `- on ${ev.path}: ${describeEvent(ev)}`);
+  for (const ev of studentEvents) ev.el?.classList.add("sent");
+  studentEvents.length = 0;
+  urgent = false;
+  clearTimeout(reactTimer);
+  return `[Board: what the student did on the papers (not words)]\n${lines.join("\n")}`;
+}
+
 // The point tool: check the target, then queue it with its sentence. It returns at once,
 // so the AI keeps working while the explanation is spoken.
 const EFFECTS = ["highlight", "circle", "arrow", "underline", "glow"];
@@ -481,6 +576,8 @@ function feedSpeech(t, delta, flush = false) {
 // ---------- one model step: stream the reply, show writing live ----------
 const ACTIVITY = { write_file: "Drawing", edit_file: "Editing", read_file: "Reading", view_file: "Looking at", point: "Explaining" };
 
+const SILENT = "[silent]";
+
 async function streamStep(t) {
   const msg = { content: "", tool_calls: [], finish: null };
   t.partial = msg;
@@ -507,12 +604,20 @@ async function streamStep(t) {
       if (!choice) continue;
       const d = choice.delta ?? {};
       if (d.content) {
-        t.bubble ??= addMsg("tutor");
-        if (!msg.content && t.bubble.textContent) t.bubble.textContent += " ";
         msg.content += d.content;
-        t.bubble.textContent += d.content;
-        logEl.scrollTop = logEl.scrollHeight;
-        feedSpeech(t, d.content);
+        // After an automatic reaction the tutor may choose to say nothing: "[silent]" is never shown or spoken.
+        const head = msg.content.trimStart().toLowerCase();
+        const hold = t.auto && (SILENT.startsWith(head) || head.startsWith(SILENT));
+        if (hold && head.startsWith(SILENT)) msg.shown = msg.content.length;
+        const fresh = hold ? "" : msg.content.slice(msg.shown ?? 0);
+        if (!hold) msg.shown = msg.content.length;
+        if (fresh && (fresh.trim() || t.bubble)) {
+          t.bubble ??= addMsg("tutor");
+          if (msg.content.length === fresh.length && t.bubble.textContent) t.bubble.textContent += " ";
+          t.bubble.textContent += fresh;
+          logEl.scrollTop = logEl.scrollHeight;
+          feedSpeech(t, fresh);
+        }
       }
       for (const tc of d.tool_calls ?? []) {
         const idx = tc.index ?? 0;
@@ -536,6 +641,13 @@ async function streamStep(t) {
       }
       if (choice.finish_reason) msg.finish = choice.finish_reason;
     }
+  }
+  if (t.auto && msg.content.trim().toLowerCase() !== SILENT && (msg.shown ?? 0) < msg.content.length && SILENT.startsWith(msg.content.trim().toLowerCase())) {
+    // Started like "[silent]" but wasn't: show it after all.
+    const rest = msg.content.slice(msg.shown ?? 0);
+    t.bubble ??= addMsg("tutor");
+    t.bubble.textContent += rest;
+    feedSpeech(t, rest);
   }
   feedSpeech(t, "", true);
   msg.tool_calls = msg.tool_calls.filter((c) => c && c.function.name);
@@ -618,7 +730,7 @@ function saveLesson() {
   }
 }
 
-const GREETING = "Hi! Ask me anything — talk with the 🎤 or type. I'll explain, and draw on paper while you watch. Interrupt me whenever you like.";
+const GREETING = "Hi! Ask me anything — talk with the 🎤 or type. I'll explain and draw on the board while you watch, and you can play with what I draw: drag it, change it, answer on it, and I'll see what you do. Interrupt me whenever you like.";
 function loadLesson() {
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem("lt-lesson") || "null"); } catch {}
@@ -636,6 +748,8 @@ $("newLesson").addEventListener("click", () => {
   history.length = 0;
   lessonId = crypto.randomUUID();
   importPapers({ files: [] });
+  studentEvents.length = 0;
+  autoStreak = 0;
   logEl.replaceChildren();
   addMsg("tutor", GREETING);
   localStorage.removeItem("lt-lesson");
@@ -662,13 +776,19 @@ $("download").addEventListener("click", async () => {
 });
 
 // ---------- one tutor reply: talk + tool loop ----------
-async function ask(userText) {
+async function ask(userText, { auto = false } = {}) {
   interrupt();
   forgetReads(); // older paper contents are no longer in the conversation
-  history.push({ role: "user", content: userText });
-  addMsg("user", userText);
+  if (!auto) autoStreak = 0;
+  const board = takeStudentEvents();
+  const content = auto
+    ? board + "\n[Automatic: the student said nothing. React to what they did if it helps them learn; otherwise reply with exactly [silent].]"
+    : board ? `${board}\n\nThe student says: ${userText}` : userText;
+  if (!content.trim()) return;
+  history.push({ role: "user", content });
+  if (!auto) addMsg("user", userText);
 
-  const t = { controller: new AbortController(), bubble: null, activity: null, speechBuf: "", partial: null, usage: newUsage(), exec: Promise.resolve(), touched: new Set(), nagged: false };
+  const t = { auto, controller: new AbortController(), bubble: null, activity: null, speechBuf: "", partial: null, usage: newUsage(), exec: Promise.resolve(), touched: new Set(), nagged: false };
   turn = t;
   updateStatus();
 

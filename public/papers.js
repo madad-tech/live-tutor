@@ -10,6 +10,9 @@ let onChange = () => {};
 export const listFiles = () => [...files.keys()];
 export const getFile = (p) => files.get(p);
 export const getActive = () => active;
+// The app can capture the paper as it is on the board (with what the student moved or typed).
+let boardCapture = null;
+export function setBoardCapture(fn) { boardCapture = fn; }
 export function onPapersChange(fn) { onChange = fn; }
 export function setActive(p) {
   if (files.has(p)) { active = p; onChange(); }
@@ -53,7 +56,7 @@ const draw=(el,ms)=>{const L=el.getTotalLength?el.getTotalLength():0;if(!L)retur
 const point=d=>{clr();const{els,rs,ps}=find(d);if(!rs.length)return 0;const each=ps||rs;
 const W=innerWidth,H=innerHeight,p=10,c=d.color||"#e63946",fx=d.effect||"highlight";
 const U={left:Math.min(...rs.map(r=>r.left)),top:Math.min(...rs.map(r=>r.top))};U.right=Math.max(...rs.map(r=>r.left+r.width));U.bottom=Math.max(...rs.map(r=>r.top+r.height));U.width=U.right-U.left;U.height=U.bottom-U.top;
-ov=document.createElement("div");ov.style.cssText="position:fixed;inset:0;pointer-events:none;z-index:2147483647";
+ov=document.createElement("div");ov.id="lt-ov";ov.style.cssText="position:fixed;inset:0;pointer-events:none;z-index:2147483647";
 const svg=mk("svg",{width:W,height:H,viewBox:"0 0 "+W+" "+H});svg.style.cssText="position:absolute;inset:0;overflow:visible";ov.append(svg);document.documentElement.append(ov);
 const line=(dd,w)=>{const e=mk("path",{d:dd,fill:"none",stroke:c,"stroke-width":w||5,"stroke-linecap":"round","stroke-linejoin":"round"});svg.append(e);return e};
 const inside=r=>{const l=Math.max(r.left,p+2),t=Math.max(r.top,p+2),R=Math.min(r.left+r.width,W-p-2),B=Math.min(r.top+r.height,H-p-2);return{left:l,top:t,width:Math.max(0,R-l),height:Math.max(0,B-t)}};
@@ -94,11 +97,62 @@ if(d.type==="lt-count"){let n=-1;try{n=document.querySelectorAll(d.selector).len
 const de=document.documentElement,W=de.clientWidth||1000,H=de.clientHeight||600,clone=de.cloneNode(true);
 const src=[...document.querySelectorAll("canvas")],dst=[...clone.querySelectorAll("canvas")];
 src.forEach((c,i)=>{try{const img=document.createElement("img");img.src=c.toDataURL();img.setAttribute("style",c.getAttribute("style")||"");img.className=c.className;img.style.width=c.offsetWidth+"px";img.style.height=c.offsetHeight+"px";dst[i].replaceWith(img)}catch(_){}});
-clone.querySelectorAll("script").forEach(s=>s.remove());
+clone.querySelectorAll("script").forEach(s=>s.remove());const ov2=clone.querySelector("#lt-ov");if(ov2)ov2.remove();
+const fs=[...document.querySelectorAll("input,textarea,select")],fd=[...clone.querySelectorAll("input,textarea,select")];
+fs.forEach((e,i)=>{const c=fd[i];if(!c)return;if(e.type==="checkbox"||e.type==="radio")c.toggleAttribute("checked",e.checked);else if(e.tagName==="TEXTAREA")c.textContent=e.value;else if(e.tagName==="SELECT")[...c.options].forEach((o,j)=>o.toggleAttribute("selected",j===e.selectedIndex));else c.setAttribute("value",e.value)});
 const x=new XMLSerializer().serializeToString(clone);
 parent.postMessage({type:"lt-result",id:d.id,errors:errs.slice(0,10),W,H,svg:'<svg xmlns="http://www.w3.org/2000/svg" width="'+W+'" height="'+H+'"><foreignObject width="100%" height="100%">'+x+'</foreignObject></svg>'},"*")})})()<\/script>`.replace(/\n/g, ""); // one line, so error line numbers match the paper
 
-// Build the document for the frame: our security policy (and helper) go first.
+// The shared board: runs inside every finished paper, before its own code, and lets the student
+// play with what the tutor built. Everything the student does is reported to the app
+// ("lt-event"), which tells the tutor. In a paper:
+// - data-lt-drag on an SVG or HTML element makes it draggable ("x" or "y" limits it to one axis;
+//   data-lt-min-x/max-x/min-y/max-y bound it, data-lt-snap rounds to a grid). While it moves, the
+//   element fires an "lt-move" DOM event with detail {x, y} (SVG user units), so the page's own
+//   script can update what depends on it. The drop is reported.
+// - <input>, <select> and <textarea> changes are reported (id or name, and value).
+// - data-lt-answer="q1" on a container makes an answer box: its button or Enter checks it. Fields
+//   with data-lt-expect="25" (data-lt-tolerance for numbers) are checked here, exactly, and the
+//   container gets data-lt-result="right" or "wrong". Buttons with data-lt-value inside it are a
+//   multiple choice; the right one has data-lt-correct.
+// - data-lt-click on any element reports clicks on it.
+// - LT.state({c: 5}) sets values sent along with every report; LT.emit(type, data) reports anything.
+const LIB = `<script>(()=>{const st={};
+const send=ev=>{if(Object.keys(st).length)ev.state=Object.assign({},st);try{parent.postMessage({type:"lt-event",event:ev},"*")}catch(_){}};
+window.LT={emit(type,data){send(Object.assign({type:String(type)},data||{}))},state(o){Object.assign(st,o||{})}};
+const nm=e=>e.id||e.getAttribute("name")||e.getAttribute("data-lt-name")||e.tagName.toLowerCase();
+const r2=v=>Math.round(v*100)/100;
+const css=document.createElement("style");css.textContent="[data-lt-drag]{cursor:grab;touch-action:none}[data-lt-drag]:active{cursor:grabbing}[data-lt-result=right] input{outline:3px solid #2a9d8f}[data-lt-result=wrong] input{outline:3px solid #e63946}[data-lt-value],[data-lt-click]{cursor:pointer}";
+(document.head||document.documentElement).append(css);
+const num=(e,a)=>{const v=e.getAttribute(a);return v==null||v===""?null:Number(v)};
+const isSvg=e=>e instanceof SVGElement&&e.ownerSVGElement;
+const getPos=e=>{if(isSvg(e)){const t=e.tagName.toLowerCase();if(t==="circle"||t==="ellipse")return[+e.getAttribute("cx")||0,+e.getAttribute("cy")||0,"c"];if(e.hasAttribute("x")&&t!=="g"&&t!=="svg")return[+e.getAttribute("x")||0,+e.getAttribute("y")||0,"xy"]}return[+(e.dataset.ltX||0),+(e.dataset.ltY||0),"t"]};
+const setPos=(e,x,y,k)=>{if(k==="c"){e.setAttribute("cx",x);e.setAttribute("cy",y)}else if(k==="xy"){e.setAttribute("x",x);e.setAttribute("y",y)}else{e.dataset.ltX=x;e.dataset.ltY=y;if(isSvg(e))e.setAttribute("transform","translate("+x+" "+y+")");else e.style.translate=x+"px "+y+"px"}};
+const toUser=(e,cx,cy)=>{if(!isSvg(e))return[cx,cy];const s=e.ownerSVGElement,m=s.getScreenCTM();if(!m)return[cx,cy];const p=s.createSVGPoint();p.x=cx;p.y=cy;const q=p.matrixTransform(m.inverse());return[q.x,q.y]};
+let drag=null;
+addEventListener("pointerdown",ev=>{const e=ev.target.closest&&ev.target.closest("[data-lt-drag]");if(!e)return;ev.preventDefault();
+const[x,y,k]=getPos(e),[ux,uy]=toUser(e,ev.clientX,ev.clientY);drag={e,x,y,k,ux,uy,moved:false,ax:e.getAttribute("data-lt-drag")};try{e.setPointerCapture(ev.pointerId)}catch(_){}},true);
+addEventListener("pointermove",ev=>{if(!drag)return;const d=drag,e=d.e,[ux,uy]=toUser(e,ev.clientX,ev.clientY);let x=d.x+(d.ax==="y"?0:ux-d.ux),y=d.y+(d.ax==="x"?0:uy-d.uy);
+const sn=num(e,"data-lt-snap");if(sn){x=Math.round(x/sn)*sn;y=Math.round(y/sn)*sn}
+const lo=(v,a,b)=>{const m=num(e,a),M=num(e,b);if(m!=null)v=Math.max(m,v);if(M!=null)v=Math.min(M,v);return v};x=lo(x,"data-lt-min-x","data-lt-max-x");y=lo(y,"data-lt-min-y","data-lt-max-y");
+d.moved=true;setPos(e,x,y,d.k);d.nx=x;d.ny=y;e.dispatchEvent(new CustomEvent("lt-move",{bubbles:true,detail:{x,y}}))});
+const up=()=>{if(!drag)return;const d=drag;drag=null;if(!d.moved)return;d.e.dispatchEvent(new CustomEvent("lt-drop",{bubbles:true,detail:{x:d.nx,y:d.ny}}));setTimeout(()=>send({type:"drag",target:nm(d.e),x:r2(d.nx),y:r2(d.ny)}),0)};
+addEventListener("pointerup",up);addEventListener("pointercancel",up);
+const same=(a,want,tol)=>{const n=Number(String(a).replace(",",".")),w=Number(want);if(String(a).trim()!==""&&!isNaN(n)&&!isNaN(w))return Math.abs(n-w)<=(tol==null?Math.max(1e-9,Math.abs(w)*1e-6):tol);return String(a).trim().toLowerCase()===String(want).trim().toLowerCase()};
+const check=(box,pick)=>{const values={},wrong=[];let tested=0;
+box.querySelectorAll("input,select,textarea").forEach(f=>{const k=nm(f),v=f.type==="checkbox"?f.checked:f.value;values[k]=v;const w=f.getAttribute("data-lt-expect");if(w!=null){tested++;if(!same(v,w,num(f,"data-lt-tolerance")))wrong.push(k+" (expected "+w+")")}});
+if(pick){values.choice=pick.getAttribute("data-lt-value");if(box.querySelector("[data-lt-correct]")){tested++;if(!pick.hasAttribute("data-lt-correct")){const c=box.querySelector("[data-lt-correct]");wrong.push("choice (expected "+c.getAttribute("data-lt-value")+")")}}
+box.querySelectorAll("[data-lt-value]").forEach(b=>b.toggleAttribute("data-lt-picked",b===pick))}
+const ev={type:"answer",target:box.getAttribute("data-lt-answer")||nm(box),values};if(tested){ev.correct=!wrong.length;if(wrong.length)ev.wrong=wrong;box.setAttribute("data-lt-result",wrong.length?"wrong":"right")}send(ev)};
+addEventListener("click",ev=>{const t=ev.target;if(!t.closest)return;const box=t.closest("[data-lt-answer]");
+if(box){const pick=t.closest("[data-lt-value]");if(pick){ev.preventDefault();return check(box,pick)}const b=t.closest("button,[type=submit],[type=button]");if(b&&!b.closest("[data-lt-click]")){ev.preventDefault();return check(box)}}
+const c=t.closest("[data-lt-click]");if(c)send({type:"click",target:nm(c)})});
+addEventListener("keydown",ev=>{if(ev.key!=="Enter"||ev.shiftKey)return;const t=ev.target,box=t.closest&&t.closest("[data-lt-answer]");if(box&&/^(INPUT|SELECT)$/.test(t.tagName)){ev.preventDefault();check(box)}});
+addEventListener("submit",ev=>{ev.preventDefault();if(ev.target.matches("[data-lt-answer]"))check(ev.target)},true);
+addEventListener("change",ev=>{const f=ev.target;if(!/^(INPUT|SELECT|TEXTAREA)$/.test(f.tagName)||f.closest("[data-lt-answer]"))return;send({type:"input",target:nm(f),value:f.type==="checkbox"?f.checked:f.value})});
+})()<\/script>`.replace(/\n/g, "");
+
+// Build the document for the frame: our security policy (and helpers) go first.
 export function paperDoc(content, { live = false } = {}) {
   let s = content;
   if (live) {
@@ -106,7 +160,7 @@ export function paperDoc(content, { live = false } = {}) {
     if (lt > s.lastIndexOf(">")) s = s.slice(0, lt); // drop a half-written tag
   }
   const doctype = /^\s*<!doctype[^>]*>/i.exec(s);
-  const head = CSP + (live ? "" : HELPER);
+  const head = CSP + (live ? "" : HELPER + LIB);
   return doctype ? doctype[0] + head + s.slice(doctype[0].length) : "<!DOCTYPE html>" + head + s;
 }
 
@@ -269,10 +323,12 @@ export const tools = {
     active = path;
     onChange();
     try {
-      const result = await inspectPage(files.get(path), "lt-snap");
+      const onBoard = await boardCapture?.(path, files.get(path)).catch(() => null);
+      const result = onBoard ?? (await inspectPage(files.get(path), "lt-snap"));
       const image = await captureToJpeg(result);
       const errors = result.errors.length ? `\nThe page has errors when it runs:\n- ${result.errors.join("\n- ")}` : "";
-      return { text: `The screenshot of ${path} is attached in the next message.${errors}`, image };
+      const where = onBoard ? " It shows the paper as it is on the board now, with what the student moved, typed or answered." : "";
+      return { text: `The screenshot of ${path} is attached in the next message.${where}${errors}`, image };
     } catch (e) {
       return { text: `Error: ${e.message}.` };
     }
