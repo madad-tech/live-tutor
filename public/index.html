@@ -12,13 +12,22 @@
     <header id="paperBar">
       <div id="tabs"></div>
       <span id="activity"></span>
+      <div id="penTools" title="Draw and write on the board: the tutor sees it">
+        <button type="button" class="barBtn on" data-mode="use" title="Use the paper: drag, slide, answer">👆</button>
+        <button type="button" class="barBtn" data-mode="pen" title="Pen: draw on the board">✏️</button>
+        <button type="button" class="barBtn" data-mode="text" title="Write text on the board (click where)">𝐓</button>
+        <button type="button" class="barBtn" data-mode="erase" title="Eraser: wipe your own ink">🧽</button>
+        <span class="swatches"><button type="button" data-color="#e63946" style="--c:#e63946" title="Red"></button><button type="button" data-color="#1d4ed8" style="--c:#1d4ed8" title="Blue"></button><button type="button" data-color="#15803d" style="--c:#15803d" title="Green"></button><button type="button" data-color="#111827" style="--c:#111827" title="Black"></button></span>
+        <button type="button" class="barBtn" id="inkUndo" title="Undo my last stroke (Ctrl+Z)">↶</button>
+        <button type="button" class="barBtn" id="inkClear" title="Clear all my ink on this paper">🗑</button>
+      </div>
       <button type="button" id="download" class="barBtn" title="Download as a picture">⬇</button>
       <button type="button" id="codeToggle" title="Show the code">&lt;/&gt;</button>
     </header>
     <div id="paperArea">
       <iframe id="frameA" class="paper" title="Paper" sandbox=""></iframe>
       <iframe id="frameB" class="paper" title="Paper" sandbox=""></iframe>
-      <div id="paperEmpty">The tutor's drawings appear here, live, while they are being written. Drag, slide and answer on them: the tutor sees what you do.</div>
+      <div id="paperEmpty">The tutor's drawings appear here, live, while they are being drawn. Drag, slide and answer on them, or pick the ✏️ pen and draw or write yourself: the tutor sees what you do.</div>
       <pre id="code" hidden></pre>
     </div>
   </section>

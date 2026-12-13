@@ -1,14 +1,14 @@
 # Live Tutor
 
-An always-on avatar you can **talk to or type to**. It listens, explains with its voice, and **draws on paper while it talks**: it writes HTML pages you watch appear live, then looks at them and fixes them. You can **interrupt it at any moment**: start talking, start typing, press ✋ or hit `Esc`.
+An always-on avatar you can **talk to or type to**. It listens, explains with its voice, and **draws on paper while it talks**: it writes SVG drawings you watch appear live, and you draw and write on the same board with a pen. You can **interrupt it at any moment**: start talking, start typing, press ✋ or hit `Esc`.
 
-**The board is shared.** The student doesn't only watch: they play with what the tutor draws. They can drag a point, move a slider or type an answer on the page, and the tutor sees exactly what they did and reacts by voice ("You made *a* bigger, and look, *c* grew too, but less."). Other tutors show you a drawing. Here you play with the lesson, and the tutor watches what you do.
+**The board is shared.** The student doesn't only watch: they play with what the tutor draws. They can drag a point, move a slider, type an answer, or take the ✏️ pen and draw or write anywhere on the board, and the tutor sees exactly what they did (a picture of their ink comes with it, so it reads their handwriting) and reacts by voice ("You made *a* bigger, and look, *c* grew too, but less."). Other tutors show you a drawing. Here you play with the lesson, and the tutor watches what you do.
 
 Powered by the DeepSeek API (`deepseek-chat`).
 
 ## How it works
 
-The tutor draws like a coding agent writing files. Each drawing is a **paper**: an HTML page (with inline CSS, SVG and JavaScript) that the AI creates and changes with four tools, while you watch it being written live on the board.
+The tutor draws like a coding agent writing files. Each drawing is a **paper**: an SVG drawing in a 1000×600 space (with `<style>`, `<defs>`, optional `<script>`, and HTML controls inside `<foreignObject>`) that the AI creates and changes with four tools, while you watch it being drawn live on the board.
 
 | Tool | What it does |
 |---|---|
@@ -20,7 +20,7 @@ The tutor draws like a coding agent writing files. Each drawing is a **paper**: 
 
 **Lessons build up on the board.** When you ask for an explanation, the AI teaches like a teacher at a board, in stages. It writes the first stage (for example the axes) and explains it with `point` calls, one per sentence. Then it adds the next stage with `edit_file` (the curve), explains that, and so on. Tool calls run as soon as each one is complete, while the AI is still writing the next ones, so the lesson starts within seconds. The board follows the voice: each stage appears when the explanation reaches it.
 
-Rules the app enforces: to edit a paper, the AI must know its current text: it wrote, read or edited it in this reply, or it calls `read_file` first. `write_file` can replace a paper without reading it. The AI is not asked to review its drawings; it uses `view_file` only when necessary (you ask it to check, or it has a concrete doubt). When you say something looks wrong, it looks before fixing and again after (two rounds at most, then it tells you what is left). If DeepSeek goes silent for 45 s mid-answer, the app keeps what came and carries on. After every `write_file` and `edit_file`, the app runs the page and reports any script errors or blocked network loads in the tool result, so broken pages get fixed.
+Rules the app enforces: to edit a paper, the AI must know its current text: it wrote, read or edited it in this reply, or it calls `read_file` first. `write_file` can replace a paper without reading it. The AI is not asked to review its drawings; it uses `view_file` only when necessary (you ask it to check, or it has a concrete doubt). When you say something looks wrong, it looks before fixing and again after (two rounds at most, then it tells you what is left). If DeepSeek goes silent for 45 s mid-answer, the app keeps what came and carries on. After every `write_file` and `edit_file`, the app runs the paper, uses its sliders, buttons and other controls, and reports any script errors in the tool result, so broken papers get fixed. When a reply is about to end, the finished papers are checked once more: stages announced but never drawn, text that overlaps other text or is cut off at the edge, and empty paths (a curve whose loop drew nothing). The tutor gets one list to fix. Checking this after every staged edit made it chase problems for 20 steps.
 
 ### The shared board
 
@@ -28,7 +28,7 @@ Every paper gets a small built-in library, so the tutor builds interactive pages
 
 | In the paper | What happens |
 |---|---|
-| `data-lt-drag` on an SVG or HTML element | The student can drag it. `="x"` or `="y"` limits it to one axis, `data-lt-min-x` / `max-x` / `min-y` / `max-y` bound it, and `data-lt-snap` rounds to a grid. While it moves, it fires an `lt-move` event, so the page updates what depends on it. The drop is reported |
+| `data-lt-drag` on an SVG element | The student can drag it. `="x"` or `="y"` limits it to one axis, `data-lt-min-x` / `max-x` / `min-y` / `max-y` bound it, and `data-lt-snap` rounds to a grid. While it moves, it fires an `lt-move` event, so the page updates what depends on it. The drop is reported |
 | `<input>`, `<select>`, `<textarea>` | Every change is reported (id and value) |
 | `data-lt-answer="q1"` on a container | An answer box: its button or Enter checks it. `data-lt-expect="25"` on a field (and `data-lt-tolerance`) checks it exactly and at once, and the box gets `data-lt-result="right"` or `"wrong"`. Buttons with `data-lt-value` make a multiple choice, and the right one has `data-lt-correct` |
 | `data-lt-click` | Clicks are reported |
@@ -44,10 +44,16 @@ The student's actions appear in the chat (✋, in purple). They are sent to the 
 
 The tutor's lessons end with something to do on the board ("drag C up and watch side c"), and then it waits. `view_file` shows the paper as it is on the board, with what the student moved or typed. Editing a paper reloads it and resets what the student moved, so the tutor is told to react by talking and pointing rather than redrawing.
 
+### The student's pen
+
+The toolbar over the board has 👆 (use the paper: drag, slide, answer), ✏️ pen, 𝐓 text (click where, type, Enter), 🧽 eraser (wipes only the student's own ink), four colours, ↶ undo (also Ctrl+Z) and 🗑 clear. The ink lives on a layer over the paper, in the same 1000×600 space, and is kept per paper (it stays when the tutor edits the paper, and is saved with the lesson). With nothing on the board, picking the pen opens a blank `board.svg`.
+
+What the student draws is reported to the tutor like the other board actions: strokes drawn one after another become one action ("drew 5 pen strokes (ink-1 … ink-5) at board position x 624–771, y 499–555, over #stage-5"), typed text is quoted, and erasing is reported (ink the tutor hasn't heard about yet just disappears from the report). A **picture of the board with the ink** is attached to that message, so the tutor reads handwriting, sketches and circled parts. The picture is dropped from the conversation after the reply. The ink has ids (`ink-3`), so the tutor can `point` at it. It answers on its own paper, for example with a tick next to the answer or the next step below it. The tutor reacts 3 s after the student stops drawing (1.5 s after typed text), or with the student's next message.
+
 ### Files
 
 - `public/app.js`: the conversation loop. It streams each AI step, shows the paper live while `write_file` is still being generated, runs the tools, sends the results back, and repeats until the AI is done (at most 20 steps per reply). The AI's text is spoken aloud while it works, and speech never stops the work: the tutor keeps drawing while it talks, and keeps talking (and pointing) after the work is done. Talking, typing, ✋ or `Esc` interrupt it at any moment.
-- `public/papers.js`: the papers, the four tools and the shared-board library. Papers live in the browser and are shown in a sandboxed frame with a security policy that blocks all network access. While a paper is still being written its scripts are off; once it's complete they run. For `view_file`, a helper inside the frame copies the page (canvas drawings included) into an image. Tabs switch between papers, and `</>` shows the code.
+- `public/papers.js`: the papers, the student's ink, the four tools and the shared-board library. Papers live in the browser and are shown in a sandboxed frame with a security policy that blocks all network access; the SVG is placed in a small HTML page that fills the frame. While a paper is still being written its scripts are off. Once it's complete, its scripts run after the whole drawing has loaded, in document order, except that a script using a name another script declares runs after that one (the model sometimes adds a stage's script above the main one). Error line numbers stay the paper's own. For `view_file`, a helper inside the frame copies the page into an image. Tabs switch between papers, and `</>` shows the code.
 - `api/chat.js`: a Vercel Function that adds the instructions and tool definitions, sends one step to DeepSeek and streams the answer back. Your API key stays on the server.
 - `scripts/dev-server.mjs`: a small local server (not deployed) that runs the same function.
 
@@ -59,7 +65,7 @@ The tutor's lessons end with something to do on the board ("drag C up and watch 
 
 A staged lesson costs about $0.003 and a drawing about $0.002.
 
-**Lessons are saved** in the browser (conversation and papers), so a reload keeps them. **＋** starts a new lesson. **⬇** downloads the paper on the board as a picture (PNG, 2000×1200), or as the HTML file while the `</>` code view is open. Papers are always laid out at 1000×600 and scaled to fit, so they look the same on a phone.
+**Lessons are saved** in the browser (conversation and papers), so a reload keeps them. **＋** starts a new lesson. **⬇** downloads the paper on the board as a picture (PNG, 2000×1200, with the student's ink), or as the SVG file while the `</>` code view is open. Papers are always laid out at 1000×600 and scaled to fit, so they look the same on a phone.
 
 **Cost.** After each reply, a small line shows the steps, input tokens (and how many were cached), output tokens and the AI's price. The side panel shows the total for this browser, AI and voice; click it to reset. Prices come from DeepSeek's price list (off-peak is half price) and are set in `api/_lib.js`; the server adds the cost to each answer. A reply you interrupt shows only the steps that finished.
 

@@ -66,3 +66,12 @@ main { display: flex; height: 100vh; gap: 12px; padding: 12px; }
   #log { min-height: 160px; max-height: 40vh; }
   #text { font-size: 16px; } /* no zoom-in on focus in iOS */
 }
+
+/* the student's pen */
+#penTools { display: flex; align-items: center; gap: 3px; padding: 2px 4px; background: #f7f8fb; border-radius: 10px; }
+#penTools .barBtn { padding: 4px 7px; font-size: 15px; line-height: 1; }
+#penTools .barBtn.on { background: #1d3557; color: #fff; }
+#penTools .swatches { display: flex; gap: 3px; margin: 0 3px; }
+#penTools [data-color] { width: 18px; height: 18px; border-radius: 50%; border: 2px solid #fff; background: var(--c); padding: 0; cursor: pointer; box-shadow: 0 0 0 1px #c9ced8; }
+#penTools [data-color].on { box-shadow: 0 0 0 2px #1d3557; }
+@media (max-width: 700px) { #penTools .swatches { display: none; } }

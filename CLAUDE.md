@@ -1,6 +1,6 @@
 # Live Tutor: notes for Claude
 
-An always-on AI tutor (avatar) you talk to or type to. It answers by voice, draws HTML "papers" on a board while you watch, points at their parts while explaining, and reacts to what the student does on the board (shared board). Deployed on Vercel from `main` (repo `madad-tech/live-tutor`). The README has the user-facing details; this file is what a new session needs to know to work on it.
+An always-on AI tutor (avatar) you talk to or type to. It answers by voice, draws SVG "papers" on a board while you watch, lets the student draw and write on them with a pen, points at their parts while explaining, and reacts to what the student does on the board (shared board). Deployed on Vercel from `main` (repo `madad-tech/live-tutor`). The README has the user-facing details; this file is what a new session needs to know to work on it.
 
 ## How the owner works
 
@@ -8,7 +8,8 @@ An always-on AI tutor (avatar) you talk to or type to. It answers by voice, draw
 - Wants to see real results: test with the real DeepSeek API (cheap: a lesson costs about $0.003) and report measured numbers (time, requests, cost), with screenshots of the board.
 - Cares a lot about **token cost** and **speed**. Report costs.
 - Decisions they made, don't undo them:
-  - Papers are **HTML** (not SVG only, no "plot" command). The model writes files with tools, like a coding agent: write_file, read_file, edit_file, view_file (sees a screenshot), point.
+  - Papers are **SVG** (branch `claude/svg-board`, 2026-12-13: the owner asked for "all SVG, no HTML", with the student drawing and writing too). HTML only inside `<foreignObject>` for controls. Still no "plot" command: the model writes files with tools, like a coding agent: write_file, read_file, edit_file, view_file (sees a screenshot), point. (Before: HTML papers on `main`.)
+  - The student has a **pen** (draw, type text, erase, undo) on every paper; the tutor gets a picture of the board with the ink.
   - **Don't make the model review its work by habit**; view_file only when necessary.
   - Lessons are **staged** (draw a stage, explain it with point, add the next stage) and the board follows the voice.
   - Voice: **DeepSeek text-to-speech** by default, browser voice as fallback.
@@ -17,7 +18,7 @@ An always-on AI tutor (avatar) you talk to or type to. It answers by voice, draw
 ## Architecture
 
 - `public/app.js`: the agent loop runs **in the browser**. Streams each step from `/api/chat`, runs tool calls **as soon as each call's arguments are complete** (while the model keeps writing), sends results back, at most 20 steps per reply (wrap-up note at 12). Speech queue (independent of the turn), barge-in, echo detection, pointing queue, board display, compaction, saving, cost display, shared-board reactions.
-- `public/papers.js`: papers (in memory + localStorage), the tools, the sandboxed iframe document (`paperDoc`: CSP blocking all network + a one-line `HELPER` script injected before the paper's code), page inspection in an off-screen iframe (errors, counts, captures, empty spots), the shared-board library.
+- `public/papers.js`: papers (in memory + localStorage) and the student's ink per paper, the tools, the sandboxed iframe document (`paperDoc`: the SVG goes into a small HTML page on line 1 with the CSP + one-line `HELPER`, `INK_LIB` (pen) and `LIB` (shared board); the ink layer `#lt-ink` is an SVG over the paper; the paper's scripts are deferred, see below), page inspection in an off-screen iframe (errors, counts, captures, empty spots, drawing problems), the shared-board library.
 - `api/chat.js`: Vercel function. System prompt + tool definitions, request validation, streams DeepSeek's SSE straight through (`relay`), reading it on the way to record the step (admin) and add `{"lt":{"cost":…}}` after the usage chunk. Mock mode (`MOCK=1`).
 - `api/tts.js`: one sentence → DeepSeek TTS (`/v1/tools/tts`, `format: "pcm"`, 16-bit mono 24 kHz). Cost in `x-cost` header.
 - `api/admin.js` + `public/admin.html|js|css`: admin page at `/admin` (password `ADMIN_PASSWORD`): costs per day, conversations, every step with tool calls and results.
@@ -33,6 +34,22 @@ An always-on AI tutor (avatar) you talk to or type to. It answers by voice, draw
 - `stream_options: {include_usage: true}` gives usage (with `prompt_cache_hit_tokens` / `prompt_cache_miss_tokens`) in the last chunk.
 - Prices (US$/1M tokens, peak): flash 0.006 cached in / 0.30 in / 1.20 out; off-peak half (peak = 01-04 and 06-10 UTC, Mon-Fri). TTS $0.225 / 10k characters (limited-time price, list $0.45). The voice costs about 10x the AI.
 - TTS voices `stella` (default) and `tide`. Languages: en, zh, yue, ja, ko, ms, ar, id, th, vi; not French/Spanish/German. First audio about 1.2-1.5 s; synthesis about 3x faster than playback.
+
+## SVG papers (checked in real tests, 2026-12-13)
+
+- A paper is `<svg viewBox="0 0 1000 600">…</svg>` written as inline SVG in an HTML page (HTML parser, so not strict XML). write_file refuses HTML pages and paths not ending in `.svg`. Old `.html` papers in saved lessons still render.
+- Scripts inside inline SVG are parsed as markup ("i<n" starts a tag): `deferScripts` wraps them in CDATA and holds them back (`type="text/x-lt"`); `RUN_SCRIPTS` at the end runs them after the whole drawing loaded, in document order except that a script using a top-level name another declares runs after it (the model put a drag script above the one defining `sx`: "sx is not defined"). Each is padded with newlines so error line numbers are the paper's. Watch the escaping: these helpers are template literals, so in the file a regex `\s` must be written `\\s`, and the closing tag must be `<\/script>` with exactly one backslash (two broke every paper).
+- The model hand-wrote ticks and a Bézier for y = x² (curve missed its own points): the prompt now says graphs, ticks and points always come from a script with shared `sx`, `sy`. It also wrote a loop that `break`s at once (empty path): the end-of-reply check reports empty paths.
+- Layout check (`drawingProblems`: text overlapping text, text partly off the board, empty paths) runs **once when a reply is about to end** (with `emptySpots`), one combined note. Reported after every staged edit it made the model chase overlaps for 20 steps and break the lesson.
+- Write/edit results say "Checked automatically: scripts and controls run without errors." With that, habitual view_file after drawing mostly stopped (Pythagoras with drag: 11 steps/51 s → 1-2 steps/9-13 s).
+- Show maths units, not board coordinates: it used to write "base = 400", "a² = 57600".
+- Typical: staged lesson 4-6 steps, 12-25 s, $0.002-0.004; reaction to pen work 1 step, $0.0002-0.0009, first words about 4-6 s after the student stops (3 s wait + picture + model). It reads handwritten digits/fractions and simple sketches correctly ("x = 4", "2/5" wrong → hint, "5/6" right, triangle, circle with radius).
+
+## The student's pen
+
+- `INK_LIB` (in the frame, registered before `LIB` so pen mode can stop drags/clicks): modes use/pen/text/erase set by the app (`lt-mode`); strokes simplified (RDP) into `<path id="ink-N">`, text into `<text>`; reported as `lt-event` `ink` (item, box, from/to, closed, ids of the paper's parts under it, big background elements skipped) or `erase`. The app stores ink (`addInk`), groups consecutive strokes into one event, and on the next message attaches a board picture (`boardPicture`) to the user message; compaction keeps the words and drops the picture.
+- The tutor can point at `#ink-N`; it can't change ink. Undo/clear in the app post `lt-ink-remove` to the frame (no reload).
+- Test pen work with `scripts/test/diagnose.cjs` turns like `{"ink":[{"hand":"x = 4","x":620,"y":500}], "say":"..."}` (a tiny stroke font writes digits, x, y, a, b, c, = + - / ?).
 
 ## Behaviours of the model to remember (found in real tests)
 
@@ -73,5 +90,6 @@ DEEPSEEK_API_KEY=... NODE_USE_ENV_PROXY=1 ADMIN_PASSWORD=adminpw PORT=3200 node 
 ## Open items (as of 2026-12-13)
 
 - Check the shared board (`a522ee4`) together with compaction and the final/emptySpots rule.
+- SVG branch: still seen in real tests: text covered by boxes/foreignObject (the layout check only compares text with text), arithmetic slips in speech (said "a half is six twelfths" for a third), now and then a lesson that rewrites its paper midway (prompt rule added). Merge `claude/svg-board` into `main` when the owner is happy.
 - Known limitations: no photo upload of homework; no accounts or lesson list (lessons live in one browser); speech recognition only Chrome/Edge/Safari and uses the browser language; voice languages (switch to browser voice automatically for unsupported ones was offered); no fact check or content filter for young students; maths notation hand-made (pages can't load KaTeX); voice is the main cost.
 - An explainer page ("How Live Tutor works") was published as a claude.ai artifact; it describes the app before the shared board.

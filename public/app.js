@@ -1,8 +1,9 @@
 // Live Tutor — browser side.
-// The AI talks (its text is spoken) and draws by writing HTML "papers" with tools,
+// The AI talks (its text is spoken) and draws by writing SVG "papers" with tools,
 // like a coding agent: write_file, read_file, edit_file, view_file. The tools run here,
-// in the browser, and you watch each paper being written live.
-import { runTool, listFiles, getFile, getActive, setActive, onPapersChange, paperDoc, partialJsonString, countMatches, forgetReads, exportPapers, importPapers, paperImage, emptySpots, setBoardCapture } from "./papers.js";
+// in the browser, and you watch each paper being drawn live. The student draws and writes on
+// the same papers with a pen, and the tutor sees it.
+import { runTool, listFiles, getFile, getActive, setActive, onPapersChange, paperDoc, partialJsonString, countMatches, forgetReads, exportPapers, importPapers, paperImage, emptySpots, drawingProblems, setBoardCapture, getInk, addInk, removeInk, newBlankPaper, boardPicture } from "./papers.js";
 
 const $ = (id) => document.getElementById(id);
 const avatarBox = $("avatarBox");
@@ -130,7 +131,7 @@ let queued = null;
 
 // Show a paper. The next frame loads in the background and swaps in when ready, so live
 // updates don't flash. While a paper is still being written its scripts stay off.
-function showPaper(content, { live = false } = {}) {
+function showPaper(content, { live = false, path = null } = {}) {
   codeText = content ?? "";
   if (showCode) {
     const atBottom = codeEl.scrollTop + codeEl.clientHeight >= codeEl.scrollHeight - 30;
@@ -143,9 +144,9 @@ function showPaper(content, { live = false } = {}) {
     shownKey = null;
     return;
   }
-  const key = (live ? "live:" : "final:") + content;
+  const key = (live ? "live:" : "final:") + path + ":" + content;
   if (key === shownKey) return;
-  if (loading) return void (queued = { content, live });
+  if (loading) return void (queued = { content, live, path });
   loading = true;
   const back = frames[1 - front];
   back.setAttribute("sandbox", live ? "" : "allow-scripts");
@@ -157,13 +158,14 @@ function showPaper(content, { live = false } = {}) {
     shownKey = key;
     paperEmpty.hidden = true;
     loading = false;
+    if (!live) sendMode();
     if (queued) {
       const next = queued;
       queued = null;
       showPaper(next.content, next);
     }
   };
-  back.srcdoc = paperDoc(content, { live });
+  back.srcdoc = paperDoc(content, { live, ink: path ? getInk(path) : null });
 }
 
 // Papers are always laid out at 1000 x 600 (what the AI sees with view_file) and scaled to fit.
@@ -194,7 +196,7 @@ function renderTabs() {
       if (liveWrite) return;
       setActive(name);
       boardPath = name;
-      showPaper(getFile(name));
+      showPaper(getFile(name), { path: name });
       renderTabs();
     };
     return b;
@@ -204,7 +206,7 @@ function renderTabs() {
 function showActive() {
   if (!liveWrite && !boardBusy()) {
     boardPath = getActive();
-    showPaper(getFile(boardPath) ?? "");
+    showPaper(getFile(boardPath) ?? "", { path: boardPath });
   }
   renderTabs();
 }
@@ -216,13 +218,13 @@ function scheduleLive() {
   if (liveTimer) return;
   liveTimer = setTimeout(() => {
     liveTimer = null;
-    if (liveWrite && !boardBusy()) showPaper(liveWrite.content, { live: true });
+    if (liveWrite && !boardBusy()) showPaper(liveWrite.content, { live: true, path: liveWrite.path });
   }, 120);
 }
 
 codeToggle.addEventListener("click", () => {
   showCode = !showCode;
-  $("download").title = showCode ? "Download the HTML file" : "Download as a picture";
+  $("download").title = showCode ? "Download the SVG file" : "Download as a picture";
   codeToggle.classList.toggle("on", showCode);
   codeEl.hidden = !showCode;
   codeEl.textContent = codeText;
@@ -428,10 +430,10 @@ const frameWindow = () => frames[front].contentWindow;
 
 async function showPoint(pt) {
   // Show the paper as it was when the AI pointed (later stages appear later), finished, with scripts on.
-  const key = "final:" + pt.content;
+  const key = "final:" + pt.path + ":" + pt.content;
   boardPath = pt.path;
   renderTabs();
-  if (shownKey !== key) showPaper(pt.content);
+  if (shownKey !== key) showPaper(pt.content, { path: pt.path });
   for (let i = 0; i < 60 && (loading || shownKey !== key); i++) await new Promise((r) => setTimeout(r, 50));
   frameWindow()?.postMessage({ type: "lt-point", id: "p", selector: pt.selector, region: pt.region, effect: pt.effect, label: pt.label }, "*");
 }
@@ -441,7 +443,7 @@ function clearPoint() {
 
 // view_file looks at the board itself when that paper is on it, so the tutor sees what the student did.
 setBoardCapture((path, content) => {
-  if (boardPath !== path || shownKey !== "final:" + content || loading || showCode) return Promise.resolve(null);
+  if (boardPath !== path || shownKey !== "final:" + path + ":" + content || loading || showCode) return Promise.resolve(null);
   const win = frameWindow();
   return new Promise((resolve) => {
     const id = "snap" + Math.random().toString(36).slice(2);
@@ -451,6 +453,56 @@ setBoardCapture((path, content) => {
     addEventListener("message", onMsg);
     win.postMessage({ type: "lt-snap", id }, "*");
   });
+});
+
+// ---------- the student's pen ----------
+// Modes: "use" (play with the paper: drag, slide, answer), "pen", "text" (type on the board) and
+// "erase". The pen works inside the paper's frame (see INK_LIB in papers.js), in the paper's own
+// 1000 x 600 space, so the tutor can point at the student's ink like at its own drawing.
+let penMode = "use";
+let penColor = localStorage.getItem("lt-pen-color") || "#e63946";
+function sendMode() {
+  if (shownKey?.startsWith("final:")) frameWindow()?.postMessage({ type: "lt-mode", mode: penMode, color: penColor }, "*");
+}
+function setMode(mode) {
+  penMode = mode;
+  document.querySelectorAll("#penTools [data-mode]").forEach((b) => b.classList.toggle("on", b.dataset.mode === mode));
+  paperArea.dataset.mode = mode;
+  // Nothing on the board yet: the student gets a blank paper to draw on.
+  if (mode !== "use" && !liveWrite && !(boardPath && getFile(boardPath))) {
+    boardPath = newBlankPaper();
+    addMsg("tutor note", `A blank paper (${boardPath}) for you to draw on.`);
+  }
+  sendMode();
+}
+document.querySelectorAll("#penTools [data-mode]").forEach((b) => b.addEventListener("click", () => setMode(b.dataset.mode)));
+document.querySelectorAll("#penTools [data-color]").forEach((b) => {
+  b.classList.toggle("on", b.dataset.color === penColor);
+  b.addEventListener("click", () => {
+    penColor = b.dataset.color;
+    localStorage.setItem("lt-pen-color", penColor);
+    document.querySelectorAll("#penTools [data-color]").forEach((x) => x.classList.toggle("on", x === b));
+    if (penMode === "use" || penMode === "erase") setMode("pen");
+    else sendMode();
+  });
+});
+function eraseInk(ids, how) {
+  if (!boardPath || !ids.length) return;
+  removeInk(boardPath, ids);
+  frameWindow()?.postMessage({ type: "lt-ink-remove", ids }, "*");
+  onStudentEvent({ type: "erase", ids, how });
+}
+$("inkUndo").addEventListener("click", () => {
+  const last = boardPath && getInk(boardPath).at(-1);
+  if (last) eraseInk([last.id], "undo");
+});
+$("inkClear").addEventListener("click", () => {
+  const ids = boardPath ? getInk(boardPath).map((i) => i.id) : [];
+  if (ids.length) eraseInk(ids, "clear");
+});
+// Ctrl+Z undoes the last stroke when the student is drawing.
+addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key === "z" && penMode !== "use" && document.activeElement !== textEl) { e.preventDefault(); $("inkUndo").click(); }
 });
 
 // ---------- the shared board: what the student does ----------
@@ -470,9 +522,14 @@ const QUIET_MS = 2500; // pause after moving things before the tutor reacts
 const fmtVal = (v) => (typeof v === "string" ? JSON.stringify(v.slice(0, 120)) : JSON.stringify(v));
 const fmtState = (st) => Object.entries(st).slice(0, 12).map(([k, v]) => `${k}=${fmtVal(v)}`).join(", ");
 
+const idRange = (ids) => (ids.length > 2 ? `${ids[0]} … ${ids.at(-1)}` : ids.join(", "));
 function describeEvent(ev) {
+  const over = ev.over?.length ? `, over ${ev.over.map((i) => "#" + i).join(", ")}` : "";
   const what =
-    ev.type === "drag" ? `moved ${ev.target} to (${ev.x}, ${ev.y})`
+    ev.type === "strokes" ? `drew ${ev.n} pen stroke${ev.n > 1 ? "s" : ""} (${idRange(ev.ids)}) at board position x ${ev.box[0]}–${ev.box[2]}, y ${ev.box[1]}–${ev.box[3]}${ev.n === 1 ? `, from (${ev.from}) to (${ev.to})${ev.closed ? ", a closed shape" : ""}` : ""}${over}`
+    : ev.type === "write" ? `wrote ${fmtVal(ev.text)} at (${ev.x}, ${ev.y}) (${ev.ids[0]})${over}`
+    : ev.type === "erase" ? (ev.how === "clear" ? "cleared all their ink" : `${ev.how === "undo" ? "undid" : "erased"} ${idRange(ev.ids)}`)
+    : ev.type === "drag" ? `moved ${ev.target} to (${ev.x}, ${ev.y})`
     : ev.type === "input" ? `set ${ev.target} to ${fmtVal(ev.value)}`
     : ev.type === "click" ? `clicked ${ev.target}`
     : ev.type === "answer" ? `answered ${ev.target}: ${Object.entries(ev.values ?? {}).map(([k, v]) => `${k}=${fmtVal(v)}`).join(", ") || "(empty)"}` + (ev.correct === true ? " → correct" : ev.correct === false ? ` → wrong: ${ev.wrong.join("; ")}` : "")
@@ -480,8 +537,72 @@ function describeEvent(ev) {
   return what + (ev.state ? ` · page: ${fmtState(ev.state)}` : "");
 }
 
+const clampNum = (v) => Math.max(-5000, Math.min(5000, Math.round(Number(v) || 0)));
+const cleanIds = (a) => (Array.isArray(a) ? a.slice(0, 200).map((i) => String(i).slice(0, 30)).filter((i) => /^[\w-]+$/.test(i)) : []);
+function onInkEvent(raw) {
+  const path = boardPath;
+  const it = raw.item ?? {};
+  const id = String(it.id ?? "");
+  if (!/^ink-\d+$/.test(id)) return;
+  const color = /^#[0-9a-f]{3,8}$/i.test(it.color) ? it.color : "#e63946";
+  const over = cleanIds(raw.over).slice(0, 5);
+  let ev;
+  if (it.kind === "text") {
+    const text = String(it.text ?? "").slice(0, 300);
+    if (!text) return;
+    addInk(path, { id, kind: "text", x: clampNum(it.x), y: clampNum(it.y), size: 30, text, color });
+    ev = { path, type: "write", text, x: clampNum(it.x), y: clampNum(it.y), ids: [id], over };
+  } else {
+    const d = String(it.d ?? "");
+    if (!/^[ML\d .-]+$/.test(d) || d.length > 20000) return;
+    addInk(path, { id, kind: "path", d, color, w: 4 });
+    const box = Array.isArray(raw.box) ? raw.box.slice(0, 4).map(clampNum) : [0, 0, 0, 0];
+    // Strokes drawn one after another are one action: "drew 7 strokes".
+    const last = studentEvents.at(-1);
+    if (last?.type === "strokes" && last.path === path) {
+      last.n++;
+      last.ids.push(id);
+      last.box = [Math.min(last.box[0], box[0]), Math.min(last.box[1], box[1]), Math.max(last.box[2], box[2]), Math.max(last.box[3], box[3])];
+      for (const o of over) if (!last.over.includes(o) && last.over.length < 6) last.over.push(o);
+      last.el.textContent = "✏️ " + describeEvent(last);
+      return scheduleReaction(INK_QUIET_MS);
+    }
+    ev = { path, type: "strokes", n: 1, ids: [id], box, from: (raw.from ?? []).slice(0, 2).map(clampNum), to: (raw.to ?? []).slice(0, 2).map(clampNum), closed: !!raw.closed, over };
+  }
+  ev.ink = true;
+  ev.el = addMsg("student", "✏️ " + describeEvent(ev));
+  studentEvents.push(ev);
+  scheduleReaction(ev.type === "write" ? 1500 : INK_QUIET_MS);
+}
+function onEraseEvent(raw) {
+  const ids = cleanIds(raw.ids);
+  if (!ids.length) return;
+  if (raw.how !== "undo" && raw.how !== "clear") removeInk(boardPath, ids); // erased in the frame
+  // Ink the tutor hasn't heard about yet just disappears from the report.
+  let left = [...ids];
+  for (let i = studentEvents.length - 1; i >= 0; i--) {
+    const ev = studentEvents[i];
+    if (!ev.ink || ev.path !== boardPath) continue;
+    const keep = ev.ids.filter((x) => !left.includes(x));
+    left = left.filter((x) => !ev.ids.includes(x));
+    if (keep.length === ev.ids.length) continue;
+    if (!keep.length) { ev.el?.remove(); studentEvents.splice(i, 1); continue; }
+    ev.ids = keep;
+    if (ev.n) ev.n = keep.length;
+    ev.el.textContent = "✏️ " + describeEvent(ev);
+  }
+  if (!left.length) return;
+  const ev = { path: boardPath, type: "erase", ids: left, how: raw.how === "undo" || raw.how === "clear" ? raw.how : "erase", ink: true };
+  ev.el = addMsg("student", "🧽 " + describeEvent(ev));
+  studentEvents.push(ev);
+  scheduleReaction(INK_QUIET_MS);
+}
+const INK_QUIET_MS = 3000; // the student may still be drawing or writing
+
 function onStudentEvent(raw) {
   if (!raw || typeof raw.type !== "string" || !boardPath) return;
+  if (raw.type === "ink") return onInkEvent(raw);
+  if (raw.type === "erase") return onEraseEvent(raw);
   const ev = { path: boardPath, type: raw.type.slice(0, 40) };
   if (raw.target != null) ev.target = String(raw.target).slice(0, 60);
   if (raw.type === "drag") { ev.x = Number(raw.x); ev.y = Number(raw.y); }
@@ -718,7 +839,13 @@ function pruneImages() {
 function compactHistory() {
   for (let i = history.length - 1; i >= 0; i--) {
     const m = history[i];
-    if (m.role === "user" && Array.isArray(m.content)) { history.splice(i, 1); continue; }
+    if (m.role === "user" && Array.isArray(m.content)) {
+      // A student's message with a picture of the board keeps its words; screenshots go.
+      const words = m.content.filter((p) => p.type === "text").map((p) => p.text).join("\n");
+      if (words.startsWith("[Automatic: screenshot") || !words) history.splice(i, 1);
+      else m.content = words.replace(/\[A picture of (\S+) as it is on the board[^\]]*\]/, "[A picture of $1 was shown.]");
+      continue;
+    }
     if (m.role === "tool" && m.content.length > 400) m.content = m.content.slice(0, 160) + " …(omitted)";
     for (const c of m.tool_calls ?? []) {
       let a;
@@ -748,7 +875,7 @@ function saveLesson() {
   }
 }
 
-const GREETING = "Hi! Ask me anything — talk with the 🎤 or type. I'll explain and draw on the board while you watch, and you can play with what I draw: drag it, change it, answer on it, and I'll see what you do. Interrupt me whenever you like.";
+const GREETING = "Hi! Ask me anything — talk with the 🎤 or type. I'll explain and draw on the board while you watch. You can play with what I draw (drag it, slide it, answer on it) and draw or write on the board yourself with the ✏️ pen: I see what you do. Interrupt me whenever you like.";
 function loadLesson() {
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem("lt-lesson") || "null"); } catch {}
@@ -780,7 +907,7 @@ $("download").addEventListener("click", async () => {
   if (!content) return;
   const a = document.createElement("a");
   if (showCode) {
-    a.href = URL.createObjectURL(new Blob([content], { type: "text/html" }));
+    a.href = URL.createObjectURL(new Blob([content], { type: /\.svg$/.test(path) ? "image/svg+xml" : "text/html" }));
     a.download = path;
   } else {
     try {
@@ -788,22 +915,45 @@ $("download").addEventListener("click", async () => {
     } catch (e) {
       return alert("This browser couldn't make a picture of the paper: " + e.message);
     }
-    a.download = path.replace(/\.html?$/, "") + ".png";
+    a.download = path.replace(/\.(html?|svg)$/, "") + ".png";
   }
   a.click();
 });
 
 // ---------- one tutor reply: talk + tool loop ----------
+// Before a reply ends, the papers it drew are checked once: stages announced but not drawn (empty
+// spots), and drawing problems (overlapping or cut-off text, empty paths).
+async function unfinished(t) {
+  const spots = [], problems = [];
+  for (const path of t.touched) {
+    for (const id of await emptySpots(path)) spots.push(`#${id} in ${path}`);
+    for (const p of await drawingProblems(path)) problems.push(`${path}: ${p}`);
+  }
+  return [spots.length ? { spots } : null, problems.length ? { problems } : null].filter(Boolean);
+}
+function fixNote(left) {
+  const spots = left.find((l) => l.spots)?.spots ?? [];
+  const problems = left.find((l) => l.problems)?.problems ?? [];
+  return [
+    spots.length && `Not finished: these parts are still empty: ${spots.slice(0, 8).join(", ")}. Fill them with edit_file and explain them with point (final: true on the very last point), or remove them.`,
+    problems.length && `The finished board has drawing problems:\n- ${problems.slice(0, 8).join("\n- ")}\nFix them all now with edit_file calls in ONE message (move, shrink or shorten the text; fix the loop of an empty path), without re-explaining, then stop${spots.length ? "" : " (no more words needed)"}.`,
+  ].filter(Boolean).join("\n");
+}
 async function ask(userText, { auto = false } = {}) {
   interrupt();
   forgetReads(); // older paper contents are no longer in the conversation
   if (!auto) autoStreak = 0;
-  const board = takeStudentEvents();
-  const content = auto
+  const inkPath = studentEvents.findLast((ev) => ev.ink && ev.type !== "erase")?.path;
+  let board = takeStudentEvents();
+  // The student drew or wrote: the tutor gets a picture of the board to read it.
+  const picture = inkPath && getFile(inkPath) ? await boardPicture(inkPath) : null;
+  if (picture) board += `\n[A picture of ${inkPath} as it is on the board, with the student's ink, is attached.]`;
+  const text = auto
     ? board + "\n[Automatic: the student said nothing. React to what they did if it helps them learn; otherwise reply with exactly [silent].]"
     : board ? `${board}\n\nThe student says: ${userText}` : userText;
-  if (!content.trim()) return;
-  history.push({ role: "user", content });
+  if (!text.trim()) return;
+  if (turn) interrupt(); // a message came in while the picture was taken
+  history.push({ role: "user", content: picture ? [{ type: "text", text }, { type: "image_url", image_url: { url: picture } }] : text });
   if (!auto) addMsg("user", userText);
 
   const t = { auto, controller: new AbortController(), bubble: null, activity: null, speechBuf: "", partial: null, usage: newUsage(), exec: Promise.resolve(), touched: new Set(), nagged: false, stalls: 0 };
@@ -838,6 +988,14 @@ async function ask(userText, { auto = false } = {}) {
       }
       if (!msg.tool_calls.length) {
         if (msg.content) history.push(assistant);
+        // Ending on words after drawing: check the drawings once.
+        const left = t.nagged ? [] : await unfinished(t);
+        if (turn !== t) return;
+        if (left.length) {
+          t.nagged = true;
+          history.push({ role: "user", content: `[Automatic check, not from the user: ${fixNote(left)}]` });
+          continue;
+        }
         break;
       }
       assistant.tool_calls = msg.tool_calls.map(cleanCall);
@@ -846,14 +1004,13 @@ async function ask(userText, { auto = false } = {}) {
       // request. Unless a paper still has empty spots for stages it hasn't drawn yet: then it's told.
       let endReply = msg.tool_calls.some((c) => c.final) && msg.tool_calls.every((c) => c.result?.ok);
       if (endReply && !t.nagged) {
-        const spots = [];
-        for (const path of t.touched) for (const id of await emptySpots(path)) spots.push(`#${id} in ${path}`);
+        const left = await unfinished(t);
         if (turn !== t) return;
-        if (spots.length) {
+        if (left.length) {
           t.nagged = true;
           endReply = false;
           const last = msg.tool_calls.findLast((c) => c.final);
-          last.result = { text: `Not finished: these parts are still empty: ${spots.slice(0, 8).join(", ")}. Fill them with edit_file and explain them with point (final: true on the very last point), or remove them.` };
+          last.result = { text: fixNote(left) };
         }
       }
       const renders = [];

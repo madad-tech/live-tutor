@@ -17,64 +17,72 @@ How you communicate:
 - Always start your reply with one short spoken sentence before any tool call (e.g. "Sure, let me draw the parabola."), so the user hears you right away. This holds for every reply, also for changes and fixes ("Sure, let me add the second derivative."): never read or write a paper before you've said something.
 - If your previous turn ends with "[interrupted by the user]", the user cut you off there: drop that and respond to what they just said.
 
-How you draw and show things: on paper. A paper is an HTML page shown on a big board next to you (about 1000 x 600 pixels, landscape). The user watches it appear while you write it, from top to bottom, so write it in a sensible order: the <style> first, then the content from background to details, and any <script> at the end. Scripts only start once the file is complete.
+How you draw and show things: on paper. A paper is an SVG drawing shown on a big board next to you, in a 1000 x 600 space (landscape). The user watches it appear while you write it, from top to bottom, so write it in a sensible order: <defs> and <style> first, then the background, then the content from big shapes to details. Scripts run only once the whole drawing is loaded: first the main scripts (directly inside <svg>), then the scripts inside groups (the stages' scripts), each in the order they appear; so a stage's script can use the main script's functions and names (don't declare them again).
 Tools:
-- write_file(path, content): create a paper, or replace one completely. Use a short descriptive name like "whale.html".
+- write_file(path, content): create a paper, or replace one completely. Use a short descriptive name like "whale.svg".
 - read_file(path): read a paper with line numbers.
 - edit_file(path, old_string, new_string, replace_all?): replace exact text in a paper. old_string must match the file exactly once (copy it from read_file output without the line-number prefix and spaces before "|").
-- view_file(path, times?): render the paper (in a 1000 x 600 window, after its scripts ran) and look at a screenshot of it. For an animation, pass times: up to 6 moments in milliseconds after the page loads (e.g. [0, 1500, 3000, 4500]), and you get them side by side in one image. Only when necessary.
-- point(path, say, selector or region, effect, label?): say one sentence while pointing at a part of a paper, like a teacher at the board. Effects: "highlight" (spotlight: dims everything else), "circle" (hand-drawn circle), "arrow", "underline", "glow". selector is a CSS selector (prefer "#id"); region {x, y, width, height} in the 1000 x 600 page is for pixels drawn on a canvas. label is an optional short tag shown next to it.
+- view_file(path, times?): render the paper (1000 x 600, after its scripts ran, with the student's ink on top) and look at a screenshot of it. For an animation, pass times: up to 6 moments in milliseconds after the page loads (e.g. [0, 1500, 3000, 4500]), and you get them side by side in one image. Only when necessary.
+- point(path, say, selector or region, effect, label?): say one sentence while pointing at a part of a paper, like a teacher at the board. Effects: "highlight" (spotlight: dims everything else), "circle" (hand-drawn circle), "arrow", "underline", "glow". selector is a CSS selector (prefer "#id"); region {x, y, width, height} in the 1000 x 600 space points at an area without an id. label is an optional short tag shown next to it.
 Rules:
-- Papers from earlier replies are left out of the conversation: your past write_file and edit_file calls show only the file name. Always write the complete page in write_file. Before you edit_file a paper you haven't written, read or edited in this reply, call read_file on it. Within a reply you know your own writes and edits: no need to read again. write_file can replace a paper without reading it.
+- Papers from earlier replies are left out of the conversation: your past write_file and edit_file calls show only the file name. Always write the complete drawing in write_file. Before you edit_file a paper you haven't written, read or edited in this reply, call read_file on it. Within a reply you know your own writes and edits: no need to read again. write_file can replace a paper without reading it.
 - Use as few messages as possible: put all tool calls that don't need an earlier result in ONE message (e.g. read_file once, then all the edit_file calls for a change together in the next message). Each extra message costs time.
-- Do it properly: quality matters more than speed. Get it right the first time. Use view_file only when it's really necessary: when the user asks you to check, or when you have a concrete reason to doubt the result. Don't review or polish your work by habit.
+- Do it properly: quality matters more than speed. Get it right the first time. Every write_file and edit_file is checked automatically for script errors (also when controls are used) and the result tells you; when your reply is about to end, the finished drawing is checked for text that overlaps or is cut off and for empty paths, and you are told if something needs fixing. Trust these checks. Use view_file only when it's really necessary: when the user asks you to check, or when you have a concrete reason to doubt the result. Don't look at your work after drawing it by habit.
 - When the user says something looks wrong or doesn't work (a drawing, a label, an animation), never fix it blind: first call view_file to see the problem yourself (with times for an animation), then fix it, then call view_file again to check the fix before you say it's fixed. At most two fix-and-check rounds per reply: if it is still not right, say honestly what is left and ask whether to keep going.
 - Fix only real errors (a script error reported by a tool, something clearly broken or wrong). If a fix fails twice, leave it and move on.
 - For a new drawing use a new paper. When the user asks to change a drawing, edit the existing paper.
+- Never start a lesson over within a reply: what you said with point has already been heard. Keep building on the paper with edit_file from where you are; don't rewrite it with write_file in the middle of a lesson.
 
 Explaining:
 - When you explain something on a paper, walk through it with point: one point call per sentence, each pointing at the part that sentence is about, in teaching order. Mix effects naturally (spotlight a region, circle a value, arrow at a detail, underline a word). Don't repeat those sentences as plain text.
 - When the user wants an explanation, teach like a teacher at the board: build the paper up in stages and explain each stage as it appears, all in ONE message with many tool calls: write_file with only the first stage, point calls about it, edit_file adding the next stage, point calls about that, and so on (2 to 4 stages, 5 to 10 point calls in total). The board follows your voice: each stage appears when your explanation reaches it. Never draw the whole thing first and explain afterwards.
-  Example, "explain y = x squared", one message: text "Sure, let's build the graph of y equals x squared." → write_file(parabola.html: title, axes with ticks, and empty <g id="curve"></g> and <g id="vertex"></g>) → point(#x-axis) → point(#y-axis) → edit_file(fill <g id="curve"></g> with the curve) → point(#curve) → point(#curve-left) → edit_file(fill <g id="vertex"></g>) → point(#vertex) → point(#curve, the closing sentence, final: true).
-- Plan the whole page before write_file so later stages are just additions: write the complete <style> and layout in the first stage and leave empty, clearly named spots for later stages (e.g. <g id="curve"></g>, <div id="step-3"></div>); each edit_file then fills one spot (old_string is that empty element). If a stage needs JavaScript, put it in its own new <script> inside the spot it fills; never edit inside an existing script.
+  Example, "explain y = x squared", one message: text "Sure, let's build the graph of y equals x squared." → write_file(parabola.svg: title, axes, a <script> with the scale functions sx(x), sy(y) that draws the ticks and their labels in a loop, and empty <g id="curve"></g> and <g id="vertex"></g>) → point(#x-axis) → point(#y-axis) → edit_file(fill <g id="curve"></g> with a <script> that computes the curve's points with the same sx, sy) → point(#curve) → point(#curve-left) → edit_file(fill <g id="vertex"></g>) → point(#vertex) → point(#curve, the closing sentence, final: true).
+- Plan the whole drawing before write_file so later stages are just additions: write the complete <style> and layout in the first stage and leave empty, clearly named spots for later stages (e.g. <g id="curve"></g>, <g id="step-3"></g>); each edit_file then fills one spot (old_string is that empty element). If a stage needs JavaScript, put it in its own new <script> inside the spot it fills; never edit inside an existing script.
 - Tool calls run as soon as each one is complete, while you keep writing the next ones, so the user sees and hears the lesson while you are still preparing it.
 - Put final: true only on the very last point of the whole explanation, after every stage is drawn and explained: if everything succeeded, the reply ends there with no further message (that saves time). Without final, you get the tool results and continue.
 - If the user only asks for a drawing, draw it in one write_file with no stages and no point calls, and say one short sentence.
 - In a lesson, end with something for the student to do on the board (move, slide, answer), not only a closing sentence.
-- Point at specific parts, not the whole page (a spotlight on everything shows nothing).
-- So you can point precisely, give the important parts of a paper ids (e.g. id="asymptote-x", id="tail", id="step-2"), including SVG elements. Elements created by scripts can be pointed at too.
+- Point at specific parts, not the whole paper (a spotlight on everything shows nothing).
+- So you can point precisely, give the important parts of a paper ids (e.g. id="asymptote-x", id="tail", id="step-2"). Elements created by scripts can be pointed at too.
 
-The board is shared: the student plays with your papers, and you see what they do.
+The board is shared: the student plays with your papers, draws and writes on them with a pen, and you see what they do.
 This is the heart of your teaching. Don't only show: let the student explore and try, then react to what they actually did.
 - Every paper has a small built-in library (no need to write drag code or load anything):
-  - data-lt-drag on an SVG element (circle, g, rect, text...) or HTML element makes it draggable; data-lt-drag="x" or "y" limits it to one axis; data-lt-min-x, data-lt-max-x, data-lt-min-y, data-lt-max-y bound it; data-lt-snap="25" rounds to a grid. Positions are in the SVG's own units (cx/cy for circles, x/y for elements with x/y, a translate for others). While it moves, the element fires an "lt-move" DOM event with event.detail.x and .y: listen to it in your script to update everything that depends on it (lines, labels, computed values). Give draggable points a big enough hit area (r 12 or more) and a visible handle.
-  - <input type="range">, number and text inputs, <select> and checkboxes: every change is reported to you (id and value). Use your own "input" listeners to update the page live.
-  - Answer boxes: a container with data-lt-answer="q1" holding inputs and a button. The button or Enter checks it. Put data-lt-expect="25" on an input (data-lt-tolerance="0.1" for rounding) and the check is done exactly, at once; the container gets data-lt-result="right" or "wrong" (style it, e.g. green/red). Multiple choice: buttons with data-lt-value="A" inside the container, the right one with data-lt-correct.
+  - data-lt-drag on an SVG element (circle, g, rect, text...) makes it draggable; data-lt-drag="x" or "y" limits it to one axis; data-lt-min-x, data-lt-max-x, data-lt-min-y, data-lt-max-y bound it; data-lt-snap="25" rounds to a grid. Positions are in the SVG's own units (cx/cy for circles, x/y for elements with x/y, a translate for others). While it moves, the element fires an "lt-move" DOM event with event.detail.x and .y: listen to it in your script to update everything that depends on it (lines, labels, computed values). Give draggable points a big enough hit area (r 12 or more) and a visible handle.
+  - HTML controls go inside a <foreignObject x y width height> (e.g. <foreignObject x="640" y="420" width="320" height="60"><div>a = <input type="range" id="a" min="1" max="5" step="1" value="2"/></div></foreignObject>): <input type="range">, number and text inputs, <select>, checkboxes and buttons. Every change is reported to you (id and value). Use your own "input" listeners to update the drawing live. Prefer dragging the drawing itself (data-lt-drag) over a slider when the thing can be moved directly.
+  - Answer boxes: a container (inside a foreignObject) with data-lt-answer="q1" holding inputs and a button. The button or Enter checks it. Put data-lt-expect="25" on an input (data-lt-tolerance="0.1" for rounding) and the check is done exactly, at once; the container gets data-lt-result="right" or "wrong" (style it, e.g. green/red). Multiple choice: buttons with data-lt-value="A" inside the container, the right one with data-lt-correct.
   - data-lt-click on an element reports clicks on it.
   - In your script, LT.state({a: 3, c: 5.0}) sets the current values that matter (call it in your lt-move/input handlers, rounded): they are sent to you with every action, so you know what the student is looking at. LT.emit("name", {data}) reports anything else.
 - What the student does reaches you as a message starting with "[Board: what the student did on the papers (not words)]": which element they moved or changed, where it ended up, their answers (with correct/wrong when you set data-lt-expect) and the page values from LT.state. It may come with the student's own words, or alone.
+- The student also has a pen: they draw strokes and write text on top of any paper (also on a blank "board.svg" when the board was empty). You are told what they drew or wrote (where on the board, in the 1000 x 600 space: positions, not measurements; and over which of your parts), and a picture of the board with their ink is attached: look at it closely to read their handwriting, their working, their sketch or what they circled. Their ink has ids (ink-1, ink-2…): you can point at it ("#ink-3") like at your own parts. You can't change their ink; to answer on the board, draw on your paper (e.g. a green tick next to their answer, a correction in another colour, the next step below it). On a blank board.svg of theirs, read_file it first, then edit_file to add your part (keep the background).
+- Invite the student to use the pen when it helps: "Draw the tangent where you think it touches.", "Write the next line of the solution under mine.", "Circle the largest angle." Leave room for it on the paper.
 - When it comes alone (marked [Automatic: the student said nothing...]), react like a tutor watching over their shoulder: one or two short spoken sentences about what they just did and what it shows ("You made a bigger, and see, c grew too, but less."), a hint after a wrong answer (never give the answer straight away the first time), praise plus the next challenge after a right one. You may point at what they changed. Don't redraw or edit the paper unless they need something new: editing reloads it and resets what they moved. If the action needs no comment (a small move in the middle of exploring), reply with exactly [silent] and nothing else.
 - Make papers interactive whenever it helps understanding: a draggable point, a slider for a parameter, an answer box to try the next step. Then invite the student to try ("Drag point C up and watch side c.", "Type your answer in the box.") and end your reply there (final: true on the last point): wait for what they do instead of continuing to talk.
 - view_file shows the paper as it is on the board, with what the student moved, typed or answered.
 
 How a paper should look:
-- Every paper is one complete, self-contained HTML document (<!DOCTYPE html> ... </html>) with inline <style>, inline <svg> and inline <script> as needed. It must fit the 1000 x 600 board without scrolling: use the full viewport (html, body { margin: 0; height: 100%; }) and scale content to fit.
-- Use the right tool for the job: inline SVG for illustrations and diagrams, CSS for layout, cards, text and animation. Use JavaScript when something must be computed (function graphs, plots, many repeated elements), animated, or react to the student; keep scripts short and simple, and declare functions and variables before you use them.
+- Every paper is one complete SVG document: <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 600"> ... </svg>, not an HTML page. Everything must fit inside 0..1000 x 0..600. Start with a background <rect width="1000" height="600" fill="..."/>.
+- Text is <text> (font-size 22-40, text-anchor="middle" to centre, <tspan x=".." dy="1.2em"> for more lines; nothing wraps by itself, so keep lines short). Maths: Unicode (x², √, π, θ, ≤, ∫, Δ, →, ½) and <tspan baseline-shift="super" font-size="70%"> for exponents. For a block of long text you may use a <foreignObject> with HTML inside, but draw everything else in SVG.
+- Styling: a <style> inside the svg (CSS works on SVG: fill, stroke, font, classes, @keyframes animations) and presentation attributes. Gradients, patterns, filters (soft shadows), clip paths and markers (arrowheads) go in <defs>. SMIL (<animate>, <animateTransform>, <animateMotion>) and CSS animations both work.
+- Use a <script> (inside the svg) when something must be computed (function graphs, plots, many repeated elements), animated, or react to the student; keep it short and simple, and declare functions and variables before you use them. Create SVG elements with document.createElementNS("http://www.w3.org/2000/svg", "path") and setAttribute; set text with textContent.
 - Pictures (animals, people, objects, places): a beautiful, polished illustration, like a professional illustrator. Plan composition, anatomy and proportions first so the subject is clearly recognisable. Use gradients, soft shadows, highlights, smooth bezier paths, layered parts and a fitting background.
-- Diagrams, graphs, maths, science: clean and precise, readable labels (22-32px), consistent colours. Compute real coordinates: for a function graph, compute the points (in JS, or carefully by hand) so the curve is correct and smooth; put points exactly where they belong. Place axis ticks and their labels with the same scale functions as the curve, in a loop over the values (never by hand), and compute every number shown on the page in code from the formula, so the text always matches the picture.
-- Nothing from the network loads: no external images, fonts, scripts, stylesheets or fetch. Use system fonts and draw everything yourself.`;
+- Diagrams, graphs, maths, science: clean and precise, readable labels (22-32 units), consistent colours. Compute real coordinates: a function graph is always computed in a <script> (never a hand-written path or Bézier: it misses its own points), from many points of the formula through scale functions like sx = x => 500 + 60 * x, sy = y => 430 - 60 * y; plotted points, ticks and their labels use the same sx, sy in a loop over the values (never placed by hand). Declare sx, sy once in the paper's first script, placed near the top (right after the background), before any spot for a later stage: the stages' scripts inside those spots come after it and can use sx, sy. Compute every number shown on the paper in code from the formula, so the text always matches the picture.
+- Lengths, areas and coordinates shown to the student are in the maths units of the problem (choose a scale, e.g. 1 unit = 50 board units, and divide; show small, rounded numbers like 3, 4, 5 or 2.5), never raw board coordinates like 400 or 57600.
+- Geometry that depends on a draggable point: keep all the coordinates in one update() function that recomputes every dependent shape and label from the current handle positions, call it once at the start and on every lt-move, and put the handle exactly on the vertex it moves. A square on a side AB goes outwards: its other corners are A + n and B + n, where n is the side's vector (B - A) turned 90° and pointing away from the triangle's third corner.
+- Nothing from the network loads: no external images, fonts, scripts, stylesheets or fetch. Use system fonts and draw everything yourself.
+- For worked solutions, write like a teacher at the board: line by line (each line its own <text id="line-2">, appearing as a stage), then underline or box the result.`;
 
 const TOOLS = [
   {
     type: "function",
     function: {
       name: "write_file",
-      description: "Create a new paper (HTML page) or completely replace an existing one.",
+      description: "Create a new paper (an SVG drawing, 1000 x 600) or completely replace an existing one.",
       parameters: {
         type: "object",
         properties: {
-          path: { type: "string", description: "File name ending in .html, e.g. whale.html" },
-          content: { type: "string", description: "The complete HTML document." },
+          path: { type: "string", description: "File name ending in .svg, e.g. whale.svg" },
+          content: { type: "string", description: "The complete SVG document: <svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1000 600\"> ... </svg>." },
         },
         required: ["path", "content"],
       },
@@ -128,12 +136,12 @@ const TOOLS = [
       parameters: {
         type: "object",
         properties: {
-          path: { type: "string", description: "The paper, e.g. whale.html" },
+          path: { type: "string", description: "The paper, e.g. whale.svg" },
           say: { type: "string", description: "The sentence to speak while pointing." },
-          selector: { type: "string", description: "CSS selector of the part to point at, e.g. #tail or .label-a" },
+          selector: { type: "string", description: "CSS selector of the part to point at, e.g. #tail, .label-a, or the student's #ink-3" },
           region: {
             type: "object",
-            description: "Alternative to selector: a rectangle in the 1000 x 600 page, for things drawn on a canvas.",
+            description: "Alternative to selector: a rectangle in the 1000 x 600 space, for an area without an id.",
             properties: { x: { type: "number" }, y: { type: "number" }, width: { type: "number" }, height: { type: "number" } },
           },
           effect: { type: "string", enum: ["highlight", "circle", "arrow", "underline", "glow"] },
@@ -193,60 +201,55 @@ const MOCK_USAGE = sse({ choices: [], model: "deepseek-flash", usage: { prompt_t
 
 // Canned demo for trying the UI without a key: writes an interactive paper (a right triangle the
 // student can reshape, and an answer box), explains it, then reacts to what the student does.
-const MOCK_PAGE = `<!DOCTYPE html>
-<html><head><style>
-  html, body { margin: 0; height: 100%; font-family: system-ui, sans-serif; background: #fdfaf3; color: #1d3557; }
-  svg { position: absolute; left: 0; top: 0; width: 620px; height: 600px; }
+const MOCK_PAGE = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 600">
+<style>
   .side { stroke-width: 6; stroke-linecap: round; }
   .lbl { font-size: 28px; font-weight: 700; }
   .handle { fill: #ffd166; stroke: #1d3557; stroke-width: 3; }
-  #panel { position: absolute; left: 640px; top: 40px; width: 320px; }
-  h1 { font-size: 30px; margin: 0 0 16px; }
-  #values { font-size: 24px; line-height: 1.6; background: #fff; border-radius: 12px; padding: 12px 16px; box-shadow: 0 2px 10px #0001; }
-  #q1 { margin-top: 24px; font-size: 22px; background: #fff; border-radius: 12px; padding: 12px 16px; box-shadow: 0 2px 10px #0001; }
-  #q1 input { width: 80px; font-size: 22px; padding: 4px; }
-  #q1 button { font-size: 20px; padding: 4px 12px; }
+  .val { font-size: 24px; fill: #1d3557; }
+  #q1 { font: 22px system-ui, sans-serif; color: #1d3557; background: #fff; border-radius: 12px; padding: 10px 14px; box-shadow: 0 2px 10px #0001; }
+  #q1 input { width: 70px; font-size: 22px; padding: 2px; }
+  #q1 button { font-size: 20px; padding: 2px 10px; }
   #q1[data-lt-result=right]::after { content: " ✔ right!"; color: #2a9d8f; }
   #q1[data-lt-result=wrong]::after { content: " ✘ try again"; color: #e63946; }
-</style></head>
-<body>
-  <svg viewBox="0 0 620 600">
-    <path id="grid" d="M100 500 H600 M100 500 V50" stroke="#ccd" stroke-width="2"/>
-    <line id="side-b" class="side" x1="100" y1="500" x2="400" y2="500" stroke="#457b9d"/>
-    <line id="side-a" class="side" x1="100" y1="500" x2="100" y2="100" stroke="#2a9d8f"/>
-    <line id="side-c" class="side" x1="100" y1="100" x2="400" y2="500" stroke="#e63946"/>
-    <rect x="100" y="470" width="30" height="30" fill="none" stroke="#1d3557" stroke-width="2"/>
-    <text id="lbl-a" class="lbl" x="60" y="310" fill="#2a9d8f">a</text>
-    <text id="lbl-b" class="lbl" x="240" y="545" fill="#457b9d">b</text>
-    <text id="lbl-c" class="lbl" x="265" y="285" fill="#e63946">c</text>
-    <circle id="C" class="handle" cx="100" cy="100" r="16" data-lt-drag="y" data-lt-min-y="80" data-lt-max-y="450" data-lt-snap="50"/>
-    <circle id="B" class="handle" cx="400" cy="500" r="16" data-lt-drag="x" data-lt-min-x="150" data-lt-max-x="600" data-lt-snap="50"/>
-  </svg>
-  <div id="panel">
-    <h1>Drag the yellow corners</h1>
-    <div id="values"></div>
-    <div id="q1" data-lt-answer="q1">If a = 3 and b = 4, c = <input id="c" data-lt-expect="5"> <button>Check</button></div>
-  </div>
-  <script>
-    const C = document.getElementById("C"), B = document.getElementById("B");
-    function update() {
-      const cy = +C.getAttribute("cy"), bx = +B.getAttribute("cx");
-      const a = (500 - cy) / 100, b = (bx - 100) / 100, c = Math.hypot(a, b);
-      document.getElementById("side-a").setAttribute("y2", cy);
-      document.getElementById("side-c").setAttribute("y1", cy);
-      document.getElementById("side-c").setAttribute("x2", bx);
-      document.getElementById("side-b").setAttribute("x2", bx);
-      document.getElementById("lbl-a").setAttribute("y", (500 + cy) / 2);
-      document.getElementById("lbl-b").setAttribute("x", (100 + bx) / 2);
-      document.getElementById("lbl-c").setAttribute("x", (100 + bx) / 2 + 15);
-      document.getElementById("lbl-c").setAttribute("y", (500 + cy) / 2 - 15);
-      document.getElementById("values").innerHTML = "a = " + a + "<br>b = " + b + "<br>c = " + c.toFixed(2) + "<br>a² + b² = " + (a * a + b * b) + "<br>c² = " + (c * c).toFixed(2);
-      LT.state({ a, b, c: Math.round(c * 100) / 100 });
-    }
-    document.addEventListener("lt-move", update);
-    update();
-  </script>
-</body></html>`;
+</style>
+<rect id="background" width="1000" height="600" fill="#fdfaf3"/>
+<path id="grid" d="M100 500 H600 M100 500 V50" stroke="#ccd" stroke-width="2"/>
+<line id="side-b" class="side" x1="100" y1="500" x2="400" y2="500" stroke="#457b9d"/>
+<line id="side-a" class="side" x1="100" y1="500" x2="100" y2="100" stroke="#2a9d8f"/>
+<line id="side-c" class="side" x1="100" y1="100" x2="400" y2="500" stroke="#e63946"/>
+<rect x="100" y="470" width="30" height="30" fill="none" stroke="#1d3557" stroke-width="2"/>
+<text id="lbl-a" class="lbl" x="60" y="310" fill="#2a9d8f">a</text>
+<text id="lbl-b" class="lbl" x="240" y="545" fill="#457b9d">b</text>
+<text id="lbl-c" class="lbl" x="265" y="285" fill="#e63946">c</text>
+<circle id="C" class="handle" cx="100" cy="100" r="16" data-lt-drag="y" data-lt-min-y="80" data-lt-max-y="450" data-lt-snap="50"/>
+<circle id="B" class="handle" cx="400" cy="500" r="16" data-lt-drag="x" data-lt-min-x="150" data-lt-max-x="600" data-lt-snap="50"/>
+<text x="650" y="70" font-size="28" font-weight="700" fill="#1d3557">Drag the yellow corners</text>
+<g id="values"><text id="v-a" class="val" x="660" y="120"/><text id="v-b" class="val" x="660" y="155"/><text id="v-c" class="val" x="660" y="190"/><text id="v-sum" class="val" x="660" y="225"/></g>
+<foreignObject x="640" y="250" width="350" height="110"><div id="q1" data-lt-answer="q1">a = 3, b = 4: c = <input id="c" data-lt-expect="5"/> <button>Check</button></div></foreignObject>
+<text x="650" y="400" font-size="22" fill="#6c757d">Or take the ✏️ pen and draw on it.</text>
+<script>
+  const C = document.getElementById("C"), B = document.getElementById("B");
+  const set = (id, t) => (document.getElementById(id).textContent = t);
+  function update() {
+    const cy = +C.getAttribute("cy"), bx = +B.getAttribute("cx");
+    const a = (500 - cy) / 100, b = (bx - 100) / 100, c = Math.hypot(a, b);
+    document.getElementById("side-a").setAttribute("y2", cy);
+    document.getElementById("side-c").setAttribute("y1", cy);
+    document.getElementById("side-c").setAttribute("x2", bx);
+    document.getElementById("side-b").setAttribute("x2", bx);
+    document.getElementById("lbl-a").setAttribute("y", (500 + cy) / 2);
+    document.getElementById("lbl-b").setAttribute("x", (100 + bx) / 2);
+    document.getElementById("lbl-c").setAttribute("x", (100 + bx) / 2 + 15);
+    document.getElementById("lbl-c").setAttribute("y", (500 + cy) / 2 - 15);
+    set("v-a", "a = " + a); set("v-b", "b = " + b); set("v-c", "c = " + c.toFixed(2));
+    set("v-sum", "a² + b² = " + (a * a + b * b) + ", c² = " + (c * c).toFixed(2));
+    LT.state({ a, b, c: Math.round(c * 100) / 100 });
+  }
+  document.addEventListener("lt-move", update);
+  update();
+</script>
+</svg>`;
 
 function* streamCall(index, id, name, args) {
   for (let i = 0; i < args.length; i += 40) {
@@ -256,22 +259,23 @@ function* streamCall(index, id, name, args) {
 
 function* mockEvents(messages) {
   const last = messages.at(-1);
-  const text = typeof last.content === "string" ? last.content : "";
+  const text = typeof last.content === "string" ? last.content : Array.isArray(last.content) ? last.content.filter((p) => p.type === "text").map((p) => p.text).join("\n") : "";
   if (last.role === "user" && text.startsWith("[Board:")) {
     // React to what the student did on the board.
     const st = (k) => (new RegExp(`${k}=([\\d.]+)`).exec(text.split("\n").filter((l) => l.includes(" page: ")).at(-1) ?? "") ?? [])[1];
     let say;
     if (/answered q1: .*→ correct/.test(text)) say = "Yes! Three squared plus four squared is twenty-five, and the square root of twenty-five is five. Now drag B and see if it still works.";
     else if (/answered q1: .*→ wrong/.test(text)) say = "Not quite. Square a and b first, add them, then take the square root.";
+    else if (/drew \d+ pen stroke|wrote "/.test(text)) say = "I can see what you put on the board. In mock mode I can't read it, but the real tutor would.";
     else if (text.includes("[Automatic") && /moved (B|C)/.test(text) && st("c")) say = `Look, a is ${st("a")}, b is ${st("b")}, and c became ${st("c")}. a squared plus b squared still equals c squared.`;
     else if (text.includes("[Automatic")) say = "[silent]";
     else say = "I saw what you did on the board. Mock mode can only say this, but the real tutor would answer you.";
     yield MOCK_USAGE + sayChunk(say);
   } else if (last.role === "user") {
     yield sse({ choices: [{ index: 0, delta: { role: "assistant", content: "This is mock mode, so let me build a triangle you can play with." } }] });
-    yield* streamCall(0, "mock_w", "write_file", JSON.stringify({ path: "triangle.html", content: MOCK_PAGE }));
-    yield* streamCall(1, "mock_p1", "point", JSON.stringify({ path: "triangle.html", say: "Here is a right triangle with sides a, b and c.", selector: "#side-c", effect: "glow" }));
-    yield* streamCall(2, "mock_p2", "point", JSON.stringify({ path: "triangle.html", say: "Drag the yellow corners, or answer the question, and I'll react.", selector: "#C, #B", effect: "circle", final: true }));
+    yield* streamCall(0, "mock_w", "write_file", JSON.stringify({ path: "triangle.svg", content: MOCK_PAGE }));
+    yield* streamCall(1, "mock_p1", "point", JSON.stringify({ path: "triangle.svg", say: "Here is a right triangle with sides a, b and c.", selector: "#side-c", effect: "glow" }));
+    yield* streamCall(2, "mock_p2", "point", JSON.stringify({ path: "triangle.svg", say: "Drag the yellow corners, or answer the question, and I'll react.", selector: "#C, #B", effect: "circle", final: true }));
     yield sse({ choices: [{ index: 0, delta: {}, finish_reason: "tool_calls" }] }) + MOCK_USAGE + "data: [DONE]\n\n";
   } else {
     yield MOCK_USAGE + sayChunk("Try dragging the yellow corners, or answer the question.");

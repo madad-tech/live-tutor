@@ -1,9 +1,11 @@
-// Papers: the HTML pages the AI writes, reads, edits and looks at.
+// Papers: the SVG drawings the AI writes, reads, edits and looks at, plus the student's own
+// ink (pen strokes and handwritten-style text) on top of them.
 // They live in the browser and are shown in a sandboxed frame (see paperDoc).
 
 const files = new Map(); // path -> content
 const version = new Map(); // path -> change counter
 const readAt = new Map(); // path -> version the AI last read
+const inks = new Map(); // path -> the student's ink on that paper: [{ id, kind: "path"|"text", d | x,y,text, color, w }]
 let active = null;
 let onChange = () => {};
 
@@ -92,11 +94,17 @@ addEventListener("message",async e=>{const d=e.data;if(!d||!/^lt-/.test(d.type))
 if(d.type==="lt-point")return parent.postMessage({type:"lt-result",id:d.id,count:point(d)},"*");
 if(d.type==="lt-clear")return clr();
 await new Promise(r=>setTimeout(r,50));
+let lay=[];if(d.type==="lt-errors"){/* layout: text that overlaps other text or leaves the board */try{const sx=1000/innerWidth,sy=600/innerHeight,vis=e=>!e.checkVisibility||e.checkVisibility({opacityProperty:true,visibilityProperty:true});
+const ts=[...document.querySelectorAll("text")].filter(e=>!e.closest("defs,#lt-ink,#lt-ov,mask,clipPath,pattern,symbol,marker")&&e.textContent.trim()&&vis(e)).slice(0,150).map(e=>{const r=e.getBoundingClientRect();return{e,l:r.left*sx,t:r.top*sy,r:r.right*sx,b:r.bottom*sy,s:e.textContent.trim().replace(/\\s+/g," ")}}).filter(o=>o.r-o.l>1&&o.b-o.t>1);
+const nm=o=>(o.e.id?"#"+o.e.id+" ":"")+JSON.stringify(o.s.length>28?o.s.slice(0,26)+"…":o.s);
+for(const e of [...document.querySelectorAll("path")].filter(e=>!e.closest("defs,#lt-ink,#lt-ov,mask,clipPath,pattern,symbol,marker")).slice(0,300))if(!/\\d/.test(e.getAttribute("d")||"")){const w=e.closest("[id]");lay.push("a <path>"+(e.id?" #"+e.id:w&&w.id?" in #"+w.id:"")+" is empty: its d has no points, so nothing is drawn (check the loop that builds it)")}
+for(const o of ts)if((o.l<-3||o.t<-3||o.r>1003||o.b>603)&&o.r>0&&o.b>0&&o.l<1000&&o.t<600)lay.push("text "+nm(o)+" goes off the board (x "+Math.round(o.l)+"–"+Math.round(o.r)+", y "+Math.round(o.t)+"–"+Math.round(o.b)+")");
+for(let i=0;i<ts.length;i++)for(let j=i+1;j<ts.length;j++){const a=ts[i],b=ts[j];if(a.s===b.s||a.e.contains(b.e)||b.e.contains(a.e))continue;const w=Math.min(a.r,b.r)-Math.max(a.l,b.l),h=Math.min(a.b,b.b)-Math.max(a.t,b.t);if(w<=0||h<=0)continue;const m=Math.min((a.r-a.l)*(a.b-a.t),(b.r-b.l)*(b.b-b.t));if(w*h>0.2*m)lay.push("text "+nm(a)+" overlaps text "+nm(b)+" (around x "+Math.round(Math.max(a.l,b.l))+", y "+Math.round(Math.max(a.t,b.t))+")")}}catch(_){}lay=lay.slice(0,6)}
 if(d.type==="lt-errors"&&d.exercise){/* try what the student can use: sliders at min, middle and max, choices, buttons */tryingControls=true;const fire=(el,t)=>el.dispatchEvent(new Event(t,{bubbles:true}));
 for(const el of [...document.querySelectorAll("input,select")].slice(0,20)){try{if(el.type==="range"||(el.type==="number"&&el.min!==""&&el.max!=="")){const lo=+(el.min||0),hi=el.max!==""?+el.max:100,v0=el.value;for(const v of [lo,(lo+hi)/2,hi,v0]){el.value=v;fire(el,"input");fire(el,"change")}}else if(el.type==="checkbox"||el.type==="radio"){el.click();el.click()}else if(el.tagName==="SELECT"){const v0=el.value;for(const o of el.options){el.value=o.value;fire(el,"change")}el.value=v0;fire(el,"change")}}catch(_){}}
 for(const b of [...document.querySelectorAll("button")].slice(0,12)){try{b.click()}catch(_){}}
 await new Promise(r=>setTimeout(r,300));tryingControls=false}
-if(d.type==="lt-errors")return parent.postMessage({type:"lt-result",id:d.id,errors:errs.slice(0,10)},"*");
+if(d.type==="lt-errors")return parent.postMessage({type:"lt-result",id:d.id,errors:errs.slice(0,10),layout:lay},"*");
 if(d.type==="lt-empty"){const ids=[...document.querySelectorAll("[id]")].filter(e=>!e.childElementCount&&!e.textContent.trim()&&!/^(img|canvas|input|textarea|video|audio|iframe|use|image|br|hr|stop|path|circle|rect|ellipse|line|polyline|polygon|text|tspan)$/i.test(e.tagName)&&(e.tagName.toLowerCase()==="g"||(()=>{const r=e.getBoundingClientRect();return r.width*r.height===0})())).map(e=>e.id);return parent.postMessage({type:"lt-result",id:d.id,ids},"*")}
 if(d.type==="lt-count"){let n=-1;try{n=document.querySelectorAll(d.selector).length}catch(_){}return parent.postMessage({type:"lt-result",id:d.id,count:n},"*")}
 const snap=()=>{const de=document.documentElement,W=de.clientWidth||1000,H=de.clientHeight||600,clone=de.cloneNode(true);
@@ -166,21 +174,126 @@ addEventListener("submit",ev=>{ev.preventDefault();if(ev.target.matches("[data-l
 addEventListener("change",ev=>{const f=ev.target;if(!/^(INPUT|SELECT|TEXTAREA)$/.test(f.tagName)||f.closest("[data-lt-answer]"))return;send({type:"input",target:nm(f),value:f.type==="checkbox"?f.checked:f.value})});
 })()<\/script>`.replace(/\n/g, "");
 
-// Build the document for the frame: our security policy (and helpers) go first.
-export function paperDoc(content, { live = false } = {}) {
+// ---------- the student's ink ----------
+
+export const getInk = (p) => inks.get(normPath(p)) ?? [];
+export function addInk(path, item) {
+  const list = inks.get(path) ?? [];
+  inks.set(path, list.filter((i) => i.id !== item.id).concat(item));
+}
+export function removeInk(path, ids) {
+  const list = (inks.get(path) ?? []).filter((i) => !ids.includes(i.id));
+  inks.set(path, list);
+}
+const esc = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+export const INK_FONT = "'Segoe Print','Bradley Hand','Comic Sans MS','Chalkboard SE',cursive";
+function inkItem(i) {
+  if (i.kind === "text") return `<text id="${esc(i.id)}" class="lt-ink" x="${+i.x}" y="${+i.y}" font-size="${+i.size || 30}" fill="${esc(i.color)}" style="font-family:${INK_FONT}">${esc(i.text)}</text>`;
+  return `<path id="${esc(i.id)}" class="lt-ink" d="${esc(i.d)}" fill="none" stroke="${esc(i.color)}" stroke-width="${+i.w || 4}" stroke-linecap="round" stroke-linejoin="round"/>`;
+}
+// The ink layer: an SVG over the paper, in the same 1000 x 600 space. One line.
+const inkLayer = (items) => `<svg id="lt-ink" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 600" preserveAspectRatio="none">${(items ?? []).map(inkItem).join("")}</svg>`;
+
+// Frame styles for an SVG paper: it fills the 1000 x 600 frame; the ink layer lies on top.
+const BASE = `<meta charset="utf-8"><style>html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#fff}body>svg:not(#lt-ink){display:block;width:100%;height:100%;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}#lt-ink{position:fixed;left:0;top:0;width:100%;height:100%;z-index:2147483000;pointer-events:none;overflow:visible}</style>`;
+
+// Old lessons may still hold HTML papers: they keep working.
+const isHtmlPaper = (s) => /^\s*(<!doctype html|<html|<head|<body)/i.test(s);
+
+// The paper's scripts run once the whole drawing is there, in their order: a stage's script inside
+// an early spot (<g id="curve">) may use what the main script defines, and a script at the top can
+// draw into parts further down. Each is held back (type text/x-lt) and run by RUN_SCRIPTS at the end,
+// with blank lines in front so error line numbers stay the paper's own. CDATA, because scripts
+// inside SVG are parsed as markup by the HTML parser ("i<n" would start a tag).
+function deferScripts(s) {
+  return s.replace(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi, (m, attrs, body, offset) => {
+    if (/\bsrc\s*=/i.test(attrs)) return m;
+    const line = s.slice(0, offset).split("\n").length;
+    const code = body.replace(/^\s*<!\[CDATA\[/, (c) => " ".repeat(c.length)).replace(/\]\]>\s*$/, "");
+    return `<script type="text/x-lt" data-line="${line}"><![CDATA[${code.replace(/\]\]>/g, "]]]]><![CDATA[>")}]]></script>`;
+  });
+}
+const RUN_SCRIPTS = `<script>(()=>{const all=[...document.querySelectorAll('script[type="text/x-lt"]')],txt=all.map(o=>o.textContent.replace(/\\/\\*[\\s\\S]*?\\*\\/|\\/\\/[^\\n]*|(["'\`])(?:\\\\.|(?!\\1)[^\\\\])*\\1/g," "));
+const top=t=>{let d=0,o="";for(const c of t){if("{([".includes(c))d++;else if("})]".includes(c))d=Math.max(0,d-1);o+=d&&c!=="\\n"?" ":c}return o};
+const decl=t=>{t=top(t);const n=new Set();for(const m of t.matchAll(/\\b(?:const|let|var|function\\*?|class)\\s+([A-Za-z_$][\\w$]*)/g))n.add(m[1]);for(const l of t.matchAll(/\\b(?:const|let|var)\\s[^;\\n]*/g))for(const m of l[0].matchAll(/,\\s*([A-Za-z_$][\\w$]*)\\s*=(?![=>])/g))n.add(m[1]);return n};
+const D=txt.map(decl),U=txt.map(t=>new Set(t.match(/[A-Za-z_$][\\w$]*/g)||[]));
+const needs=j=>all.map((_,i)=>i).filter(i=>i!==j&&[...D[i]].some(n=>U[j].has(n)&&!D[j].has(n)));
+const order=[],state=all.map(()=>0);const visit=j=>{if(state[j])return;state[j]=1;for(const i of needs(j))if(!state[i])visit(i);state[j]=2;order.push(j)};all.forEach((_,j)=>visit(j));
+for(const j of order){const o=all[j],n=document.createElement("script");n.textContent="\\n".repeat(Math.max(0,(+o.dataset.line||1)-1))+o.textContent;document.body.append(n)}})()<\/script>`;
+
+// The student's pen, inside every finished paper (one line, like the others). The app sets the mode
+// with {type:"lt-mode", mode: "use"|"pen"|"text"|"erase", color}. In "use" the student plays with
+// the paper (drag, sliders, answers). Ink goes into the #lt-ink layer and is reported to the app as
+// an "lt-event" of type "ink" (the item, the parts of the paper it lies over) or "erase" (ids).
+// {type:"lt-ink-remove", ids} / {type:"lt-ink-add", items} keep the layer in step with the app.
+const INK_LIB = `<script>(()=>{let mode="use",color="#e63946";const NS="http://www.w3.org/2000/svg";
+const layer=()=>document.getElementById("lt-ink");const de=document.documentElement;
+const css=document.createElement("style");css.textContent="html[data-lt-mode=pen],html[data-lt-mode=pen] *{cursor:crosshair!important}html[data-lt-mode=text],html[data-lt-mode=text] *{cursor:text!important}html[data-lt-mode=erase],html[data-lt-mode=erase] *{cursor:cell!important}html:not([data-lt-mode=use]) body{touch-action:none;user-select:none}#lt-type{position:fixed;z-index:2147483600;font:28px ${INK_FONT.replace(/'/g, "\\'")};border:2px dashed #888;background:#fffffff0;padding:0 6px;min-width:120px;outline:none}";(document.head||de).append(css);
+de.dataset.ltMode=mode;
+const P=e=>[Math.round(e.clientX*1000/innerWidth*10)/10,Math.round(e.clientY*600/innerHeight*10)/10];
+const nextId=()=>{let n=0;layer().querySelectorAll(".lt-ink").forEach(e=>{const m=/^ink-(\\d+)$/.exec(e.id);if(m)n=Math.max(n,+m[1])});return"ink-"+(n+1)};
+const big=e=>{const r=e.getBoundingClientRect();return r.width*r.height>0.6*innerWidth*innerHeight};
+const under=pts=>{const out=[],step=Math.max(1,Math.floor(pts.length/12));for(let i=0;i<pts.length;i+=step){const[x,y]=pts[i];for(const e of document.elementsFromPoint(x*innerWidth/1000,y*innerHeight/600)){if(e.closest("#lt-ink,#lt-ov,#lt-type"))continue;const t=e.closest("[id]");if(!t||t===de||t===document.body||/^lt-/.test(t.id)||big(t))continue;if(!out.includes(t.id))out.push(t.id);break}if(out.length>=5)break}return out};
+const simplify=(pts,tol)=>{if(pts.length<3)return pts;const keep=new Uint8Array(pts.length);keep[0]=keep[pts.length-1]=1;const st=[[0,pts.length-1]];
+while(st.length){const[a,b]=st.pop();const[x1,y1]=pts[a],[x2,y2]=pts[b],L=Math.hypot(x2-x1,y2-y1)||1;let md=0,mi=-1;for(let i=a+1;i<b;i++){const[x,y]=pts[i],d=Math.abs((x2-x1)*(y1-y)-(x1-x)*(y2-y1))/L;if(d>md){md=d;mi=i}}if(md>tol){keep[mi]=1;st.push([a,mi],[mi,b])}}return pts.filter((_,i)=>keep[i])};
+const dOf=pts=>pts.map((p,i)=>(i?"L":"M")+Math.round(p[0])+" "+Math.round(p[1])).join(" ");
+const send=ev=>{try{parent.postMessage({type:"lt-event",event:ev},"*")}catch(_){}};
+let stroke=null,typing=null,erasing=false;
+const eraseAt=(x,y)=>{const hit=[];layer().querySelectorAll(".lt-ink").forEach(e=>{if(e.tagName==="text"){const b=e.getBBox();if(x>=b.x-8&&x<=b.x+b.width+8&&y>=b.y-8&&y<=b.y+b.height+8)hit.push(e)}else{const n=(e.getAttribute("d").match(/-?[\\d.]+/g)||[]).map(Number);for(let i=0;i+1<n.length;i+=2)if(Math.hypot(n[i]-x,n[i+1]-y)<14){hit.push(e);break}}});
+if(hit.length){hit.forEach(e=>e.remove());send({type:"erase",ids:hit.map(e=>e.id)})}};
+const commit=()=>{if(!typing)return;const{box,x,y}=typing;typing=null;const v=box.value.trim();box.remove();if(!v)return;
+const t=document.createElementNS(NS,"text"),id=nextId();Object.entries({id,class:"lt-ink",x,y:y+26,"font-size":30,fill:color,style:"font-family:${INK_FONT.replace(/'/g, "\\'")}"}).forEach(([k,v])=>t.setAttribute(k,v));t.textContent=v;layer().append(t);
+send({type:"ink",item:{id,kind:"text",x,y:y+26,size:30,text:v,color},over:under([[x+5,y+15]])})};
+addEventListener("pointerdown",e=>{if(mode==="use"||!layer())return;e.preventDefault();e.stopImmediatePropagation();const[x,y]=P(e);
+if(mode==="pen"){const el=document.createElementNS(NS,"path");Object.entries({class:"lt-ink",fill:"none",stroke:color,"stroke-width":4,"stroke-linecap":"round","stroke-linejoin":"round",d:"M"+x+" "+y+" l0.1 0"}).forEach(([k,v])=>el.setAttribute(k,v));layer().append(el);stroke={el,pts:[[x,y]]};try{de.setPointerCapture&&e.target.setPointerCapture(e.pointerId)}catch(_){}}
+else if(mode==="erase"){erasing=true;eraseAt(x,y)}
+else if(mode==="text"){commit();const box=document.createElement("input");box.id="lt-type";box.style.left=e.clientX+"px";box.style.top=(e.clientY-20)+"px";box.style.color=color;box.placeholder="type…";de.append(box);typing={box,x,y:y-20};
+box.addEventListener("keydown",k=>{k.stopPropagation();if(k.key==="Enter"){k.preventDefault();commit()}else if(k.key==="Escape"){typing=null;box.remove()}});box.addEventListener("blur",()=>setTimeout(commit,0));["change","input","keyup"].forEach(t=>box.addEventListener(t,k=>k.stopPropagation()));setTimeout(()=>box.focus(),0)}},true);
+addEventListener("pointermove",e=>{if(stroke){e.stopImmediatePropagation();const[x,y]=P(e),l=stroke.pts.at(-1);if(Math.hypot(x-l[0],y-l[1])<1.5)return;stroke.pts.push([x,y]);stroke.el.setAttribute("d",dOf(stroke.pts))}else if(erasing){const[x,y]=P(e);eraseAt(x,y)}},true);
+const up=e=>{erasing=false;if(!stroke)return;e.stopImmediatePropagation();const{el,pts}=stroke;stroke=null;let s=simplify(pts,1.2);if(s.length<2)s=[s[0],[s[0][0]+0.5,s[0][1]]];
+const id=nextId(),d=dOf(s);el.id=id;el.setAttribute("d",d);const xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]);
+send({type:"ink",item:{id,kind:"path",d,color,w:4},box:[Math.round(Math.min(...xs)),Math.round(Math.min(...ys)),Math.round(Math.max(...xs)),Math.round(Math.max(...ys))],from:s[0].map(Math.round),to:s.at(-1).map(Math.round),closed:pts.length>8&&Math.hypot(pts[0][0]-pts.at(-1)[0],pts[0][1]-pts.at(-1)[1])<Math.max(30,0.35*Math.max(Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys))),over:under(pts)})};
+addEventListener("pointerup",up,true);addEventListener("pointercancel",up,true);
+addEventListener("click",e=>{if(mode!=="use"){e.preventDefault();e.stopImmediatePropagation()}},true);
+addEventListener("message",e=>{const d=e.data;if(!d)return;if(d.type==="lt-mode"){if(d.mode!=="text")commit();mode=d.mode||"use";color=d.color||color;de.dataset.ltMode=mode}
+else if(d.type==="lt-ink-remove"){(d.ids||[]).forEach(i=>{const el=document.getElementById(i);if(el&&el.closest("#lt-ink"))el.remove()})}});
+})()<\/script>`.replace(/\n/g, "");
+
+// Build the document for the frame: our security policy (and helpers) go first, all on line 1,
+// so line numbers in script errors are the paper's own.
+export function paperDoc(content, { live = false, ink = null } = {}) {
   let s = content;
   if (live) {
     const lt = s.lastIndexOf("<");
     if (lt > s.lastIndexOf(">")) s = s.slice(0, lt); // drop a half-written tag
   }
-  const doctype = /^\s*<!doctype[^>]*>/i.exec(s);
-  const head = CSP + (live ? "" : HELPER + LIB);
-  return doctype ? doctype[0] + head + s.slice(doctype[0].length) : "<!DOCTYPE html>" + head + s;
+  const tools = live ? "" : HELPER + INK_LIB + LIB; // the pen first: in pen mode it stops drags and clicks
+  if (isHtmlPaper(s)) {
+    const doctype = /^\s*<!doctype[^>]*>/i.exec(s);
+    const head = CSP + tools;
+    return doctype ? doctype[0] + head + s.slice(doctype[0].length) : "<!DOCTYPE html>" + head + s;
+  }
+  s = s.replace(/^\s*<\?xml[^>]*\?>/, "").replace(/^\s*<!doctype[^>]*>/i, "");
+  // A drawing without a viewBox still fills the board in the 1000 x 600 space.
+  s = s.replace(/<svg\b(?![^>]*viewBox)/i, '<svg viewBox="0 0 1000 600"');
+  if (live) return `<!DOCTYPE html><html><head>${CSP}${BASE}</head><body>${inkLayer(ink)}` + s;
+  return `<!DOCTYPE html><html><head>${CSP}${BASE}${tools}</head><body>${inkLayer(ink)}` + deferScripts(s) + RUN_SCRIPTS;
+}
+
+export const blankPaper = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 600">
+<rect id="background" width="1000" height="600" fill="#fffdf7"/>
+</svg>`;
+// A blank paper for the student to draw on when the board is empty.
+export function newBlankPaper() {
+  let n = 1, path = "board.svg";
+  while (files.has(path)) path = `board-${++n}.svg`;
+  setFile(path, blankPaper);
+  return path;
 }
 
 // Run a paper in an off-screen 1000x600 frame and ask the helper inside it for its errors
 // ("lt-errors") or for a capture ("lt-snap").
-function inspectPage(content, type, extra = {}) {
+function inspectPage(content, type, extra = {}, ink = null) {
   return new Promise((resolve, reject) => {
     const frame = document.createElement("iframe");
     frame.setAttribute("sandbox", "allow-scripts");
@@ -196,7 +309,7 @@ function inspectPage(content, type, extra = {}) {
     addEventListener("message", onMsg);
     // Let scripts and animations settle first; a timed series starts at once (it waits for its own moments).
     frame.onload = () => setTimeout(() => frame.contentWindow?.postMessage({ type, id, ...extra }, "*"), type === "lt-snaps" ? 0 : 700);
-    frame.srcdoc = paperDoc(content);
+    frame.srcdoc = paperDoc(content, { ink });
     document.body.append(frame);
   });
 }
@@ -257,13 +370,28 @@ function composeFrames(caps, times) {
   });
 }
 
-// Problems found by running the page, as text to add to a tool result ("" when none).
+// Script errors found by running the paper (also when its controls are used), as text to add to a
+// tool result ("" when none). The model then needs no screenshot to check its work.
 async function pageProblems(content) {
   try {
     const { errors } = await inspectPage(content, "lt-errors", { exercise: true });
-    return errors.length ? `\nThe page has errors when it runs:\n- ${errors.join("\n- ")}` : "";
+    return errors.length ? `\nThe paper has errors when it runs:\n- ${errors.join("\n- ")}` : "";
   } catch (e) {
     return `\nProblem: ${e.message}.`;
+  }
+}
+const CHECKED = " Checked automatically: scripts and controls run without errors.";
+
+// Drawing problems in a finished paper: text that overlaps other text or is cut off at the edge,
+// and empty paths. Checked once, when the reply is about to end (reporting them after every staged
+// edit made the model chase them for 20 steps and break the lesson).
+export async function drawingProblems(path) {
+  const content = files.get(normPath(path));
+  if (content == null) return [];
+  try {
+    return (await inspectPage(content, "lt-errors", {}, getInk(path))).layout ?? [];
+  } catch {
+    return [];
   }
 }
 
@@ -280,7 +408,7 @@ export async function countMatches(path, selector) {
   }
   if (n) return n;
   try {
-    return (await inspectPage(content, "lt-count", { selector })).count;
+    return (await inspectPage(content, "lt-count", { selector }, getInk(path))).count;
   } catch {
     return 0;
   }
@@ -291,10 +419,11 @@ export async function countMatches(path, selector) {
 // At the start of each reply: older file contents are dropped from the conversation, so the
 // AI has to read a paper again before editing it.
 export function forgetReads() { readAt.clear(); }
-export const exportPapers = () => ({ files: [...files], active });
+export const exportPapers = () => ({ files: [...files], active, inks: [...inks] });
 export function importPapers(data) {
-  files.clear(); version.clear(); readAt.clear();
+  files.clear(); version.clear(); readAt.clear(); inks.clear();
   for (const [p, c] of data?.files ?? []) { files.set(p, c); version.set(p, 1); }
+  for (const [p, list] of data?.inks ?? []) if (Array.isArray(list)) inks.set(p, list);
   active = files.has(data?.active) ? data.active : (listFiles().at(-1) ?? null);
   onChange();
 }
@@ -302,7 +431,18 @@ export function importPapers(data) {
 export async function paperImage(path) {
   const content = files.get(path);
   if (content == null) throw new Error("no such paper");
-  return captureToJpeg(await inspectPage(content, "lt-snap"), "image/png", 2);
+  return captureToJpeg(await inspectPage(content, "lt-snap", {}, getInk(path)), "image/png", 2);
+}
+
+// A picture of the paper as it is on the board now (with what the student drew, moved or typed),
+// for the tutor: a JPEG data URL, or null.
+export async function boardPicture(path) {
+  try {
+    const shot = (await boardCapture?.(path, files.get(path)).catch(() => null)) ?? (await inspectPage(files.get(path), "lt-snap", {}, getInk(path)));
+    return await captureToJpeg(shot);
+  } catch {
+    return null;
+  }
 }
 
 // Empty placeholders left in a paper (an empty <g id="..."> or an empty, zero-size element with
@@ -330,13 +470,14 @@ export const tools = {
     path = normPath(path);
     if (!path) return { text: "Error: path is required." };
     if (typeof content !== "string") return { text: "Error: content must be a string." };
-    if (!/\.html?$/.test(path)) return { text: "Error: papers are HTML pages; use a path ending in .html." };
-    if (content.trim().length < 80 || !/<[a-z!]/i.test(content)) return { text: "Error: content must be the complete HTML page, written out in full. (Pages from earlier replies are not shown in the conversation to save space; that doesn't mean they can be referred to.) Nothing was written." };
+    if (!/\.svg$/.test(path)) return { text: "Error: papers are SVG drawings; use a path ending in .svg." };
+    if (isHtmlPaper(content)) return { text: "Error: papers are SVG, not HTML pages: start with <svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1000 600\">. (HTML goes only inside a <foreignObject>.) Nothing was written." };
+    if (content.trim().length < 60 || !/<svg\b/i.test(content)) return { text: "Error: content must be the complete SVG drawing (<svg ...> ... </svg>), written out in full. (Papers from earlier replies are not shown in the conversation to save space; that doesn't mean they can be referred to.) Nothing was written." };
     if (content.length > 400_000) return { text: "Error: file too large (max 400 KB)." };
     setFile(path, content);
     readAt.set(path, version.get(path)); // it knows exactly what it just wrote
     const problems = await pageProblems(content);
-    return { text: `Wrote ${path} (${content.split("\n").length} lines).${problems}`, ok: !problems };
+    return { text: `Wrote ${path} (${content.split("\n").length} lines).${problems || CHECKED}`, ok: !problems };
   },
 
   async read_file({ path }) {
@@ -362,7 +503,7 @@ export const tools = {
     setFile(path, updated);
     readAt.set(path, version.get(path)); // it knows its own edit
     const problems = await pageProblems(updated);
-    return { text: `Edited ${path}.${problems}`, ok: !problems };
+    return { text: `Edited ${path}.${problems || CHECKED}`, ok: !problems };
   },
 
   async view_file({ path, times }) {
@@ -375,7 +516,7 @@ export const tools = {
         return { text: "Error: times must be 1 to 6 numbers of milliseconds after the page loads, each from 0 to 20000, e.g. [0, 1500, 3000]." };
       times = [...times].sort((a, b) => a - b);
       try {
-        const result = await inspectPage(files.get(path), "lt-snaps", { times });
+        const result = await inspectPage(files.get(path), "lt-snaps", { times }, getInk(path));
         const taken = result.caps.map((c, i) => c.at ?? times[i]); // when each one was really taken
         const image = await composeFrames(result.caps, taken);
         const errors = result.errors.length ? `\nThe page has errors when it runs:\n- ${result.errors.join("\n- ")}` : "";
@@ -386,10 +527,11 @@ export const tools = {
     }
     try {
       const onBoard = await boardCapture?.(path, files.get(path)).catch(() => null);
-      const result = onBoard ?? (await inspectPage(files.get(path), "lt-snap"));
+      const result = onBoard ?? (await inspectPage(files.get(path), "lt-snap", {}, getInk(path)));
       const image = await captureToJpeg(result);
       const errors = result.errors.length ? `\nThe page has errors when it runs:\n- ${result.errors.join("\n- ")}` : "";
-      const where = onBoard ? " It shows the paper as it is on the board now, with what the student moved, typed or answered." : "";
+      const ink = getInk(path).length ? " The student's own ink (pen strokes and writing, ids ink-…) is on top of it." : "";
+      const where = (onBoard ? " It shows the paper as it is on the board now, with what the student moved, typed or answered." : "") + ink;
       return { text: `The screenshot of ${path} is attached in the next message.${where}${errors}`, image };
     } catch (e) {
       return { text: `Error: ${e.message}.` };
