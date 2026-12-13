@@ -5,6 +5,7 @@ An always-on AI tutor (avatar) you talk to or type to. It answers by voice, draw
 ## How the owner works
 
 - Short, informal messages; wants things done and pushed, not long questions. Work on `main` and push: Vercel deploys `main`.
+- **Always commit and push after every change**, without being asked (the dual-model work goes to the `dual-model` branch until the owner says to merge it).
 - Wants to see real results: test with the real DeepSeek API (cheap: a lesson costs about $0.003) and report measured numbers (time, requests, cost), with screenshots of the board.
 - Cares a lot about **token cost** and **speed**. Report costs.
 - Decisions they made, don't undo them:
