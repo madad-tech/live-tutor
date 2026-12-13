@@ -40,12 +40,16 @@ An always-on AI tutor (avatar) you talk to or type to. It answers by voice, draw
 - It may put `final: true` on its **first** point, which ended a lesson after one sentence. A reply now ends on a final point only if no paper touched in the reply still has empty stage spots (`emptySpots`); otherwise the model is told which ones (once per reply).
 - It splits a lesson over 5-17 requests even when asked for one message. Mostly cached, so cheap, but slower.
 - Edits inside an existing `<script>` often fail (whitespace mismatch); the prompt says to put a stage's JS in its own new script inside the spot it fills.
+- Fixing a drawing: the prompt makes it view_file before and after (it does, and passes `times` for animations), capped at two rounds per reply. Before the cap it went round 5 times on a moon animation (137 s, $0.015).
+- DeepSeek streams sometimes go silent (seen 2 times in about 10 animation replies, once for 4 minutes). The app gives up on a stream after 45 s of silence (`STALL_MS`), keeps what came (minus a half-written call), and carries on, or asks again if nothing came.
+- Removing an older screenshot mid-reply changes earlier messages and breaks DeepSeek's cache from there; renders are kept within a reply (`KEEP_IMAGES` 4, about 550 tokens each) and dropped by compaction at the end.
 - Fix the root cause in prompt + code together; check by running real sessions again.
 
 ## Browser gotchas (checked)
 
 - Capture pages via SVG `<foreignObject>` drawn to a canvas from a **data: URL** (a blob: URL taints the canvas). Canvases are replaced by imgs first.
-- `requestAnimationFrame` does not fire in a hidden/off-screen iframe: the helper uses `setTimeout`.
+- `requestAnimationFrame` does not fire in a hidden/off-screen iframe: the helper uses `setTimeout`. The inspection frame is therefore inside the viewport but invisible (opacity 0, z-index -1), so animations run.
+- view_file `times` (up to 6 ms moments): the helper snapshots the page at each moment, freezing CSS/Web animations (computed values inlined) and SMIL (transforms baked with `getScreenCTM`, elements removed), and the app stitches them into one labelled image.
 - The HELPER is injected as **one line** so script error line numbers match the paper.
 - Papers are always laid out at 1000x600 and scaled (CSS transform) to fit; regions for `point` are in that space.
 - AudioContext needs a user gesture: unlocked on the first pointerdown/keydown.
@@ -66,7 +70,6 @@ DEEPSEEK_API_KEY=... NODE_USE_ENV_PROXY=1 ADMIN_PASSWORD=adminpw PORT=3200 node 
 
 ## Open items (as of 2026-12-13)
 
-- Re-test on DeepSeek the two fixes in `af66e99` (placeholder copying, early final) with a multi-turn session (e.g. plant cell → mitochondria → animal cell) and a French lesson.
 - Check the shared board (`a522ee4`) together with compaction and the final/emptySpots rule.
 - Known limitations: no photo upload of homework; no accounts or lesson list (lessons live in one browser); speech recognition only Chrome/Edge/Safari and uses the browser language; voice languages (switch to browser voice automatically for unsupported ones was offered); no fact check or content filter for young students; maths notation hand-made (pages can't load KaTeX); voice is the main cost.
 - An explainer page ("How Live Tutor works") was published as a claude.ai artifact; it describes the app before the shared board.

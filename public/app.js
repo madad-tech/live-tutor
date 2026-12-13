@@ -22,7 +22,8 @@ const codeToggle = $("codeToggle");
 
 const MAX_STEPS = 20; // tool rounds per reply
 const WRAP_UP_AT = 12; // after this many, the AI is asked to finish
-const KEEP_IMAGES = 1; // only the latest render is sent back to the model
+const KEEP_IMAGES = 4; // renders kept within one reply (removing one changes the conversation, so DeepSeek's cache stops working after it)
+const STALL_MS = 45000; // a stream silent this long is given up on
 
 // ---------- state ----------
 const history = []; // chat messages in OpenAI format
@@ -585,9 +586,16 @@ async function streamStep(t) {
   if (!res.ok || !res.body) throw new Error(`server said ${res.status} ${(await res.text().catch(() => "")).slice(0, 120)}`);
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
   let buf = "";
+  let watchdog;
+  const watch = () => {
+    clearTimeout(watchdog);
+    watchdog = setTimeout(() => { msg.stalled = true; reader.cancel().catch(() => {}); }, STALL_MS);
+  };
+  watch();
   for (;;) {
-    const { value, done } = await reader.read();
+    const { value, done } = await reader.read().catch((e) => { if (msg.stalled) return { done: true }; throw e; });
     if (done) break;
+    watch();
     buf += value;
     let nl;
     while ((nl = buf.indexOf("\n")) >= 0) {
@@ -649,8 +657,11 @@ async function streamStep(t) {
     t.bubble.textContent += rest;
     feedSpeech(t, rest);
   }
+  clearTimeout(watchdog);
   feedSpeech(t, "", true);
   msg.tool_calls = msg.tool_calls.filter((c) => c && c.function.name);
+  // DeepSeek stopped sending: keep what came, without the call that was cut off.
+  if (msg.stalled) msg.tool_calls = msg.tool_calls.filter((c) => { try { JSON.parse(c.function.arguments); return true; } catch { return false; } });
   msg.tool_calls.forEach((c, i) => (c.id ||= `call_${Date.now()}_${i}`));
   msg.tool_calls.forEach((c) => dispatch(t, c));
   await t.exec;
@@ -688,7 +699,7 @@ function pruneImages() {
   let seen = 0;
   for (let i = history.length - 1; i >= 0; i--) {
     const m = history[i];
-    if (!Array.isArray(m.content)) continue;
+    if (!Array.isArray(m.content) || !m.content.some((p) => p.type === "image_url")) continue;
     if (++seen > KEEP_IMAGES) m.content = m.content.filter((p) => p.type !== "image_url").concat({ type: "text", text: "[older render removed]" });
   }
 }
@@ -788,7 +799,7 @@ async function ask(userText, { auto = false } = {}) {
   history.push({ role: "user", content });
   if (!auto) addMsg("user", userText);
 
-  const t = { auto, controller: new AbortController(), bubble: null, activity: null, speechBuf: "", partial: null, usage: newUsage(), exec: Promise.resolve(), touched: new Set(), nagged: false };
+  const t = { auto, controller: new AbortController(), bubble: null, activity: null, speechBuf: "", partial: null, usage: newUsage(), exec: Promise.resolve(), touched: new Set(), nagged: false, stalls: 0 };
   turn = t;
   updateStatus();
 
@@ -805,7 +816,19 @@ async function ask(userText, { auto = false } = {}) {
       const msg = await streamStep(t);
       if (turn !== t) return;
       t.partial = null;
+      if (msg.stalled) {
+        console.warn("stream stalled, carrying on");
+        if (!msg.content && !msg.tool_calls.length) {
+          // Nothing came at all: ask again (twice at most).
+          if (++t.stalls > 2) throw new Error("DeepSeek stopped answering");
+          continue;
+        }
+      }
       const assistant = { role: "assistant", content: msg.content || null };
+      if (!msg.tool_calls.length && msg.stalled) {
+        history.push(assistant, { role: "user", content: "[Automatic note, not from the user: your last message was cut off by a network problem. Carry on from where it stopped.]" });
+        continue;
+      }
       if (!msg.tool_calls.length) {
         if (msg.content) history.push(assistant);
         break;
@@ -846,8 +869,9 @@ async function ask(userText, { auto = false } = {}) {
           ],
         });
       }
+      if (msg.stalled) history.push({ role: "user", content: "[Automatic note, not from the user: your last message was cut off by a network problem after these tool calls. Carry on from where it stopped.]" });
       pruneImages();
-      if (endReply) break;
+      if (endReply && !msg.stalled) break;
     }
   } catch (err) {
     if (turn !== t) return;
