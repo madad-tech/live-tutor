@@ -708,6 +708,8 @@ async function runCall(t, call) {
   // Dual model: tell the master what this stage put on the board, so it can explain it now.
   if (t.worker && turn === t && (name === "write_file" || name === "edit_file") && !call.result.text.startsWith("Error")) {
     const fresh = pageIds(getFile(args.path)).filter((id) => !idsBefore.includes(id)).slice(0, 20);
+    // An edit that adds no new part (styling, a script, a fix) is nothing new to explain.
+    if (name === "edit_file" && !fresh.length) return;
     const stage = typeof args.stage === "string" ? args.stage.trim() : "";
     master.boardUpdate(`[Board update] ${args.path}: ${stage || (name === "write_file" ? "new paper" : "changed")}${fresh.length ? ` (new ids: ${fresh.map((id) => "#" + id).join(", ")})` : ""}`);
   }
