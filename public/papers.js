@@ -94,14 +94,23 @@ await new Promise(r=>setTimeout(r,50));
 if(d.type==="lt-errors")return parent.postMessage({type:"lt-result",id:d.id,errors:errs.slice(0,10)},"*");
 if(d.type==="lt-empty"){const ids=[...document.querySelectorAll("[id]")].filter(e=>!e.childElementCount&&!e.textContent.trim()&&!/^(img|canvas|input|textarea|video|audio|iframe|use|image|br|hr|stop|path|circle|rect|ellipse|line|polyline|polygon|text|tspan)$/i.test(e.tagName)&&(e.tagName.toLowerCase()==="g"||(()=>{const r=e.getBoundingClientRect();return r.width*r.height===0})())).map(e=>e.id);return parent.postMessage({type:"lt-result",id:d.id,ids},"*")}
 if(d.type==="lt-count"){let n=-1;try{n=document.querySelectorAll(d.selector).length}catch(_){}return parent.postMessage({type:"lt-result",id:d.id,count:n},"*")}
-const de=document.documentElement,W=de.clientWidth||1000,H=de.clientHeight||600,clone=de.cloneNode(true);
+const snap=()=>{const de=document.documentElement,W=de.clientWidth||1000,H=de.clientHeight||600,clone=de.cloneNode(true);
+const sa=[de,...de.querySelectorAll("*")],ca=[clone,...clone.querySelectorAll("*")],kb=p=>p.replace(/[A-Z]/g,m=>"-"+m.toLowerCase());
+try{for(const a of document.getAnimations()){const t=a.effect&&a.effect.target;if(!t||a.effect.pseudoElement)continue;const c=ca[sa.indexOf(t)];if(!c)continue;const cs=getComputedStyle(t),ps=new Set();for(const k of a.effect.getKeyframes())for(const p in k)if(!["offset","easing","composite","computedOffset"].includes(p))ps.add(p);for(const p of ps){const n=kb(p==="cssFloat"?"float":p);c.style.setProperty(n,cs.getPropertyValue(n))}}}catch(_){}
+for(const a of document.querySelectorAll("animate,animateTransform,animateMotion,set")){try{const t=a.targetElement,c=ca[sa.indexOf(t)],nm=a.getAttribute("attributeName");if(!c)continue;
+if(/^animate(Transform|Motion)$/.test(a.tagName)){const m=t.parentNode.getScreenCTM().inverse().multiply(t.getScreenCTM());c.setAttribute("transform","matrix("+[m.a,m.b,m.c,m.d,m.e,m.f].join(" ")+")")}
+else if(nm){const v=t[nm]&&t[nm].animVal;if(v!=null&&typeof v==="object"&&"value" in v)c.setAttribute(nm,v.value);else if(v!=null&&typeof v!=="object")c.setAttribute(nm,v);else{const cv=getComputedStyle(t).getPropertyValue(nm);if(cv)c.style.setProperty(nm,cv)}}}catch(_){}}
+ca.forEach(c=>{if(/^(animate|animateTransform|animateMotion|set)$/.test(c.tagName))c.remove()});
+const st=document.createElement("style");st.textContent="*,*::before,*::after{animation:none!important;transition:none!important}";(clone.querySelector("head")||clone).append(st);
 const src=[...document.querySelectorAll("canvas")],dst=[...clone.querySelectorAll("canvas")];
 src.forEach((c,i)=>{try{const img=document.createElement("img");img.src=c.toDataURL();img.setAttribute("style",c.getAttribute("style")||"");img.className=c.className;img.style.width=c.offsetWidth+"px";img.style.height=c.offsetHeight+"px";dst[i].replaceWith(img)}catch(_){}});
 clone.querySelectorAll("script").forEach(s=>s.remove());const ov2=clone.querySelector("#lt-ov");if(ov2)ov2.remove();
 const fs=[...document.querySelectorAll("input,textarea,select")],fd=[...clone.querySelectorAll("input,textarea,select")];
 fs.forEach((e,i)=>{const c=fd[i];if(!c)return;if(e.type==="checkbox"||e.type==="radio")c.toggleAttribute("checked",e.checked);else if(e.tagName==="TEXTAREA")c.textContent=e.value;else if(e.tagName==="SELECT")[...c.options].forEach((o,j)=>o.toggleAttribute("selected",j===e.selectedIndex));else c.setAttribute("value",e.value)});
 const x=new XMLSerializer().serializeToString(clone);
-parent.postMessage({type:"lt-result",id:d.id,errors:errs.slice(0,10),W,H,svg:'<svg xmlns="http://www.w3.org/2000/svg" width="'+W+'" height="'+H+'"><foreignObject width="100%" height="100%">'+x+'</foreignObject></svg>'},"*")})})()<\/script>`.replace(/\n/g, ""); // one line, so error line numbers match the paper
+return{W,H,svg:'<svg xmlns="http://www.w3.org/2000/svg" width="'+W+'" height="'+H+'"><foreignObject width="100%" height="100%">'+x+'</foreignObject></svg>'}};
+if(d.type==="lt-snaps"){const caps=[];/* moments are counted from the start of the page */for(const t of d.times){const w=t-performance.now();if(w>0)await new Promise(r=>setTimeout(r,w));caps.push({...snap(),at:Math.round(performance.now())})}return parent.postMessage({type:"lt-result",id:d.id,errors:errs.slice(0,10),caps},"*")}
+parent.postMessage({type:"lt-result",id:d.id,errors:errs.slice(0,10),...snap()},"*")})})()<\/script>`.replace(/\n/g, ""); // one line, so error line numbers match the paper
 
 // The shared board: runs inside every finished paper, before its own code, and lets the student
 // play with what the tutor built. Everything the student does is reported to the app
@@ -170,15 +179,18 @@ function inspectPage(content, type, extra = {}) {
   return new Promise((resolve, reject) => {
     const frame = document.createElement("iframe");
     frame.setAttribute("sandbox", "allow-scripts");
-    frame.style.cssText = "position:fixed;left:-20000px;top:0;width:1000px;height:600px;border:0;pointer-events:none";
+    // Inside the viewport but invisible: browsers pause animations and requestAnimationFrame in
+    // frames placed off-screen, which would freeze animated papers.
+    frame.style.cssText = "position:fixed;left:0;top:0;width:1000px;height:600px;border:0;pointer-events:none;opacity:0;z-index:-1";
     const id = Math.random().toString(36).slice(2);
     const done = (fn, v) => { clearTimeout(timer); removeEventListener("message", onMsg); frame.remove(); fn(v); };
-    const timer = setTimeout(() => done(reject, new Error("the page did not finish loading in time (is a script stuck in a loop?)")), 8000);
+    const timer = setTimeout(() => done(reject, new Error("the page did not finish loading in time (is a script stuck in a loop?)")), 8000 + Math.max(0, ...(extra.times ?? [])));
     const onMsg = (e) => {
       if (e.source === frame.contentWindow && e.data?.type === "lt-result" && e.data.id === id) done(resolve, e.data);
     };
     addEventListener("message", onMsg);
-    frame.onload = () => setTimeout(() => frame.contentWindow?.postMessage({ type, id, ...extra }, "*"), 700); // let scripts and animations settle
+    // Let scripts and animations settle first; a timed series starts at once (it waits for its own moments).
+    frame.onload = () => setTimeout(() => frame.contentWindow?.postMessage({ type, id, ...extra }, "*"), type === "lt-snaps" ? 0 : 700);
     frame.srcdoc = paperDoc(content);
     document.body.append(frame);
   });
@@ -206,6 +218,37 @@ function captureToJpeg({ svg, W, H }, type = "image/jpeg", scale = 1) {
     img.onerror = () => reject(new Error("the page could not be captured"));
     // A data: URL (not blob:) keeps the canvas exportable in Chromium browsers.
     img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+  });
+}
+
+// Several captures of an animation, side by side in one image, each labelled with its time.
+function composeFrames(caps, times) {
+  const cols = caps.length <= 2 ? caps.length : caps.length <= 4 ? 2 : 3, rows = Math.ceil(caps.length / cols);
+  const cw = 500, ch = 300, lh = 26;
+  return Promise.all(caps.map(({ svg }) => new Promise((res, rej) => {
+    const img = new Image();
+    img.onload = () => res(img);
+    img.onerror = () => rej(new Error("the page could not be captured"));
+    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+  }))).then((imgs) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = cols * cw + (cols - 1) * 6;
+    canvas.height = rows * (ch + lh) + (rows - 1) * 6;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#888";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    imgs.forEach((img, i) => {
+      const x = (i % cols) * (cw + 6), y = Math.floor(i / cols) * (ch + lh + 6);
+      ctx.fillStyle = "#1d3557";
+      ctx.fillRect(x, y, cw, lh);
+      ctx.fillStyle = "#fff";
+      ctx.font = "bold 16px sans-serif";
+      ctx.fillText(`${i + 1}. t = ${(times[i] / 1000).toFixed(1)} s`, x + 8, y + 18);
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(x, y + lh, cw, ch);
+      ctx.drawImage(img, x, y + lh, cw, ch);
+    });
+    return canvas.toDataURL("image/jpeg", 0.85);
   });
 }
 
@@ -317,11 +360,25 @@ export const tools = {
     return { text: `Edited ${path}.${problems}`, ok: !problems };
   },
 
-  async view_file({ path }) {
+  async view_file({ path, times }) {
     path = normPath(path);
     if (!files.has(path)) return { text: `Error: ${path} does not exist.` };
     active = path;
     onChange();
+    if (times != null) {
+      if (!Array.isArray(times) || !times.length || times.length > 6 || !times.every((t) => typeof t === "number" && t >= 0 && t <= 20000))
+        return { text: "Error: times must be 1 to 6 numbers of milliseconds after the page loads, each from 0 to 20000, e.g. [0, 1500, 3000]." };
+      times = [...times].sort((a, b) => a - b);
+      try {
+        const result = await inspectPage(files.get(path), "lt-snaps", { times });
+        const taken = result.caps.map((c, i) => c.at ?? times[i]); // when each one was really taken
+        const image = await composeFrames(result.caps, taken);
+        const errors = result.errors.length ? `\nThe page has errors when it runs:\n- ${result.errors.join("\n- ")}` : "";
+        return { text: `${times.length} moments of ${path} (a fresh load, at ${taken.map((t) => (t / 1000).toFixed(1) + " s").join(", ")}) are attached in the next message as one image, numbered left to right, top to bottom.${errors}`, image };
+      } catch (e) {
+        return { text: `Error: ${e.message}.` };
+      }
+    }
     try {
       const onBoard = await boardCapture?.(path, files.get(path)).catch(() => null);
       const result = onBoard ?? (await inspectPage(files.get(path), "lt-snap"));

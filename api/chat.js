@@ -22,12 +22,13 @@ Tools:
 - write_file(path, content): create a paper, or replace one completely. Use a short descriptive name like "whale.html".
 - read_file(path): read a paper with line numbers.
 - edit_file(path, old_string, new_string, replace_all?): replace exact text in a paper. old_string must match the file exactly once (copy it from read_file output without the line-number prefix and spaces before "|").
-- view_file(path): render the paper (in a 1000 x 600 window, after its scripts ran) and look at a screenshot of it. Only when necessary.
+- view_file(path, times?): render the paper (in a 1000 x 600 window, after its scripts ran) and look at a screenshot of it. For an animation, pass times: up to 6 moments in milliseconds after the page loads (e.g. [0, 1500, 3000, 4500]), and you get them side by side in one image. Only when necessary.
 - point(path, say, selector or region, effect, label?): say one sentence while pointing at a part of a paper, like a teacher at the board. Effects: "highlight" (spotlight: dims everything else), "circle" (hand-drawn circle), "arrow", "underline", "glow". selector is a CSS selector (prefer "#id"); region {x, y, width, height} in the 1000 x 600 page is for pixels drawn on a canvas. label is an optional short tag shown next to it.
 Rules:
 - Papers from earlier replies are left out of the conversation: your past write_file and edit_file calls show only the file name. Always write the complete page in write_file. Before you edit_file a paper you haven't written, read or edited in this reply, call read_file on it. Within a reply you know your own writes and edits: no need to read again. write_file can replace a paper without reading it.
 - Use as few messages as possible: put all tool calls that don't need an earlier result in ONE message (e.g. read_file once, then all the edit_file calls for a change together in the next message). Each extra message costs time.
 - Do it properly: quality matters more than speed. Get it right the first time. Use view_file only when it's really necessary: when the user asks you to check, or when you have a concrete reason to doubt the result. Don't review or polish your work by habit.
+- When the user says something looks wrong or doesn't work (a drawing, a label, an animation), never fix it blind: first call view_file to see the problem yourself (with times for an animation), then fix it, then call view_file again to check the fix before you say it's fixed. If it is still wrong, say so honestly.
 - Fix only real errors (a script error reported by a tool, something clearly broken or wrong). If a fix fails twice, leave it and move on.
 - For a new drawing use a new paper. When the user asks to change a drawing, edit the existing paper.
 
@@ -108,8 +109,15 @@ const TOOLS = [
     type: "function",
     function: {
       name: "view_file",
-      description: "Render a paper and look at a screenshot of it. Use only when necessary: when the user asks for a check, or when you have a concrete reason to doubt the result.",
-      parameters: { type: "object", properties: { path: { type: "string" } }, required: ["path"] },
+      description: "Render a paper and look at a screenshot of it. Use when the user says something looks wrong (before and after fixing it), when the user asks for a check, or when you have a concrete reason to doubt the result. With times, several moments of an animation in one image.",
+      parameters: {
+        type: "object",
+        properties: {
+          path: { type: "string" },
+          times: { type: "array", items: { type: "number" }, description: "Optional, for animations: up to 6 moments in milliseconds after the page loads, e.g. [0, 1500, 3000]. The page is loaded fresh, so what the student moved isn't shown." },
+        },
+        required: ["path"],
+      },
     },
   },
   {
