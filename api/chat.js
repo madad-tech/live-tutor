@@ -349,7 +349,7 @@ export async function POST(request) {
   const started = Date.now();
   // Everything about this step goes to the admin page (when storage is set up).
   const record = (step) =>
-    recordStep(session, { t: started, ms: Date.now() - started, model: MODEL, input: newInput(messages), ...step }, country).catch((e) => console.error("record:", e.message));
+    recordStep(session, { t: started, ms: Date.now() - started, model: MODEL, ...(draw ? { mode: "draw" } : {}), input: newInput(messages), ...step }, country).catch((e) => console.error("record:", e.message));
 
   if (await overLimit()) {
     const say = "Today's spending limit for this app has been reached. Please come back tomorrow.";

@@ -167,16 +167,31 @@ export async function recordVoice(session, chars, usd) {
   ]);
 }
 
-// The master voice's cost (dual-model mode), reported by the browser after each response.
-// Counted with the voice, which is what it replaces.
-export async function recordMaster(session, usd) {
-  if (!storeKind() || !(usd > 0) || usd > 5) return;
-  const d = today();
+// One response of the master voice (dual-model mode), reported by the browser when it is done:
+// what started it, what it said, its tool calls with their results, timing, tokens. Stored with
+// the conversation's DeepSeek steps (kind "master"); its cost is counted apart from DeepSeek's.
+export async function recordMaster(session, turn, country) {
+  if (!storeKind() || !session) return;
+  const now = Date.now(), d = today(), usd = turn.cost ?? 0;
+  const title = turn.input?.find((m) => m.role === "user" && !m.content.startsWith("["))?.content;
+  const errors = turn.error ? 1 : 0;
   await redis([
-    ["HINCRBYFLOAT", `lt:day:${d}`, "voice", usd],
+    ["RPUSH", `lt:steps:${session}`, JSON.stringify(turn)],
+    ["EXPIRE", `lt:steps:${session}`, KEEP_DAYS * DAY],
+    ["ZADD", "lt:sessions", now, session],
+    ["HSETNX", `lt:session:${session}`, "first", now],
+    ...(title ? [["HSETNX", `lt:session:${session}`, "title", title.slice(0, 200)]] : []),
+    ["HSET", `lt:session:${session}`, "last", now, "mode", "dual", ...(country ? ["country", country] : [])],
+    ["HINCRBY", `lt:session:${session}`, "masterTurns", 1],
+    ["HINCRBY", `lt:session:${session}`, "errors", errors],
+    ["HINCRBYFLOAT", `lt:session:${session}`, "master", usd],
+    ["EXPIRE", `lt:session:${session}`, KEEP_DAYS * DAY],
     ["HINCRBYFLOAT", `lt:day:${d}`, "master", usd],
+    ["HINCRBY", `lt:day:${d}`, "masterTurns", 1],
+    ["HINCRBY", `lt:day:${d}`, "errors", errors],
     ["EXPIRE", `lt:day:${d}`, 400 * DAY],
-    ...(session ? [["HINCRBYFLOAT", `lt:session:${session}`, "voice", usd], ["EXPIRE", `lt:session:${session}`, KEEP_DAYS * DAY]] : []),
+    ["SADD", `lt:daysessions:${d}`, session],
+    ["EXPIRE", `lt:daysessions:${d}`, 400 * DAY],
   ]);
 }
 
@@ -187,7 +202,7 @@ export async function days(n) {
   const res = await redis(list.flatMap((d) => [["HGETALL", `lt:day:${d}`], ["SCARD", `lt:daysessions:${d}`]]));
   return list.map((d, i) => {
     const h = hash(res[2 * i]);
-    return { day: d, ai: +h.ai || 0, voice: +h.voice || 0, steps: +h.steps || 0, errors: +h.errors || 0, tokens: +h.tokens || 0, cached: +h.cached || 0, voiceChars: +h.voiceChars || 0, sessions: +res[2 * i + 1] || 0 };
+    return { day: d, ai: +h.ai || 0, voice: +h.voice || 0, master: +h.master || 0, masterTurns: +h.masterTurns || 0, steps: +h.steps || 0, errors: +h.errors || 0, tokens: +h.tokens || 0, cached: +h.cached || 0, voiceChars: +h.voiceChars || 0, sessions: +res[2 * i + 1] || 0 };
   });
 }
 
@@ -197,7 +212,7 @@ export async function sessions(limit = 50) {
   const res = await redis(ids.map((id) => ["HGETALL", `lt:session:${id}`]));
   return ids.map((id, i) => {
     const h = hash(res[i]);
-    return { id, title: h.title ?? "", first: +h.first || 0, last: +h.last || 0, steps: +h.steps || 0, errors: +h.errors || 0, ai: +h.ai || 0, voice: +h.voice || 0, tokens: +h.tokens || 0, country: h.country ?? "" };
+    return { id, title: h.title ?? "", mode: h.mode ?? "single", first: +h.first || 0, last: +h.last || 0, steps: +h.steps || 0, masterTurns: +h.masterTurns || 0, errors: +h.errors || 0, ai: +h.ai || 0, voice: +h.voice || 0, master: +h.master || 0, tokens: +h.tokens || 0, country: h.country ?? "" };
   });
 }
 
@@ -210,7 +225,7 @@ export async function sessionSteps(id) {
 export async function spentToday() {
   const [flat] = await redis([["HGETALL", `lt:day:${today()}`]]);
   const h = hash(flat);
-  return (+h.ai || 0) + (+h.voice || 0);
+  return (+h.ai || 0) + (+h.voice || 0) + (+h.master || 0);
 }
 
 export async function overLimit() {

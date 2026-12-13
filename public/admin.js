@@ -67,23 +67,25 @@ function renderStore({ store, settings }) {
   if (!store) notes.push("Nothing is being recorded: add an Upstash Redis store to this project in Vercel (Storage → Create → Upstash for Redis, then connect it to the project and redeploy). Until then, this page stays empty.");
   if (!settings.dailyLimit) notes.push("No daily spending limit: set DAILY_LIMIT_USD (for example 2) to stop the AI and the DeepSeek voice for the rest of the day once it is reached.");
   if (!settings.accessCode) notes.push("The app has no access code: anyone with the link can use it on your DeepSeek account. Set ACCESS_CODE to require one.");
-  if (settings.mock) notes.push("Mock mode is on: no real AI calls, made-up costs.");
+  if (settings.mock) notes.push("Mock mode is on: no real DeepSeek calls, made-up costs.");
+  if (!settings.master) notes.push("Dual mode (GPT voice + DeepSeek drawing) is not set up: add OPENAI_API_KEY.");
   $("notice").hidden = !notes.length;
   $("notice").innerHTML = notes.map(esc).join("<br>");
 }
 
+const dayTotal = (d) => d.ai + d.voice + d.master;
 function renderTiles({ days, settings }) {
   const d = days.at(-1);
   const sum = (k) => days.reduce((s, x) => s + x[k], 0);
-  const total30 = sum("ai") + sum("voice");
   const cacheRate = d.tokens ? Math.round((d.cached / d.tokens) * 100) : null;
   const limit = settings.dailyLimit;
+  const split = (ai, voice, master) => `DeepSeek ${usd(ai)} · DS voice ${usd(voice)} · GPT ${usd(master)}`;
   const tiles = [
-    ["Today", usd(d.ai + d.voice), `AI ${usd(d.ai)} · voice ${usd(d.voice)}` + (limit ? ` · limit ${usd(limit)}` : "")],
-    ["Last 30 days", usd(total30), `AI ${usd(sum("ai"))} · voice ${usd(sum("voice"))}`],
+    ["Today", usd(dayTotal(d)), split(d.ai, d.voice, d.master) + (limit ? ` · limit ${usd(limit)}` : "")],
+    ["Last 30 days", usd(sum("ai") + sum("voice") + sum("master")), split(sum("ai"), sum("voice"), sum("master"))],
     ["Conversations today", d.sessions, `${sum("sessions")} in 30 days`],
-    ["AI requests today", d.steps, d.sessions ? `${(d.steps / d.sessions).toFixed(1)} per conversation` : "—"],
-    ["Tokens today", tok(d.tokens), cacheRate == null ? "—" : `${cacheRate}% cached (cheap)`],
+    ["GPT voice today", usd(d.master), d.masterTurns ? `${d.masterTurns} responses · ${usd(d.master / d.masterTurns)} each` : "no responses"],
+    ["DeepSeek requests today", d.steps, `${tok(d.tokens)} tokens` + (cacheRate == null ? "" : `, ${cacheRate}% cached`)],
     ["Errors today", d.errors, `${sum("errors")} in 30 days`],
   ];
   $("tiles").innerHTML = tiles.map(([l, v, s]) => `<div class="tile"><div class="label">${esc(l)}</div><div class="value">${esc(v)}</div><div class="sub">${esc(s)}</div></div>`).join("");
@@ -92,7 +94,7 @@ function renderTiles({ days, settings }) {
 // Stacked bars: AI (blue) under voice (orange), one bar per day, hover for the numbers.
 function renderChart(days) {
   const W = 1000, H = 220, L = 52, R = 8, T = 10, B = 26;
-  const max = Math.max(0.001, ...days.map((d) => d.ai + d.voice));
+  const max = Math.max(0.001, ...days.map(dayTotal));
   const nice = niceMax(max), ticks = [0, nice / 2, nice];
   const y = (v) => T + (H - T - B) * (1 - v / nice);
   const slot = (W - L - R) / days.length, bw = Math.max(4, Math.min(22, slot * 0.6));
@@ -106,10 +108,13 @@ function renderChart(days) {
   let svg = ticks.map((v) => `<line class="grid" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text class="axis" x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${usd(v)}</text>`).join("");
   days.forEach((d, i) => {
     const x = L + i * slot + (slot - bw) / 2;
-    const yAi = y(d.ai), yAll = y(d.ai + d.voice);
-    const gap = d.ai > 0 && d.voice > 0 ? 2 : 0; // a 2px surface gap between the two parts
-    svg += bar(x, y(0), yAi, "var(--ai)", d.voice === 0);
-    svg += bar(x, yAi - gap, yAll, "var(--voice)", true);
+    // Stacked parts with a 2px gap between them; the top one gets rounded corners.
+    const parts = [[d.ai, "var(--ai)"], [d.voice, "var(--voice)"], [d.master, "var(--master)"]].filter(([v]) => v > 0);
+    let base = 0;
+    parts.forEach(([v, color], k) => {
+      svg += bar(x, y(base) - (k ? 2 : 0), y(base + v), color, k === parts.length - 1);
+      base += v;
+    });
     if (i % 5 === 4 || i === days.length - 1) svg += `<text class="axis" x="${x + bw / 2}" y="${H - 8}" text-anchor="middle">${d.day.slice(5)}</text>`;
     svg += `<rect class="hit" data-i="${i}" x="${L + i * slot}" y="${T}" width="${slot}" height="${H - T - B}"/>`;
   });
@@ -120,7 +125,7 @@ function renderChart(days) {
     r.addEventListener("mousemove", (e) => {
       const d = days[+r.dataset.i];
       tip.hidden = false;
-      tip.innerHTML = `<b>${d.day}</b><br>AI ${usd(d.ai)} · voice ${usd(d.voice)}<br>Total ${usd(d.ai + d.voice)}<br>${d.sessions} conversations · ${d.steps} requests`;
+      tip.innerHTML = `<b>${d.day}</b><br>DeepSeek AI ${usd(d.ai)} · DeepSeek voice ${usd(d.voice)}<br>GPT voice ${usd(d.master)} (${d.masterTurns} responses)<br>Total ${usd(dayTotal(d))}<br>${d.sessions} conversations · ${d.steps} DeepSeek requests`;
       tip.style.left = Math.min(innerWidth - 200, e.clientX + 12) + "px";
       tip.style.top = e.clientY + 12 + "px";
     });
@@ -134,16 +139,16 @@ function niceMax(v) {
 
 function renderDayTable(days) {
   $("dayTable").innerHTML =
-    `<tr><th>Day</th><th class="num">AI</th><th class="num">Voice</th><th class="num">Total</th><th class="num">Conversations</th><th class="num">Requests</th><th class="num">Tokens</th><th class="num">Errors</th></tr>` +
-    [...days].reverse().map((d) => `<tr><td>${d.day}</td><td class="num">${usd(d.ai)}</td><td class="num">${usd(d.voice)}</td><td class="num">${usd(d.ai + d.voice)}</td><td class="num">${d.sessions}</td><td class="num">${d.steps}</td><td class="num">${tok(d.tokens)}</td><td class="num">${d.errors}</td></tr>`).join("");
+    `<tr><th>Day</th><th class="num">DeepSeek AI</th><th class="num">DeepSeek voice</th><th class="num">GPT voice</th><th class="num">Total</th><th class="num">Conversations</th><th class="num">DeepSeek requests</th><th class="num">GPT responses</th><th class="num">Tokens</th><th class="num">Errors</th></tr>` +
+    [...days].reverse().map((d) => `<tr><td>${d.day}</td><td class="num">${usd(d.ai)}</td><td class="num">${usd(d.voice)}</td><td class="num">${usd(d.master)}</td><td class="num">${usd(dayTotal(d))}</td><td class="num">${d.sessions}</td><td class="num">${d.steps}</td><td class="num">${d.masterTurns}</td><td class="num">${tok(d.tokens)}</td><td class="num">${d.errors}</td></tr>`).join("");
 }
 
 function renderSessions(list) {
   const t = $("sessions");
   if (!list.length) return void (t.innerHTML = `<tr><td class="muted">No conversations yet.</td></tr>`);
   t.innerHTML =
-    `<tr><th>Last activity</th><th>First message</th><th class="num">Requests</th><th class="num">AI</th><th class="num">Voice</th><th></th></tr>` +
-    list.map((s) => `<tr data-id="${esc(s.id)}" class="${s.id === selected ? "sel" : ""}"><td>${time(s.last)}</td><td class="title">${esc(s.title || "—")}</td><td class="num">${s.steps}</td><td class="num">${usd(s.ai)}</td><td class="num">${usd(s.voice)}</td><td>${s.errors ? `<span class="dot" title="errors">${s.errors}</span>` : ""}${s.country ? ` <span class="muted">${esc(s.country)}</span>` : ""}</td></tr>`).join("");
+    `<tr><th>Last activity</th><th>Mode</th><th>First message</th><th class="num" title="DeepSeek requests / GPT responses">Requests</th><th class="num">DeepSeek</th><th class="num">GPT</th><th class="num">Total</th><th></th></tr>` +
+    list.map((s) => `<tr data-id="${esc(s.id)}" class="${s.id === selected ? "sel" : ""}"><td>${time(s.last)}</td><td><span class="mode ${s.mode === "dual" ? "dual" : ""}">${s.mode === "dual" ? "dual" : "DeepSeek"}</span></td><td class="title">${esc(s.title || "—")}</td><td class="num">${s.steps}${s.masterTurns ? " / " + s.masterTurns : ""}</td><td class="num">${usd(s.ai + s.voice)}</td><td class="num">${s.master ? usd(s.master) : "—"}</td><td class="num">${usd(s.ai + s.voice + s.master)}</td><td>${s.errors ? `<span class="dot" title="errors">${s.errors}</span>` : ""}${s.country ? ` <span class="muted">${esc(s.country)}</span>` : ""}</td></tr>`).join("");
   t.querySelectorAll("tr[data-id]").forEach((tr) => tr.addEventListener("click", () => {
     selected = tr.dataset.id;
     shownSteps = -1;
@@ -161,47 +166,46 @@ async function loadSession(id) {
   renderDetail(data.steps);
 }
 
-// One conversation: replies (each starts with the user's words), each made of AI steps.
-// A step shows what the AI said and each tool call, with the result the browser sent back
-// (found in the next step's input). The last calls of a reply may have no result sent back.
-function renderDetail(steps) {
+// One conversation as a timeline, in the order things happened. Each reply starts with what the
+// student said. In dual mode, GPT voice responses (purple) and DeepSeek drawing requests (blue)
+// interleave: GPT asks for a drawing, DeepSeek draws it in stages, each stage reaches GPT as a
+// board update, GPT explains it with the pointer.
+// A DeepSeek step shows what it said and each tool call, with the result the browser sent back
+// (found in the next DeepSeek step's input). The last calls of a reply may have no result.
+const isMaster = (s) => s.kind === "master";
+const sec = (ms) => (ms / 1000).toFixed(1) + " s";
+
+function renderDetail(raw) {
+  const steps = [...raw].sort((a, b) => a.t - b.t);
   const results = new Map();
   for (const s of steps) for (const m of s.input ?? []) if (m.role === "tool") results.set(m.id, m.content);
-  const total = steps.reduce((a, s) => a + (s.cost || 0), 0);
-  let html = `<h2>Conversation</h2><div class="muted">${steps.length} AI requests · AI cost ${usd(total)} · started ${steps[0] ? time(steps[0].t) : ""}</div>`;
+  const ds = steps.filter((s) => !isMaster(s)), gpt = steps.filter(isMaster);
+  const dsCost = ds.reduce((a, s) => a + (s.cost || 0), 0), gptCost = gpt.reduce((a, s) => a + (s.cost || 0), 0);
+  const firsts = gpt.map((s) => s.firstAudioMs).filter((v) => v != null);
+  const draws = ds.filter((s) => (s.input ?? []).some((m) => m.content?.startsWith("[Master]"))).length;
+  const t0 = steps[0]?.t ?? 0;
+  const span = steps.length ? Math.max(...steps.map((s) => s.t + (s.ms || 0))) - t0 : 0;
+  const errors = steps.filter((s) => s.error).length;
+  let html = `<h2>Conversation</h2><div class="muted">started ${steps[0] ? time(t0) : ""} · ${sec(span)} from first to last step</div>` +
+    `<div class="summary">` +
+    `<span>Total <b>${usd(dsCost + gptCost)}</b></span>` +
+    (gpt.length ? `<span>GPT voice <b>${usd(gptCost)}</b> · ${gpt.length} responses${firsts.length ? ` · voice starts after ${sec(firsts.reduce((a, b) => a + b, 0) / firsts.length)} on average` : ""}</span>` : "") +
+    `<span>DeepSeek <b>${usd(dsCost)}</b> · ${ds.length} requests${draws ? ` for ${draws} drawing${draws > 1 ? "s" : ""}` : ""}</span>` +
+    (errors ? `<span class="error">${errors} with errors</span>` : "") +
+    `</div>`;
+  let open = false;
   steps.forEach((s, i) => {
-    const user = (s.input ?? []).filter((m) => m.role === "user");
-    const words = user.filter((m) => !m.content.startsWith("["));
-    if (words.length) html += `<div class="reply">` + words.map((m) => `<div class="userMsg">${esc(m.content)}</div>`).join("");
-    for (const m of user.filter((m) => m.content.startsWith("["))) html += `<div class="muted" style="margin:4px 2px">${esc(m.content.slice(0, 200))}</div>`;
-    const u = s.usage;
-    const tags = [
-      s.error && `<span class="tag err">${esc(s.error.slice(0, 160))}</span>`,
-      s.interrupted && `<span class="tag warn">interrupted</span>`,
-      s.finish === "length" && `<span class="tag warn">cut off (too long)</span>`,
-    ].filter(Boolean).join(" ");
-    html += `<div class="step"><div class="stepHead"><b>Step ${i + 1}</b><span>${clock(s.t)}</span>` +
-      `<span>${s.firstMs != null ? `first token ${(s.firstMs / 1000).toFixed(1)} s · ` : ""}${(s.ms / 1000).toFixed(1)} s</span>` +
-      (u ? `<span>${tok(u.hit + u.miss)} in (${tok(u.hit)} cached) · ${tok(u.out)} out</span>` : "") +
-      `<span>${usd(s.cost || 0)}</span>${tags}</div>`;
-    if (s.output?.content) html += `<div class="said">${esc(s.output.content)}</div>`;
-    // The app ends a reply on a "final" point only when every call in that message worked.
-    const endedOk = (s.output?.tool_calls ?? []).some((c) => /"final"\s*:\s*true/.test(c.arguments)) &&
-      !(s.output.tool_calls ?? []).some((c) => results.has(c.id));
-    (s.output?.tool_calls ?? []).forEach((c, j) => {
-      const key = `${i}:${j}`;
-      let args = null;
-      try { args = JSON.parse(c.arguments); } catch {}
-      const res = results.get(c.id);
-      const bad = res != null && /^Error|errors when it runs|Problem:|Not run/.test(res);
-      html += `<div class="call${openCalls.has(key) ? " open" : ""}" data-key="${key}">` +
-        `<div class="callHead"><span class="callName">${esc(c.name)}</span><span class="callSum">${esc(summary(c.name, args, c.arguments))}</span></div>` +
-        `<div class="result ${res == null ? (endedOk ? "" : "none") : bad ? "bad" : ""}">${res == null ? (endedOk ? "↳ done (the reply ended here, so no result was sent back)" : "↳ no result sent back (the reply ended, or it was interrupted)") : "↳ " + esc(res.length > 600 ? res.slice(0, 600) + " …" : res)}</div>` +
-        `<div class="callBody">${body(c.name, args, c.arguments, key)}</div></div>`;
-    });
-    html += `</div>`;
-    if (steps[i + 1]?.input?.some((m) => m.role === "user" && !m.content.startsWith("[")) || i === steps.length - 1) html += `</div>`;
+    const inputs = (s.input ?? []).filter((m) => m.role === "user");
+    // The student's own words open a new reply.
+    const words = inputs.filter((m) => !m.content.startsWith("[") || /The student says:/.test(m.content));
+    if (words.length) {
+      if (open) html += `</div>`;
+      html += `<div class="reply">` + words.map((m) => `<div class="userMsg">${esc(m.content.replace(/^[\s\S]*The student says: /, ""))}</div>`).join("");
+      open = true;
+    }
+    html += isMaster(s) ? masterStep(s, i, t0) : deepseekStep(s, i, t0, inputs, results);
   });
+  if (open) html += `</div>`;
   const el = $("detail");
   el.innerHTML = html;
   el.querySelectorAll(".callHead").forEach((h) => h.addEventListener("click", () => {
@@ -220,14 +224,92 @@ function renderDetail(steps) {
   }));
 }
 
+// What started a step, other than the student's words: board updates, the student's actions on
+// the board, automatic nudges, the drawing task GPT gave.
+function triggers(inputs) {
+  return inputs.map((m) => {
+    const c = m.content;
+    const board = c.match(/^\[Board:[^\]]*\]\n?([\s\S]*?)(\n\nThe student says:|\n\[Automatic|$)/);
+    if (board) return `<div class="trigger student">✋ ${esc(board[1].trim())}</div>`;
+    if (/The student says:/.test(c) || !c.startsWith("[")) return "";
+    if (c.startsWith("[Board update]")) return `<div class="trigger board">${esc(c.replace(/\[Board update\] /g, "▸ "))}</div>`;
+    if (c.startsWith("[Master]")) return `<div class="trigger task">✏️ Task from GPT: ${esc(c.slice(9))}</div>`;
+    if (c.startsWith("[Context")) return `<div class="trigger">↺ Connected with the lesson so far (${c.split("\n").length - 1} lines of context)</div>`;
+    return `<div class="trigger">⚙ ${esc(c.slice(0, 300))}</div>`;
+  }).join("");
+}
+
+function head(s, t0, who, extra) {
+  return `<div class="stepHead"><span class="who">${who}</span><span>${clock(s.t)} · +${sec(s.t - t0)}</span>${extra}</div>`;
+}
+
+function masterStep(s, i, t0) {
+  const u = s.usage;
+  const why = { afterPoint: "after a point", continue: "asked to continue" }[s.why] ?? "";
+  const tags = [
+    s.error && `<span class="tag err">${esc(s.error.slice(0, 160))}</span>`,
+    s.status && !/^completed/.test(s.status) && `<span class="tag warn">${esc(s.status)}</span>`,
+  ].filter(Boolean).join(" ");
+  let html = `<div class="step master">` + head(s, t0, "GPT voice",
+    (why ? `<span>${why}</span>` : "") +
+    `<span>${s.firstAudioMs != null ? `voice after ${sec(s.firstAudioMs)} · ` : ""}${s.ms != null ? sec(s.ms) : ""}</span>` +
+    (u ? `<span title="in: text ${u.text}, audio ${u.audio}, image ${u.image} (${u.cached} cached) · out: text ${u.textOut}, audio ${u.audioOut}">${tok(u.text + u.audio + u.image)} in (${tok(u.cached)} cached, ${tok(u.audio)} audio) · ${tok(u.textOut + u.audioOut)} out (${tok(u.audioOut)} audio)</span>` : "") +
+    `<span>${usd(s.cost || 0)}</span>${tags}`);
+  html += triggers((s.input ?? []).filter((m) => m.role === "user"));
+  if (s.said) html += `<div class="said">${esc(s.said)}</div>`;
+  (s.calls ?? []).forEach((c, j) => {
+    let args = null;
+    try { args = JSON.parse(c.arguments); } catch {}
+    const bad = /^Error/.test(c.result ?? "");
+    html += callBlock(`m${i}:${j}`, c.name, args, c.arguments, `<div class="result ${bad ? "bad" : ""}">↳ ${esc(c.result ?? "")}</div>`);
+  });
+  return html + `</div>`;
+}
+
+function deepseekStep(s, i, t0, inputs, results) {
+  const u = s.usage;
+  const tags = [
+    s.error && `<span class="tag err">${esc(s.error.slice(0, 160))}</span>`,
+    s.interrupted && `<span class="tag warn">interrupted</span>`,
+    s.finish === "length" && `<span class="tag warn">cut off (too long)</span>`,
+  ].filter(Boolean).join(" ");
+  let html = `<div class="step ${s.mode === "draw" ? "draw" : "chat"}">` + head(s, t0, s.mode === "draw" ? "DeepSeek · drawing" : "DeepSeek",
+    `<span>${s.firstMs != null ? `first token ${sec(s.firstMs)} · ` : ""}${sec(s.ms)}</span>` +
+    (u ? `<span>${tok(u.hit + u.miss)} in (${tok(u.hit)} cached) · ${tok(u.out)} out</span>` : "") +
+    `<span>${usd(s.cost || 0)}</span>${tags}`);
+  html += triggers(inputs);
+  if (s.output?.content) html += `<div class="said">${esc(s.output.content)}</div>`;
+  // The app ends a reply on a "final" point (or the drawer's "done" call) only when every call worked.
+  const endedOk = (s.output?.tool_calls ?? []).some((c) => /"(final|done)"\s*:\s*true/.test(c.arguments)) &&
+    !(s.output.tool_calls ?? []).some((c) => results.has(c.id));
+  (s.output?.tool_calls ?? []).forEach((c, j) => {
+    let args = null;
+    try { args = JSON.parse(c.arguments); } catch {}
+    const res = results.get(c.id);
+    const bad = res != null && /^Error|errors when it runs|Problem:|Not run/.test(res);
+    html += callBlock(`${i}:${j}`, c.name, args, c.arguments,
+      `<div class="result ${res == null ? (endedOk ? "" : "none") : bad ? "bad" : ""}">${res == null ? (endedOk ? "↳ done (the reply ended here, so no result was sent back)" : "↳ no result sent back (the reply ended, or it was interrupted)") : "↳ " + esc(res.length > 600 ? res.slice(0, 600) + " …" : res)}</div>`);
+  });
+  return html + `</div>`;
+}
+
+function callBlock(key, name, args, raw, result) {
+  return `<div class="call${openCalls.has(key) ? " open" : ""}" data-key="${key}">` +
+    `<div class="callHead"><span class="callName">${esc(name)}</span><span class="callSum">${esc(summary(name, args, raw))}</span></div>` +
+    result + `<div class="callBody">${body(name, args, raw)}</div></div>`;
+}
+
 // Papers can't load anything from the network here either.
 const CSP = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: blob:; font-src data:">`;
 
 function summary(name, a, raw) {
   if (!a) return "(arguments not valid JSON: " + raw.length + " characters)";
-  if (name === "point") return `${a.effect ?? ""} ${a.selector ?? (a.region ? JSON.stringify(a.region) : "")}${a.label ? ` [${a.label}]` : ""}${a.final ? " · final" : ""} — “${a.say ?? ""}”`;
-  if (name === "write_file") return `${a.path} · ${String(a.content ?? "").split("\n").length} lines`;
-  if (name === "edit_file") return `${a.path} · “${String(a.old_string ?? "").slice(0, 60)}” → “${String(a.new_string ?? "").slice(0, 60)}”`;
+  if (name === "point") return `${a.path ? a.path + " · " : ""}${a.effect ?? ""} ${a.selector ?? (a.region ? JSON.stringify(a.region) : "")}${a.label ? ` [${a.label}]` : ""}${a.final ? " · final" : ""}${a.say ? ` — “${a.say}”` : ""}`;
+  if (name === "draw") return a.task ?? "";
+  if (name === "stay_quiet") return "(said nothing)";
+  const stage = a.stage ? ` — ${a.stage}` : "", done = a.done ? " · done" : "";
+  if (name === "write_file") return `${a.path} · ${String(a.content ?? "").split("\n").length} lines${done}${stage}`;
+  if (name === "edit_file") return a.stage ? `${a.path}${done}${stage}` : `${a.path} · “${String(a.old_string ?? "").slice(0, 60)}” → “${String(a.new_string ?? "").slice(0, 60)}”`;
   return a.path ?? raw.slice(0, 100);
 }
 

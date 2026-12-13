@@ -40,6 +40,9 @@ export function createMaster(deps) {
   let wantResponse = false; // ask for one as soon as the current one is done
   let calls = []; // tool calls of the current response: promises of { follow }
   const updates = []; // board updates not yet sent
+  // For the admin page: what was sent since the last response, and the response being made.
+  const inputs = [];
+  let cur = null;
   let flushTimer = null;
   let bubble = null; // the chat bubble of the response being spoken
   // Walking through a paper: after the sentence about a pointed part, the master is asked to point
@@ -99,7 +102,10 @@ export function createMaster(deps) {
     sock?.close();
   }
 
-  const addItem = (text) => send({ type: "conversation.item.create", item: { type: "message", role: "user", content: [{ type: "input_text", text }] } });
+  function addItem(text) {
+    inputs.push({ content: text });
+    send({ type: "conversation.item.create", item: { type: "message", role: "user", content: [{ type: "input_text", text }] } });
+  }
 
   function requestResponse(why = null) {
     nextKind = why;
@@ -177,18 +183,21 @@ export function createMaster(deps) {
         bubble = null;
         kind = nextKind;
         nextKind = null;
+        cur = { t: Date.now(), model, why: kind ?? undefined, input: inputs.splice(0), said: "", calls: [] };
         break;
       case "response.output_audio.delta":
+        if (cur) cur.firstAudioMs ??= Date.now() - cur.t;
         playChunk(ev.item_id, ev.delta);
         break;
       case "response.output_audio_transcript.delta":
       case "response.output_text.delta":
+        if (cur) cur.said += ev.delta;
         bubble ??= deps.addMsg("tutor");
         bubble.textContent += ev.delta;
         bubble.parentElement.scrollTop = bubble.parentElement.scrollHeight;
         break;
       case "response.function_call_arguments.done":
-        calls.push(runCall(ev.call_id, ev.name, ev.arguments));
+        calls.push(runCall(ev.call_id, ev.name, ev.arguments, cur));
         break;
       case "response.done":
         onResponseDone(ev.response);
@@ -201,7 +210,14 @@ export function createMaster(deps) {
         clearTimeout(flushTimer);
         break;
       case "conversation.item.input_audio_transcription.completed":
-        if (ev.transcript?.trim()) { deps.addMsg("user", ev.transcript.trim()); deps.onUserSpoke(); }
+        if (ev.transcript?.trim()) {
+          deps.addMsg("user", ev.transcript.trim());
+          deps.onUserSpoke();
+          // Usually arrives just after the response it started has begun.
+          const said = { content: "(spoken) " + ev.transcript.trim() };
+          if (cur && !cur.input.length && Date.now() - cur.t < 8000) cur.input.push(said);
+          else inputs.push(said);
+        }
         break;
       case "error":
         if (!/no active response|cancel/i.test(ev.error?.message ?? "")) {
@@ -223,13 +239,18 @@ export function createMaster(deps) {
       stats.cached += i.cached_tokens ?? 0;
       stats.audioOut += o.audio_tokens ?? 0;
       deps.onCost(usd);
-      if (usd > 0) deps.api("/api/realtime", { action: "usage", usd }).catch(() => {});
     }
     if (r?.status === "failed") console.warn("realtime response failed", r.status_details);
+    const turn = cur;
+    cur = null;
     const pending = calls;
     calls = [];
     const results = await Promise.all(pending);
     responding = false;
+    if (turn) {
+      const detail = r?.status_details;
+      deps.api("/api/realtime", { action: "turn", turn: { ...turn, ms: Date.now() - turn.t, status: (r?.status ?? "") + (detail?.reason ? ` (${detail.reason})` : ""), usage: r?.usage, error: r?.status === "failed" ? JSON.stringify(detail?.error ?? detail ?? "").slice(0, 300) : undefined } }).catch(() => {});
+    }
     if (wantResponse) return requestResponse(nextKind);
     if (results.some((x) => x.follow)) return requestResponse(results.some((x) => x.pointed) ? "afterPoint" : null);
     if (updates.length) return flushUpdates();
@@ -243,7 +264,7 @@ export function createMaster(deps) {
   }
 
   // ---------- the master's tools ----------
-  async function runCall(callId, name, argText) {
+  async function runCall(callId, name, argText, turn) {
     let args = {};
     try { args = JSON.parse(argText || "{}"); } catch {}
     let output, follow = true, image = null, pointed = false;
@@ -268,6 +289,7 @@ export function createMaster(deps) {
       follow = false;
     } else output = `Error: unknown tool ${name}.`;
     send({ type: "conversation.item.create", item: { type: "function_call_output", call_id: callId, output } });
+    turn?.calls.push({ name, arguments: argText, result: output });
     if (image) send({ type: "conversation.item.create", item: { type: "message", role: "user", content: [{ type: "input_text", text: `[Automatic: the screenshot of ${args.path} you asked for]` }, { type: "input_image", image_url: image }] } });
     return { follow, pointed };
   }

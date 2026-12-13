@@ -2,10 +2,11 @@
 // realtime model; DeepSeek draws for it (api/chat.js, mode "draw").
 // { action: "session", model }  → a short-lived key for the browser's WebSocket to OpenAI, with
 //                                  the master's instructions and tools already set on the session.
-// { action: "usage", usd }       → records the cost of one master response (admin page).
+// { action: "turn", turn }       → records one master response for the admin page (its cost is
+//                                  worked out here from its token usage).
 // The OpenAI key stays on the server (OPENAI_API_KEY).
 
-import { REALTIME_PRICES, recordMaster, overLimit, accessOk, validSession } from "./_lib.js";
+import { REALTIME_PRICES, realtimeCost, recordMaster, overLimit, accessOk, validSession } from "./_lib.js";
 
 const MODELS = Object.keys(REALTIME_PRICES);
 const DEFAULT_MODEL = MODELS.includes(process.env.REALTIME_MODEL) ? process.env.REALTIME_MODEL : "gpt-realtime";
@@ -70,6 +71,39 @@ const TOOLS = [
   },
 ];
 
+// A master response as the browser reports it, checked and cut to size.
+const str = (v, n) => (typeof v === "string" ? v.slice(0, n) : "");
+const num = (v) => (Number.isFinite(+v) && +v >= 0 ? +v : null);
+function cleanTurn(t) {
+  if (!t || typeof t !== "object") return null;
+  const model = MODELS.includes(t.model) ? t.model : DEFAULT_MODEL;
+  const u = t.usage && typeof t.usage === "object" ? t.usage : null;
+  const i = u?.input_token_details ?? {}, c = i.cached_tokens_details ?? {}, o = u?.output_token_details ?? {};
+  const usage = u && {
+    text: num(i.text_tokens) ?? 0, audio: num(i.audio_tokens) ?? 0, image: num(i.image_tokens) ?? 0, cached: num(i.cached_tokens) ?? 0,
+    textOut: num(o.text_tokens) ?? 0, audioOut: num(o.audio_tokens) ?? 0,
+  };
+  const cost = u ? realtimeCost(model, {
+    input_token_details: { text_tokens: usage.text, audio_tokens: usage.audio, image_tokens: usage.image, cached_tokens: usage.cached, cached_tokens_details: { text_tokens: num(c.text_tokens) ?? 0, audio_tokens: num(c.audio_tokens) ?? 0, image_tokens: num(c.image_tokens) ?? 0 } },
+    output_token_details: { text_tokens: usage.textOut, audio_tokens: usage.audioOut },
+  }) : 0;
+  return {
+    kind: "master",
+    model,
+    t: num(t.t) ?? Date.now(),
+    ms: num(t.ms),
+    firstAudioMs: num(t.firstAudioMs),
+    status: str(t.status, 40),
+    why: str(t.why, 40) || undefined,
+    error: str(t.error, 300) || undefined,
+    input: (Array.isArray(t.input) ? t.input : []).slice(0, 20).map((m) => ({ role: "user", content: str(m?.content, 4000) })),
+    said: str(t.said, 4000),
+    calls: (Array.isArray(t.calls) ? t.calls : []).slice(0, 10).map((k) => ({ name: str(k?.name, 40), arguments: str(k?.arguments, 4000), result: str(k?.result, 1000) })),
+    usage,
+    cost,
+  };
+}
+
 const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 
 export async function POST(request) {
@@ -78,9 +112,11 @@ export async function POST(request) {
   try { body = JSON.parse(await request.text()); } catch { return new Response("bad json", { status: 400 }); }
   const session = validSession(body?.session);
 
-  if (body?.action === "usage") {
-    await recordMaster(session, Number(body.usd)).catch((e) => console.error("record:", e.message));
-    return json({ ok: true });
+  if (body?.action === "turn") {
+    const turn = cleanTurn(body.turn);
+    if (!turn) return new Response("bad turn", { status: 400 });
+    await recordMaster(session, turn, request.headers.get("x-vercel-ip-country") || "").catch((e) => console.error("record:", e.message));
+    return json({ ok: true, cost: turn.cost });
   }
 
   if (body?.action !== "session") return new Response("unknown action", { status: 400 });

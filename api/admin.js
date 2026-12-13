@@ -23,6 +23,8 @@ export async function GET(request) {
         dailyLimit: Number(process.env.DAILY_LIMIT_USD) || null,
         accessCode: !!process.env.ACCESS_CODE,
         mock: process.env.MOCK === "1",
+        master: !!process.env.OPENAI_API_KEY,
+        masterModel: process.env.REALTIME_MODEL || "gpt-realtime",
       },
       days: await days(30),
       sessions: await sessions(100),
