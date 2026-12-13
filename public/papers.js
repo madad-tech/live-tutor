@@ -135,7 +135,7 @@ const css=document.createElement("style");css.textContent="[data-lt-drag]{cursor
 (document.head||document.documentElement).append(css);
 const num=(e,a)=>{const v=e.getAttribute(a);return v==null||v===""?null:Number(v)};
 const isSvg=e=>e instanceof SVGElement&&e.ownerSVGElement;
-const getPos=e=>{if(isSvg(e)){const t=e.tagName.toLowerCase();if(t==="circle"||t==="ellipse")return[+e.getAttribute("cx")||0,+e.getAttribute("cy")||0,"c"];if(e.hasAttribute("x")&&t!=="g"&&t!=="svg")return[+e.getAttribute("x")||0,+e.getAttribute("y")||0,"xy"]}return[+(e.dataset.ltX||0),+(e.dataset.ltY||0),"t"]};
+const getPos=e=>{if(isSvg(e)){const t=e.tagName.toLowerCase();if(t==="circle"||t==="ellipse")return[+e.getAttribute("cx")||0,+e.getAttribute("cy")||0,"c"];if(e.hasAttribute("x")&&t!=="g"&&t!=="svg")return[+e.getAttribute("x")||0,+e.getAttribute("y")||0,"xy"]}/* the page's own script may have moved it: start from its current translate */const m=isSvg(e)?/translate\\(\\s*([-\\d.e]+)(?:[\\s,]+([-\\d.e]+))?/.exec(e.getAttribute("transform")||""):null;if(m)return[+m[1],+(m[2]||0),"t"];if(!isSvg(e)&&e.style.translate){const q=e.style.translate.split(/\\s+/).map(parseFloat);return[q[0]||0,q[1]||0,"t"]}return[+(e.dataset.ltX||0),+(e.dataset.ltY||0),"t"]};
 const setPos=(e,x,y,k)=>{if(k==="c"){e.setAttribute("cx",x);e.setAttribute("cy",y)}else if(k==="xy"){e.setAttribute("x",x);e.setAttribute("y",y)}else{e.dataset.ltX=x;e.dataset.ltY=y;if(isSvg(e))e.setAttribute("transform","translate("+x+" "+y+")");else e.style.translate=x+"px "+y+"px"}};
 const toUser=(e,cx,cy)=>{if(!isSvg(e))return[cx,cy];const s=e.ownerSVGElement,m=s.getScreenCTM();if(!m)return[cx,cy];const p=s.createSVGPoint();p.x=cx;p.y=cy;const q=p.matrixTransform(m.inverse());return[q.x,q.y]};
 let drag=null;
@@ -253,7 +253,7 @@ function composeFrames(caps, times) {
 }
 
 // Problems found by running the page, as text to add to a tool result ("" when none).
-async function pageProblems(content) {
+export async function pageProblems(content) {
   try {
     const { errors } = await inspectPage(content, "lt-errors");
     return errors.length ? `\nThe page has errors when it runs:\n- ${errors.join("\n- ")}` : "";
@@ -324,7 +324,7 @@ export const tools = {
   async write_file({ path, content }) {
     path = normPath(path);
     if (!path) return { text: "Error: path is required." };
-    if (typeof content !== "string") return { text: "Error: content must be a string." };
+    if (typeof content !== "string") return { text: "Error: content is missing. write_file needs the complete HTML page in content (write content before stage). Nothing was written." };
     if (!/\.html?$/.test(path)) return { text: "Error: papers are HTML pages; use a path ending in .html." };
     if (content.trim().length < 80 || !/<[a-z!]/i.test(content)) return { text: "Error: content must be the complete HTML page, written out in full. (Pages from earlier replies are not shown in the conversation to save space; that doesn't mean they can be referred to.) Nothing was written." };
     if (content.length > 400_000) return { text: "Error: file too large (max 400 KB)." };

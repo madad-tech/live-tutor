@@ -3,7 +3,7 @@
 // like a coding agent: write_file, read_file, edit_file, view_file. The tools run here,
 // in the browser, and you watch each paper being written live.
 import { createMaster } from "./master.js";
-import { runTool, listFiles, getFile, getActive, setActive, onPapersChange, paperDoc, partialJsonString, countMatches, forgetReads, exportPapers, importPapers, paperImage, emptySpots, setBoardCapture } from "./papers.js";
+import { runTool, listFiles, getFile, getActive, setActive, onPapersChange, paperDoc, partialJsonString, countMatches, forgetReads, exportPapers, importPapers, paperImage, emptySpots, setBoardCapture, pageProblems } from "./papers.js";
 
 const $ = (id) => document.getElementById(id);
 const avatarBox = $("avatarBox");
@@ -711,7 +711,9 @@ async function runCall(t, call) {
     // An edit that adds no new part (styling, a script, a fix) is nothing new to explain.
     if (name === "edit_file" && !fresh.length) return;
     const stage = typeof args.stage === "string" ? args.stage.trim() : "";
-    master.boardUpdate(`[Board update] ${args.path}: ${stage || (name === "write_file" ? "new paper" : "changed")}${fresh.length ? ` (new ids: ${fresh.map((id) => "#" + id).join(", ")})` : ""}`);
+    // A stage whose script fails may not show at all: say so, so the master doesn't present it.
+    const broken = call.result.text.includes("The page has errors") ? " (Warning: the page has script errors right now, so this part may not show or work yet. The drawing assistant is fixing it: don't present it as working.)" : "";
+    master.boardUpdate(`[Board update] ${args.path}: ${stage || (name === "write_file" ? "new paper" : "changed")}${fresh.length ? ` (new ids: ${fresh.map((id) => "#" + id).join(", ")})` : ""}${broken}`);
   }
 }
 const pageIds = (html) => [...new Set([...(html ?? "").matchAll(/\bid\s*=\s*["']([^"']+)["']/g)].map((m) => m[1]))];
@@ -989,9 +991,18 @@ async function runDrawQueue() {
     const t = await ask(task, { worker: true });
     if (!t) continue;
     const papers = [...t.touched];
+    // Check the finished papers: the master must not tell the student a broken page works.
+    let problems = "";
+    for (const p of papers) {
+      const content = getFile(p);
+      const pr = content ? await pageProblems(content) : "";
+      if (pr) problems += `\n${p}:${pr}`;
+    }
     master.boardUpdate(t.error
       ? `[Board update] The drawing assistant failed: ${t.error}`
-      : `[Board update] Finished drawing${papers.length ? " " + papers.join(", ") : ""}. Everything for this request is on the board now.`);
+      : problems
+        ? `[Board update] Finished drawing ${papers.join(", ")}, but it still has script errors, so parts may not show or work:${problems}\nTell the student briefly that something went wrong, and call draw to fix it (say what is broken).`
+        : `[Board update] Finished drawing${papers.length ? " " + papers.join(", ") : ""}. Everything for this request is on the board now, with no script errors.`);
   }
   drawing = false;
 }
@@ -1006,7 +1017,7 @@ const master = createMaster({
     if (!v) lastSpokeAt = Date.now();
     updateStatus();
   },
-  draw(task) { drawQueue.push(task); runDrawQueue(); },
+  draw(task) { const busy = drawing; drawQueue.push(task); runDrawQueue(); return busy; },
   async point(args) {
     // Like the point tool, without a sentence: the master speaks it itself.
     const { path, selector, region, effect = "highlight", label } = args ?? {};
@@ -1018,6 +1029,9 @@ const master = createMaster({
       const n = await countMatches(path, selector);
       if (n < 0) return { text: `Error: "${selector}" is not a valid CSS selector.` };
       if (n === 0) return { text: `Error: nothing in ${path} matches "${selector}". Use an id from the board updates.` };
+      // An empty stage spot shows nothing yet: pointing at it would describe what isn't there.
+      const id = selector.trim().match(/^#([\w-]+)$/)?.[1];
+      if (id && (await emptySpots(path)).includes(id)) return { text: `Error: #${id} is still empty: it hasn't been drawn yet. Point at a part that is on the board, or wait for its board update.` };
       target = { selector };
     } else return { text: "Error: give a selector (\"#id\") or a region." };
     pointHold = Date.now() + 4000;

@@ -271,8 +271,10 @@ export function createMaster(deps) {
     if (name === "draw") {
       if (typeof args.task !== "string" || !args.task.trim()) output = "Error: task is required.";
       else {
-        deps.draw(args.task.trim());
-        output = "The assistant is drawing now. If you haven't said anything yet, say one short sentence, then stop: wait for the [Board update] messages and explain each part when it arrives.";
+        const queued = deps.draw(args.task.trim());
+        output = queued
+          ? "Queued: the assistant is still drawing your previous request, and this task runs after it. Don't ask again for parts of the previous request: their board updates are still coming. Say nothing now."
+          : "The assistant is drawing now. If you haven't said anything yet, say one short sentence, then stop: wait for the [Board update] messages and explain each part when it arrives.";
         follow = false; // its first board update starts the next response
       }
     } else if (name === "point") {

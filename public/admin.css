@@ -98,3 +98,54 @@ td.title { white-space: normal; max-width: 280px; }
 .callBody iframe { width: 100%; aspect-ratio: 5 / 3; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
 .callBody .row { display: flex; gap: 6px; margin-top: 4px; }
 .tip { position: fixed; pointer-events: none; background: #191919; color: #fff; font-size: 12px; padding: 7px 9px; border-radius: 8px; z-index: 20; line-height: 1.5; font-variant-numeric: tabular-nums; }
+
+/* Timeline graph of one conversation */
+.timeline select { font: inherit; padding: 5px 6px; border-radius: 8px; border: 1px solid var(--line); }
+.tlNow { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 16px; font-size: 12.5px; background: #f6f8fb; border-radius: 10px; padding: 8px 12px; margin-bottom: 8px; min-height: 64px; }
+.tlNow > div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink2); }
+.tlNow > div.live { color: var(--ink); }
+.tlNow > div.live b::after { content: " ●"; color: #e53935; font-size: 10px; }
+.tlNow .tlClock { grid-column: 1 / -1; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
+.tlWrap { display: flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.tlLabels { flex: none; width: 92px; background: #fff; border-right: 1px solid var(--line); font-size: 12px; font-weight: 600; }
+.tlLane { display: flex; align-items: center; padding-left: 8px; box-sizing: border-box; }
+.tlScroll { overflow-x: auto; flex: 1; min-width: 0; }
+.tlScroll svg { display: block; font-size: 12px; cursor: crosshair; }
+.tlGrid { stroke: #eef0f3; }
+.tlAxis { fill: var(--ink2); font-size: 11px; }
+.tlSmall { font-size: 10.5px; fill: var(--ink2); }
+.tlIcon { font-size: 12px; }
+.tlHead { stroke: #e53935; stroke-width: 2; }
+.tlEv { cursor: pointer; transition: opacity .25s; }
+.tlEv text { pointer-events: none; }
+.tlEv.gen rect { fill: #efe3f8; stroke: #c9a3e6; }
+.tlEv.speak rect { fill: #8e44ad; }
+.tlEv.speak text { fill: #fff; }
+.tlEv.dsdraw rect, .tlEv.dschat rect { fill: #e1eefc; stroke: #9cc3f0; }
+.tlEv.dsdraw .first, .tlEv.dschat .first { stroke: #257de0; stroke-dasharray: 2 2; }
+.tlEv.dssay rect { fill: #257de0; }
+.tlEv.dssay text { fill: #fff; }
+.tlEv.say rect { fill: #e3f2fd; stroke: #90caf9; }
+.tlEv.act rect { fill: #fff3e0; stroke: #ffcc80; }
+.tlEv.note rect { fill: #fff8d6; stroke: #f0d66b; }
+.tlEv.nudge circle { fill: #b0b7c3; }
+.tlEv.call circle { fill: #fff; stroke: #8a94a6; }
+.tlEv.paper circle { fill: #fff8d6; stroke: #d39e00; }
+.tlEv.point circle { fill: #fff; stroke: #d39e00; stroke-dasharray: 3 2; }
+.tlEv.bad rect, .tlEv.bad circle { stroke: var(--err); stroke-width: 2; }
+.tlEv:hover rect, .tlEv:hover circle { filter: brightness(.93); }
+.tlLink { fill: none; stroke: #b8c0cc; stroke-width: 1.3; transition: opacity .25s; }
+.tlLink.task { stroke: #8e44ad; stroke-width: 1.8; }
+.tlLink.board { stroke: #d39e00; stroke-width: 1.6; }
+.tlLink.student { stroke: #1e88e5; }
+.future { opacity: .13; }
+.tlKey { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--ink2); margin-top: 8px; }
+.tlKey .k { display: inline-block; width: 12px; height: 9px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+.tlKey .k.say { background: #e3f2fd; border: 1px solid #90caf9; }
+.tlKey .k.act { background: #fff3e0; border: 1px solid #ffcc80; }
+.tlKey .k.gen { background: #efe3f8; border: 1px solid #c9a3e6; }
+.tlKey .k.speak { background: #8e44ad; }
+.tlKey .k.ds { background: #e1eefc; border: 1px solid #9cc3f0; }
+.tlKey .k.paper { background: #fff8d6; border: 1px solid #d39e00; }
+.step.flash { animation: flash 1.6s; }
+@keyframes flash { 0%, 40% { box-shadow: 0 0 0 3px #e53935; } 100% { box-shadow: 0 0 0 3px transparent; } }

@@ -1,5 +1,7 @@
 // Admin page: costs, conversations and every step the agent took (tool calls and their results).
 const $ = (id) => document.getElementById(id);
+import { createTimeline } from "./admin-timeline.js";
+
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const usd = (x) => "$" + (x >= 1 ? x.toFixed(2) : x >= 0.01 ? x.toFixed(3) : x.toFixed(4));
 const tok = (n) => (n >= 1e6 ? (n / 1e6).toFixed(2) + "M" : n >= 1e3 ? Math.round(n / 1e3) + "k" : String(n));
@@ -162,9 +164,28 @@ async function loadSession(id) {
   let data;
   try { data = await get("?view=session&id=" + encodeURIComponent(id)); } catch (e) { return void ($("detail").innerHTML = `<p class="error">${esc(e.message)}</p>`); }
   if (id !== selected || data.steps.length === shownSteps) return;
+  const first = shownSteps === -1;
   shownSteps = data.steps.length;
-  renderDetail(data.steps);
+  const steps = [...data.steps].sort((a, b) => a.t - b.t);
+  const last = steps.length ? Math.max(...steps.map((s) => s.t + (s.ms || 0))) : 0;
+  timeline.show(id, steps, { live: Date.now() - last < 90_000 });
+  renderDetail(steps);
+  if (first) $("timeline").scrollIntoView({ behavior: "smooth", block: "start" });
 }
+
+// The timeline graph above the conversation; clicking an event opens its step in the list.
+const timeline = createTimeline($("timeline"), {
+  onPick(i) {
+    const el = document.querySelector(`#detail .step[data-i="${i}"]`);
+    if (!el) return;
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    el.classList.remove("flash");
+    void el.offsetWidth;
+    el.classList.add("flash");
+  },
+});
+// While following a live conversation, fetch new steps every 2 seconds.
+setInterval(() => { if (selected && timeline.following() && !document.hidden) loadSession(selected); }, 2000);
 
 // One conversation as a timeline, in the order things happened. Each reply starts with what the
 // student said. In dual mode, GPT voice responses (purple) and DeepSeek drawing requests (blue)
@@ -269,7 +290,7 @@ function masterStep(s, i, t0) {
     s.error && `<span class="tag err">${esc(s.error.slice(0, 160))}</span>`,
     s.status && !/^completed/.test(s.status) && `<span class="tag warn">${esc(s.status)}</span>`,
   ].filter(Boolean).join(" ");
-  let html = `<div class="step master">` + head(s, t0, "GPT voice",
+  let html = `<div class="step master" data-i="${i}">` + head(s, t0, "GPT voice",
     (why ? `<span>${why}</span>` : "") +
     `<span>${s.firstAudioMs != null ? `voice after ${sec(s.firstAudioMs)} · ` : ""}${s.ms != null ? sec(s.ms) : ""}</span>` +
     (u ? `<span title="in: text ${u.text}, audio ${u.audio}, image ${u.image} (${u.cached} cached) · out: text ${u.textOut}, audio ${u.audioOut}">${tok(u.text + u.audio + u.image)} in (${tok(u.cached)} cached, ${tok(u.audio)} audio) · ${tok(u.textOut + u.audioOut)} out (${tok(u.audioOut)} audio)</span>` : "") +
@@ -292,7 +313,7 @@ function deepseekStep(s, i, t0, inputs, results) {
     s.interrupted && `<span class="tag warn">interrupted</span>`,
     s.finish === "length" && `<span class="tag warn">cut off (too long)</span>`,
   ].filter(Boolean).join(" ");
-  let html = `<div class="step ${s.mode === "draw" ? "draw" : "chat"}">` + head(s, t0, s.mode === "draw" ? "DeepSeek · drawing" : "DeepSeek",
+  let html = `<div class="step ${s.mode === "draw" ? "draw" : "chat"}" data-i="${i}">` + head(s, t0, s.mode === "draw" ? "DeepSeek · drawing" : "DeepSeek",
     `<span>${s.firstMs != null ? `first token ${sec(s.firstMs)} · ` : ""}${sec(s.ms)}</span>` +
     (u ? `<span>${tok(u.hit + u.miss)} in (${tok(u.hit)} cached) · ${tok(u.out)} out</span>` : "") +
     `<span>${usd(s.cost || 0)}</span>${tags}`);
