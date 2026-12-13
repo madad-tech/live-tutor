@@ -37,7 +37,7 @@ const CSP = `<meta http-equiv="Content-Security-Policy" content="default-src 'no
 // counts elements for a selector, draws pointing effects (spotlight, circle, arrow, underline,
 // glow, label) over the page, and on request copies the page (canvas drawings included) into
 // an SVG <foreignObject> so the parent can turn it into an image.
-const HELPER = `<script>(()=>{const errs=[];
+const HELPER = `<script>(()=>{const errs=[];let rafs=0;{const raf=window.requestAnimationFrame.bind(window);window.requestAnimationFrame=f=>{rafs++;return raf(f)}}
 let tryingControls=false;const report=m=>{errs.push(m);if(!tryingControls)try{parent.postMessage({type:"lt-error",message:String(m).slice(0,200)},"*")}catch(_){}};
 addEventListener("error",e=>{if(e.message)report((tryingControls?"When a control was used: ":"")+e.message+(e.lineno?" (line "+e.lineno+")":""))});
 addEventListener("unhandledrejection",e=>report("Unhandled promise rejection: "+((e.reason&&e.reason.message)||e.reason)));
@@ -91,7 +91,7 @@ return rs.length};
 /* layout check: text that overlaps other text, is hidden under something, or is cut off */
 const layout=()=>{const P=[],T=[],W=innerWidth,H=innerHeight,cs=e=>getComputedStyle(e);
 const vis=e=>{for(let x=e;x&&x.nodeType===1;x=x.parentNode){const s=cs(x);if(s.display==="none"||s.visibility==="hidden"||+s.opacity<0.1)return false}return true};
-const name=(e,t)=>{const s=t.replace(/\\s+/g," ").trim(),i=e.closest("[id]");return '"'+(s.length>40?s.slice(0,38)+"…":s)+'"'+(i?" (in #"+i.id+")":"")};
+const name=(e,t)=>{const s=t.replace(/\\s+/g," ").trim(),i=e.closest("[id]");const r=e.getBoundingClientRect();return '"'+(s.length>40?s.slice(0,38)+"…":s)+'"'+(i?" (in #"+i.id+")":"")+" at x "+Math.round(r.left)+", y "+Math.round(r.top)};
 const desc=z=>z.id?"#"+z.id:z.tagName.toLowerCase()+(z.className&&typeof z.className==="string"?"."+z.className.trim().split(/\\s+/)[0]:"")+(z.closest("[id]")?" in #"+z.closest("[id]").id:"");
 const tw=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let n;
 while((n=tw.nextNode())&&T.length<400){if(!n.textContent.trim())continue;let e=n.parentElement;if(!e||/^(script|style|title|option|textarea|desc|metadata)$/i.test(e.tagName))continue;
@@ -99,36 +99,38 @@ const sv=e.closest("text");if(sv){if(T.some(b=>b.e===sv)||!vis(sv))continue;cons
 if(e.closest("svg")&&!e.closest("foreignObject"))continue;if(!vis(e))continue;const g=document.createRange();g.selectNodeContents(n);for(const r of g.getClientRects())if(r.width>2&&r.height>2)T.push({e,t:n.textContent,r})}
 const area=r=>r.width*r.height,ov=(a,b)=>Math.max(0,Math.min(a.right,b.right)-Math.max(a.left,b.left))*Math.max(0,Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top));
 const add=m=>{if(!P.includes(m))P.push(m)};
-for(let i=0;i<T.length;i++)for(let j=i+1;j<T.length;j++){const a=T[i],b=T[j];if(a.e===b.e||a.e.contains(b.e)||b.e.contains(a.e))continue;if(ov(a.r,b.r)>0.2*Math.min(area(a.r),area(b.r)))add("text "+name(a.e,a.t)+" overlaps text "+name(b.e,b.t))}
+for(let i=0;i<T.length;i++)for(let j=i+1;j<T.length;j++){const a=T[i],b=T[j];if(a.e===b.e||a.e.contains(b.e)||b.e.contains(a.e))continue;if(Math.min(a.r.right,b.r.right)-Math.max(a.r.left,b.r.left)>2&&Math.min(a.r.bottom,b.r.bottom)-Math.max(a.r.top,b.r.top)>2&&ov(a.r,b.r)>0.05*Math.min(area(a.r),area(b.r)))add("text "+name(a.e,a.t)+" overlaps text "+name(b.e,b.t))}
 const paints=z=>{if(z===document.body||z===document.documentElement||/^(svg|g|text|tspan|canvas|foreignObject)$/i.test(z.tagName))return false;const s=cs(z);if(+s.opacity<0.5)return false;
 if(z instanceof SVGElement)return s.fill!=="none"&&!/rgba\\(.*, 0(\\.[0-4]\\d*)?\\)$/.test(s.fill)&&+s.fillOpacity>=0.5&&+s.opacity>=0.5;
 if(/^(IMG|VIDEO|INPUT|BUTTON|SELECT|TEXTAREA)$/.test(z.tagName))return true;const m=s.backgroundColor.match(/rgba?\\(([^)]+)\\)/);if(m){const p=m[1].split(",");if(p.length<4||+p[3]>=0.5)return true}return s.backgroundImage!=="none"};
 for(const b of T){const r=b.r;
 if(r.right>W+3||r.left<-3||r.bottom>H+3||r.top<-3){add("text "+name(b.e,b.t)+" is cut off at the "+(r.right>W+3?"right":r.left<-3?"left":r.bottom>H+3?"bottom":"top")+" edge of the board (1000 x 600)");continue}
 let clip=false;for(let x=b.e instanceof SVGElement?b.e.parentElement:b.e;x&&x!==document.body&&x!==document.documentElement;x=x.parentElement){const s=cs(x);if(s.overflowX!=="visible"||s.overflowY!=="visible"){const c=x.getBoundingClientRect();if(r.right>c.right+3||r.bottom>c.bottom+3||r.left<c.left-3||r.top<c.top-3){add("text "+name(b.e,b.t)+" doesn't fit inside "+desc(x)+" and is cut off");clip=true}break}}if(clip)continue;
-let hid=0,tot=0,cov=null;for(const fx of [0.25,0.5,0.75]){const x=r.left+r.width*fx,y=r.top+r.height/2;const st=document.elementsFromPoint(x,y);const k=st.findIndex(z=>z===b.e||b.e.contains(z));if(k<0)continue;tot++;const c=st.slice(0,k).find(z=>!z.contains(b.e)&&paints(z));if(c){hid++;cov=c}}
-if(tot&&hid*2>tot)add("text "+name(b.e,b.t)+" is hidden under "+desc(cov)+" (drawn on top of it)")}
-return P.slice(0,8)};
+let hid=0,tot=0,cov=null;for(const fx of [0.04,0.25,0.5,0.75,0.96]){const x=r.left+r.width*fx,y=r.top+r.height/2;const st=document.elementsFromPoint(x,y);const k=st.findIndex(z=>z===b.e||b.e.contains(z));if(k<0)continue;tot++;const c=st.slice(0,k).find(z=>!z.contains(b.e)&&paints(z));if(c){hid++;cov=c}}
+if(hid)add("text "+name(b.e,b.t)+" is "+(hid*2>tot?"":"partly ")+"hidden under "+desc(cov)+" (drawn on top of it)")}
+/* cards (filled boxes with text inside) that overlap each other */
+{const cards=[];for(const z of document.body.querySelectorAll("*")){if(cards.length>=80)break;if((z instanceof SVGElement&&z.tagName!=="rect")||!paints(z)||/^(INPUT|BUTTON|SELECT|TEXTAREA|IMG)$/.test(z.tagName))continue;const r=z.getBoundingClientRect();if(r.width<30||r.height<16||r.width*r.height>0.3*W*H)continue;
+if(T.some(b=>b.r.left>=r.left-1&&b.r.right<=r.right+1&&b.r.top>=r.top-1&&b.r.bottom<=r.bottom+1))cards.push({z,r})}
+for(let i=0;i<cards.length;i++)for(let j=i+1;j<cards.length;j++){const a=cards[i],c=cards[j];if(a.z.contains(c.z)||c.z.contains(a.z))continue;const ox=Math.min(a.r.right,c.r.right)-Math.max(a.r.left,c.r.left),oy=Math.min(a.r.bottom,c.r.bottom)-Math.max(a.r.top,c.r.top);
+if(ox>3&&oy>3&&ox*oy<0.7*Math.min(a.r.width*a.r.height,c.r.width*c.r.height)){const tx=z=>{const t=T.find(b=>b.r.left>=z.r.left-1&&b.r.right<=z.r.right+1&&b.r.top>=z.r.top-1&&b.r.bottom<=z.r.bottom+1);return t?"the box with "+name(t.e,t.t):desc(z.z)};add(tx(a)+" overlaps "+tx(c)+" by "+Math.round(Math.min(ox,oy))+"px")}}}
+/* boxes (cards, panels) placed on top of drawn objects */
+for(const z of document.body.querySelectorAll("*")){if(P.length>=8)break;if((z instanceof SVGElement&&z.tagName!=="rect")||z.querySelector("svg")||!paints(z)||/^(INPUT|BUTTON|SELECT|TEXTAREA|IMG)$/.test(z.tagName))continue;const r=z.getBoundingClientRect();if(r.width*r.height<(z.tagName==="rect"?3000:1500))continue;if(z.tagName==="rect"){const sr=z.ownerSVGElement.getBoundingClientRect();if(r.width*r.height>0.15*sr.width*sr.height)continue}if(!T.some(b=>b.r.left>=r.left-1&&b.r.right<=r.right+1&&b.r.top>=r.top-1&&b.r.bottom<=r.bottom+1))continue;/* only cards and panels: boxes with text in them */
+const hits=new Set();for(let i=1;i<6;i++)for(let j=1;j<4;j++){const st=document.elementsFromPoint(r.left+r.width*i/6,r.top+r.height*j/4),k=st.indexOf(z);if(k<0)continue;
+for(const u of st.slice(k+1)){if(!(u instanceof SVGGraphicsElement)||/^(svg|g|defs|text|tspan)$/i.test(u.tagName)||z.contains(u))continue;const sv=u.ownerSVGElement,ur=u.getBoundingClientRect(),sr=sv?sv.getBoundingClientRect():{width:W,height:H};if(ur.width*ur.height>0.15*sr.width*sr.height)continue;if(paints(u)||cs(u).stroke!=="none"){hits.add(u);break}}}
+if(hits.size>=2){const l=[...hits].slice(0,3).map(desc).join(", ");if(![...P].some(m=>m.includes(desc(z))))add("the box "+desc(z)+" is on top of part of the drawing ("+l+"): move it beside the drawing")}}
+return{P:P.slice(0,8),B:T.filter(b=>!b.e.closest("button,input,select,textarea,label")&&![b.e,b.e.parentElement].some(x=>x&&/text/.test(cs(x).backgroundClip+cs(x).webkitBackgroundClip))).slice(0,150).map(b=>({x:b.r.left,y:b.r.top,w:b.r.width,h:b.r.height,n:name(b.e,b.t),c:b.e instanceof SVGElement?cs(b.e).fill:cs(b.e).color}))}};
 addEventListener("message",async e=>{const d=e.data;if(!d||!/^lt-/.test(d.type))return;
 if(d.type==="lt-point")return parent.postMessage({type:"lt-result",id:d.id,count:point(d)},"*");
 if(d.type==="lt-clear")return clr();
 await new Promise(r=>setTimeout(r,50));
-const lay=d.type==="lt-errors"&&d.layout?layout():[];
-if(d.type==="lt-errors"&&d.exercise){/* try what the student can use: sliders at min, middle and max, choices, buttons */tryingControls=true;const fire=(el,t)=>el.dispatchEvent(new Event(t,{bubbles:true}));
-for(const el of [...document.querySelectorAll("input,select")].slice(0,20)){try{if(el.type==="range"||(el.type==="number"&&el.min!==""&&el.max!=="")){const lo=+(el.min||0),hi=el.max!==""?+el.max:100,v0=el.value;for(const v of [lo,(lo+hi)/2,hi,v0]){el.value=v;fire(el,"input");fire(el,"change")}}else if(el.type==="checkbox"||el.type==="radio"){el.click();el.click()}else if(el.tagName==="SELECT"){const v0=el.value;for(const o of el.options){el.value=o.value;fire(el,"change")}el.value=v0;fire(el,"change")}}catch(_){}}
-for(const b of [...document.querySelectorAll("button")].slice(0,12)){try{b.click()}catch(_){}}
-await new Promise(r=>setTimeout(r,300));tryingControls=false}
-if(d.type==="lt-errors")return parent.postMessage({type:"lt-result",id:d.id,errors:errs.slice(0,10),layout:lay},"*");
-if(d.type==="lt-empty"){const ids=[...document.querySelectorAll("[id]")].filter(e=>!e.childElementCount&&!e.textContent.trim()&&!/^(img|canvas|input|textarea|video|audio|iframe|use|image|br|hr|stop|path|circle|rect|ellipse|line|polyline|polygon|text|tspan)$/i.test(e.tagName)&&(e.tagName.toLowerCase()==="g"||(()=>{const r=e.getBoundingClientRect();return r.width*r.height===0})())).map(e=>e.id);return parent.postMessage({type:"lt-result",id:d.id,ids},"*")}
-if(d.type==="lt-count"){let n=-1;try{n=document.querySelectorAll(d.selector).length}catch(_){}return parent.postMessage({type:"lt-result",id:d.id,count:n},"*")}
-const snap=()=>{const de=document.documentElement,W=de.clientWidth||1000,H=de.clientHeight||600,clone=de.cloneNode(true);
+const snap=(css)=>{const de=document.documentElement,W=de.clientWidth||1000,H=de.clientHeight||600,clone=de.cloneNode(true);
 const sa=[de,...de.querySelectorAll("*")],ca=[clone,...clone.querySelectorAll("*")],kb=p=>p.replace(/[A-Z]/g,m=>"-"+m.toLowerCase());
 try{for(const a of document.getAnimations()){const t=a.effect&&a.effect.target;if(!t||a.effect.pseudoElement)continue;const c=ca[sa.indexOf(t)];if(!c)continue;const cs=getComputedStyle(t),ps=new Set();for(const k of a.effect.getKeyframes())for(const p in k)if(!["offset","easing","composite","computedOffset"].includes(p))ps.add(p);for(const p of ps){const n=kb(p==="cssFloat"?"float":p);c.style.setProperty(n,cs.getPropertyValue(n))}}}catch(_){}
 for(const a of document.querySelectorAll("animate,animateTransform,animateMotion,set")){try{const t=a.targetElement,c=ca[sa.indexOf(t)],nm=a.getAttribute("attributeName");if(!c)continue;
 if(/^animate(Transform|Motion)$/.test(a.tagName)){const m=t.parentNode.getScreenCTM().inverse().multiply(t.getScreenCTM());c.setAttribute("transform","matrix("+[m.a,m.b,m.c,m.d,m.e,m.f].join(" ")+")")}
 else if(nm){const v=t[nm]&&t[nm].animVal;if(v!=null&&typeof v==="object"&&"value" in v)c.setAttribute(nm,v.value);else if(v!=null&&typeof v!=="object")c.setAttribute(nm,v);else{const cv=getComputedStyle(t).getPropertyValue(nm);if(cv)c.style.setProperty(nm,cv)}}}catch(_){}}
 ca.forEach(c=>{if(/^(animate|animateTransform|animateMotion|set)$/.test(c.tagName))c.remove()});
-const st=document.createElement("style");st.textContent="*,*::before,*::after{animation:none!important;transition:none!important}";(clone.querySelector("head")||clone).append(st);
+const st=document.createElement("style");st.textContent="*,*::before,*::after{animation:none!important;transition:none!important}"+(css||"");(clone.querySelector("head")||clone).append(st);
 const src=[...document.querySelectorAll("canvas")],dst=[...clone.querySelectorAll("canvas")];
 src.forEach((c,i)=>{try{const img=document.createElement("img");img.src=c.toDataURL();img.setAttribute("style",c.getAttribute("style")||"");img.className=c.className;img.style.width=c.offsetWidth+"px";img.style.height=c.offsetHeight+"px";dst[i].replaceWith(img)}catch(_){}});
 clone.querySelectorAll("script").forEach(s=>s.remove());const ov2=clone.querySelector("#lt-ov");if(ov2)ov2.remove();
@@ -136,6 +138,17 @@ const fs=[...document.querySelectorAll("input,textarea,select")],fd=[...clone.qu
 fs.forEach((e,i)=>{const c=fd[i];if(!c)return;if(e.type==="checkbox"||e.type==="radio")c.toggleAttribute("checked",e.checked);else if(e.tagName==="TEXTAREA")c.textContent=e.value;else if(e.tagName==="SELECT")[...c.options].forEach((o,j)=>o.toggleAttribute("selected",j===e.selectedIndex));else c.setAttribute("value",e.value)});
 const x=new XMLSerializer().serializeToString(clone);
 return{W,H,svg:'<svg xmlns="http://www.w3.org/2000/svg" width="'+W+'" height="'+H+'"><foreignObject width="100%" height="100%">'+x+'</foreignObject></svg>'}};
+const lay=d.type==="lt-errors"&&d.layout?layout():{P:[],B:[]};
+if(d.type==="lt-errors"&&d.layout&&(rafs>3||document.getAnimations().length||document.querySelector("animate,animateTransform,animateMotion"))){await new Promise(r=>setTimeout(r,1600));for(const m of layout().P)if(!lay.P.includes(m))lay.P.push(m+" (a moment later, while things move)")}
+/* the page with all its text hidden, to see what lies under each label */
+const bare=d.type==="lt-errors"&&d.layout&&lay.B.length?snap("text,tspan{visibility:hidden!important}body *{color:transparent!important;-webkit-text-fill-color:transparent!important;text-shadow:none!important}"):null;
+if(d.type==="lt-errors"&&d.exercise){/* try what the student can use: sliders at min, middle and max, choices, buttons */tryingControls=true;const fire=(el,t)=>el.dispatchEvent(new Event(t,{bubbles:true}));
+for(const el of [...document.querySelectorAll("input,select")].slice(0,20)){try{if(el.type==="range"||(el.type==="number"&&el.min!==""&&el.max!=="")){const lo=+(el.min||0),hi=el.max!==""?+el.max:100,v0=el.value;for(const v of [lo,(lo+hi)/2,hi,v0]){el.value=v;fire(el,"input");fire(el,"change")}}else if(el.type==="checkbox"||el.type==="radio"){el.click();el.click()}else if(el.tagName==="SELECT"){const v0=el.value;for(const o of el.options){el.value=o.value;fire(el,"change")}el.value=v0;fire(el,"change")}}catch(_){}}
+for(const b of [...document.querySelectorAll("button")].slice(0,12)){try{b.click()}catch(_){}}
+await new Promise(r=>setTimeout(r,300));tryingControls=false}
+if(d.type==="lt-errors")return parent.postMessage({type:"lt-result",id:d.id,errors:errs.slice(0,10),layout:lay.P,boxes:lay.B,bare},"*");
+if(d.type==="lt-empty"){const ids=[...document.querySelectorAll("[id]")].filter(e=>!e.childElementCount&&!e.textContent.trim()&&!/^(img|canvas|input|textarea|video|audio|iframe|use|image|br|hr|stop|path|circle|rect|ellipse|line|polyline|polygon|text|tspan)$/i.test(e.tagName)&&(e.tagName.toLowerCase()==="g"||(()=>{const r=e.getBoundingClientRect();return r.width*r.height===0})())).map(e=>e.id);return parent.postMessage({type:"lt-result",id:d.id,ids},"*")}
+if(d.type==="lt-count"){let n=-1;try{n=document.querySelectorAll(d.selector).length}catch(_){}return parent.postMessage({type:"lt-result",id:d.id,count:n},"*")}
 if(d.type==="lt-snaps"){const caps=[];/* moments are counted from the start of the page */for(const t of d.times){const w=t-performance.now();if(w>0)await new Promise(r=>setTimeout(r,w));caps.push({...snap(),at:Math.round(performance.now())})}return parent.postMessage({type:"lt-result",id:d.id,errors:errs.slice(0,10),caps},"*")}
 parent.postMessage({type:"lt-result",id:d.id,errors:errs.slice(0,10),...snap()},"*")})})()<\/script>`.replace(/\n/g, ""); // one line, so error line numbers match the paper
 
@@ -223,6 +236,73 @@ function inspectPage(content, type, extra = {}) {
   });
 }
 
+// Labels that are hard to read: drawn over lines and shapes, or too close in colour to what's
+// behind them. Judged from a capture of the page with all its text hidden.
+async function legibility(bare, boxes) {
+  const { svg, W, H } = bare;
+  const img = new Image();
+  await new Promise((ok, fail) => { img.onload = ok; img.onerror = fail; img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg); });
+  const canvas = document.createElement("canvas");
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, W, H);
+  ctx.drawImage(img, 0, 0);
+  const lum = ([r, g, b]) => [r, g, b].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }).reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  const out = [], seen = new Set();
+  for (const b of boxes) {
+    const x = Math.max(0, Math.round(b.x)), y = Math.max(0, Math.round(b.y));
+    const w = Math.min(W - x, Math.round(b.w)), h = Math.min(H - y, Math.round(b.h));
+    if (w < 4 || h < 4 || seen.has(b.n)) continue;
+    const px = ctx.getImageData(x, y, w, h).data;
+    // The most common colour under the label is its background.
+    const bins = new Map();
+    for (let i = 0; i < px.length; i += 4) { const k = (px[i] >> 4) << 8 | (px[i + 1] >> 4) << 4 | px[i + 2] >> 4; bins.set(k, (bins.get(k) ?? 0) + 1); }
+    const top = [...bins].sort((p, q) => q[1] - p[1])[0][0];
+    let n = 0, sum = [0, 0, 0], other = 0;
+    for (let i = 0; i < px.length; i += 4) {
+      const k = (px[i] >> 4) << 8 | (px[i + 1] >> 4) << 4 | px[i + 2] >> 4;
+      if (k === top) { sum[0] += px[i]; sum[1] += px[i + 1]; sum[2] += px[i + 2]; n++; }
+    }
+    const bg = sum.map((v) => v / n);
+    for (let i = 0; i < px.length; i += 4) if (Math.hypot(px[i] - bg[0], px[i + 1] - bg[1], px[i + 2] - bg[2]) > 70) other++;
+    const busy = other / (px.length / 4);
+    // A line running through the middle of the label, like a strike-through: most columns cross it.
+    let crossed = 0;
+    const y0 = Math.floor(h * 0.25), y1 = Math.ceil(h * 0.75);
+    for (let xx = 0; xx < w; xx++) for (let yy = y0; yy < y1; yy++) {
+      const i = (yy * w + xx) * 4;
+      if (Math.hypot(px[i] - bg[0], px[i + 1] - bg[1], px[i + 2] - bg[2]) > 70) { crossed++; break; }
+    }
+    const m = /^rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?/.exec(b.c ?? "");
+    // Contrast against the background of each part of the label (about one letter-height wide): one part may lie on a lighter shape.
+    let ratio = null;
+    if (m && (m[4] == null || +m[4] > 0.5)) {
+      const parts = Math.max(1, Math.min(8, Math.round(w / h)));
+      for (let part = 0; part < parts; part++) {
+        const x0 = Math.floor((part * w) / parts), x1 = Math.floor(((part + 1) * w) / parts), cnt = new Map();
+        for (let yy = 0; yy < h; yy++) for (let xx = x0; xx < x1; xx++) {
+          const i = (yy * w + xx) * 4, k = (px[i] >> 4) << 8 | (px[i + 1] >> 4) << 4 | px[i + 2] >> 4;
+          const c = cnt.get(k) ?? [0, 0, 0, 0];
+          c[0]++; c[1] += px[i]; c[2] += px[i + 1]; c[3] += px[i + 2];
+          cnt.set(k, c);
+        }
+        const best = [...cnt.values()].sort((p, q) => q[0] - p[0])[0];
+        if (!best) continue;
+        const r = contrast([+m[1], +m[2], +m[3]], [best[1] / best[0], best[2] / best[0], best[3] / best[0]]);
+        ratio = ratio == null ? r : Math.min(ratio, r);
+      }
+    }
+    if (crossed / w > 0.6 && busy <= 0.18) { out.push(`text ${b.n} has a line running through it: move the text or the line so they don't cross`); seen.add(b.n); }
+    else if (busy > 0.18) { out.push(`text ${b.n} is drawn over lines or shapes (${Math.round(busy * 100)}% of it), so it's hard to read: move it to a clear spot`); seen.add(b.n); }
+    else if (ratio != null && ratio < 2.2) { out.push(`text ${b.n} is hard to read: its colour is too close to the background behind it (contrast ${ratio.toFixed(1)}:1)`); seen.add(b.n); }
+    if (out.length >= 6) break;
+  }
+  return out;
+}
+
 // Turn a capture from the helper into a JPEG data URL.
 function captureToJpeg({ svg, W, H }, type = "image/jpeg", scale = 1) {
   if (scale !== 1) svg = svg.replace(/^<svg ([^>]*?)width="\d+" height="\d+"/, `<svg $1width="${W * scale}" height="${H * scale}" viewBox="0 0 ${W} ${H}"`);
@@ -280,11 +360,13 @@ function composeFrames(caps, times) {
 }
 
 // Problems found by running the page, as text to add to a tool result ("" when none).
-async function pageProblems(content) {
+async function pageProblems(content, { all = false } = {}) {
   try {
-    const { errors, layout = [] } = await inspectPage(content, "lt-errors", { exercise: true, layout: true });
+    const { errors, layout = [], boxes = [], bare } = await inspectPage(content, "lt-errors", { exercise: true, layout: true });
+    if (bare) layout.push(...(await legibility(bare, boxes).catch(() => [])).filter((m) => !layout.some((l) => l.startsWith(m.split(" is ")[0]))));
     let out = errors.length ? `\nThe page has errors when it runs:\n- ${errors.join("\n- ")}` : "";
-    if (layout.length) out += `\nLayout problems (move or resize things so nothing overlaps or is cut off):\n- ${layout.join("\n- ")}`;
+    const fresh = layout.filter((m) => { const key = m.replace(/ at x \d+, y \d+| by \d+px|\(\d+% of it\)/g, ""); const n = (reported.get(key) ?? 0) + 1; reported.set(key, n); return all || n <= 2; });
+    if (fresh.length) out += `\nLayout problems (move or resize things so nothing overlaps or is cut off; positions in board pixels, 1000 x 600):\n- ${fresh.join("\n- ")}`;
     return out;
   } catch (e) {
     return `\nProblem: ${e.message}.`;
@@ -296,7 +378,7 @@ async function pageProblems(content) {
 // What the automatic checks find in a paper now ("" when nothing): script errors and layout problems.
 export async function checkPaper(path) {
   const content = files.get(normPath(path));
-  return content == null ? "" : (await pageProblems(content)).trim();
+  return content == null ? "" : (await pageProblems(content, { all: true })).trim();
 }
 
 export async function countMatches(path, selector) {
@@ -320,7 +402,10 @@ export async function countMatches(path, selector) {
 
 // At the start of each reply: older file contents are dropped from the conversation, so the
 // AI has to read a paper again before editing it.
-export function forgetReads() { readAt.clear(); }
+export function forgetReads() { readAt.clear(); reported.clear(); }
+// How often each layout problem was reported in this reply: after two reports it's dropped, so the AI
+// doesn't spend the whole reply on one label it can't place.
+const reported = new Map();
 export const exportPapers = () => ({ files: [...files], active });
 export function importPapers(data) {
   files.clear(); version.clear(); readAt.clear();
