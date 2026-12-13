@@ -14,7 +14,8 @@ const opt = (k, d) => (args.includes(k) ? args[args.indexOf(k) + 1] : d);
 const PORT = opt("--port", "3200");
 const PASSWORD = opt("--password", "adminpw");
 const OUT = opt("--out", ".");
-const VOICE = args.includes("--voice");
+// --voice: speak with the voice chosen in the app; --voice gpt-coral (or stella, browser...) picks one.
+const VOICE = args.includes("--voice") ? (args[args.indexOf("--voice") + 1]?.startsWith("--") || !args[args.indexOf("--voice") + 1] || args[args.indexOf("--voice") + 1].endsWith(".json") ? "app" : args[args.indexOf("--voice") + 1]) : null;
 const file = args.find((a) => a.endsWith(".json"));
 const SESSIONS = file ? JSON.parse(fs.readFileSync(file, "utf8")) : {
   math: ["explain how to solve 2x + 3 = 11 step by step", "now try 5x - 4 = 2x + 8"],
@@ -32,11 +33,13 @@ async function run(browser, name, turns) {
   p.on("pageerror", (e) => errs.push(e.message));
   await p.goto(`http://localhost:${PORT}/`);
   if (!VOICE) await p.uncheck("#voiceOut");
+  else if (VOICE !== "app") await p.selectOption("#voice", VOICE);
   const out = [];
   for (const [ti, q] of turns.entries()) {
     const nCost = (await p.$$(".msg.cost")).length, nTutor = (await p.$$(".msg.tutor")).length;
     const t0 = Date.now();
     let firstText = null, workDone = null, shots = 0, lastShot = 0, idle = 0;
+    const traceFrom = await p.evaluate(() => window.ltTrace.length);
     await p.fill("#text", q);
     await p.press("#text", "Enter");
     while (Date.now() - t0 < 240000) {
@@ -58,7 +61,18 @@ async function run(browser, name, turns) {
       if (workDone && st === "idle") { if (++idle > 8) break; } else idle = 0;
     }
     await p.locator("#boardWrap").screenshot({ path: shot(`${name}-t${ti}-end.png`) });
-    out.push({ q, firstText, workDone, total: Date.now() - t0 - 2000, cost: await p.$$eval(".msg.cost", (e) => e.at(-1)?.textContent), said: (await p.$$eval(".msg.tutor", (e) => e.at(-1).textContent)).slice(0, 300) });
+    // What the student heard and saw: silences once the tutor has started talking, and board changes.
+    const tr = await p.evaluate((n) => window.ltTrace.slice(n), traceFrom);
+    const t0t = tr.find((e) => e.ev === "ask")?.t ?? 0, doneT = tr.find((e) => e.ev === "done")?.t;
+    const gaps = [];
+    let firstSay = null, lastHush = null, talking = false;
+    for (const e of tr) {
+      if (e.ev === "say") { firstSay ??= e.t; if (lastHush != null && !talking && e.t - lastHush > 1200) gaps.push([(lastHush - t0t) / 1000, (e.t - lastHush) / 1000]); talking = true; }
+      if (e.ev === "hush") { lastHush = e.t; talking = false; }
+    }
+    if (doneT && lastHush && doneT - lastHush > 1200 && !tr.some((e) => e.ev === "say" && e.t > lastHush)) gaps.push([(lastHush - t0t) / 1000, (doneT - lastHush) / 1000]);
+    const boards = tr.filter((e) => e.ev === "board");
+    out.push({ firstSay: firstSay && (firstSay - t0t) / 1000, silence: gaps.reduce((a, g) => a + g[1], 0), gaps, boardSwaps: boards.filter((b) => !b.live).length, liveFrames: boards.filter((b) => b.live).length, q, firstText, workDone, total: Date.now() - t0 - 2000, cost: await p.$$eval(".msg.cost", (e) => e.at(-1)?.textContent), said: (await p.$$eval(".msg.tutor", (e) => e.at(-1).textContent)).slice(0, 300) });
   }
   const id = await p.evaluate(() => JSON.parse(localStorage.getItem("lt-lesson")).id);
   // What the automatic checks still find in the final papers (script errors, overlaps, cut-off text).
@@ -81,7 +95,7 @@ async function run(browser, name, turns) {
   for (const r of results) {
     console.log(`\n===== ${r.name}${r.errs.length ? "  PAGE ERRORS: " + r.errs.join(" | ") : ""}`);
     for (const [f, v] of Object.entries(r.left ?? {})) console.log(` final ${f}: ${v ? v.replace(/\n/g, " | ") : "no problems found"}`);
-    for (const t of r.turns) console.log(` Q: ${t.q}\n   first text ${s(t.firstText)} | work done ${s(t.workDone)} | all spoken ${s(t.total)} | ${t.cost}\n   said: ${t.said.slice(0, 200)}`);
+    for (const t of r.turns) console.log(` Q: ${t.q}\n   first text ${s(t.firstText)} | work done ${s(t.workDone)} | all spoken ${s(t.total)} | ${t.cost}\n   heard: first audio ${t.firstSay != null ? t.firstSay.toFixed(1) + "s" : "-"} | silent gaps ${t.silence.toFixed(1)}s${t.gaps.length ? " (" + t.gaps.map((g) => g[1].toFixed(1) + "s at " + g[0].toFixed(0) + "s").join(", ") + ")" : ""} | board: ${t.boardSwaps} changes, ${t.liveFrames} live frames\n   said: ${t.said.slice(0, 200)}`);
     const results = new Map();
     for (const st of r.steps) for (const m of st.input ?? []) if (m.role === "tool") results.set(m.id, m.content);
     r.steps.forEach((st, i) => {

@@ -23,12 +23,16 @@ const codeToggle = $("codeToggle");
 const MAX_STEPS = 20; // tool rounds per reply
 const WRAP_UP_AT = 12; // after this many, the AI is asked to finish
 const KEEP_IMAGES = 4; // renders kept within one reply (removing one changes the conversation, so DeepSeek's cache stops working after it)
-const STALL_MS = 45000; // a stream silent this long is given up on
+const STALL_MS = 15000; // a stream silent this long is given up on (normal streams never pause more than a second or two)
 
 // ---------- state ----------
 const history = []; // chat messages in OpenAI format
 let turn = null; // the reply in progress
 let speaking = false;
+// A small timeline of what the student hears and sees (speech, board changes, replies), for measuring
+// silences in tests: window.ltTrace.
+const ltTrace = (window.ltTrace = []);
+const trace = (ev, extra) => { if (ltTrace.length < 5000) ltTrace.push({ t: Math.round(performance.now()), ev, ...extra }); };
 let playingAudio = false; // the DeepSeek voice is playing (the mouth follows its loudness)
 let currentSpeech = "";
 let liveWrite = null; // { path, content } while a file is being written
@@ -155,6 +159,7 @@ function showPaper(content, { live = false } = {}) {
     frames[front].classList.remove("show");
     front = 1 - front;
     shownKey = key;
+    trace("board", { live });
     paperEmpty.hidden = true;
     loading = false;
     if (queued) {
@@ -201,8 +206,22 @@ function renderTabs() {
   }));
 }
 
+// Fix rounds stay off the board: while a page is being checked, or the checks found problems the AI is
+// fixing, the board keeps what it shows; it changes once, to the fixed page (or after FIX_HOLD_MS).
+const checking = new Set(); // paths whose new version is being checked
+const fixingSince = new Map(); // path -> when its checks found problems
+const flagged = new Map(); // path -> versions (contents) with problems
+const FIX_HOLD_MS = 15000;
+const held = (p) => checking.has(p) || (fixingSince.has(p) && performance.now() - fixingSince.get(p) < FIX_HOLD_MS);
+function releaseFixes() {
+  checking.clear();
+  fixingSince.clear();
+  flagged.clear();
+  showActive();
+}
+
 function showActive() {
-  if (!liveWrite && !boardBusy()) {
+  if (!liveWrite && !boardBusy() && !(shownKey && held(getActive()))) {
     boardPath = getActive();
     showPaper(getFile(boardPath) ?? "");
   }
@@ -216,7 +235,8 @@ function scheduleLive() {
   if (liveTimer) return;
   liveTimer = setTimeout(() => {
     liveTimer = null;
-    if (liveWrite && !boardBusy()) showPaper(liveWrite.content, { live: true });
+    // A page being redone to fix problems isn't redrawn live: the fixed page appears in one go.
+    if (liveWrite && !boardBusy() && !fixingSince.has(liveWrite.path)) showPaper(liveWrite.content, { live: true });
   }, 120);
 }
 
@@ -267,10 +287,12 @@ const recentSpeech = []; // [time, text] of what the tutor said lately, to recog
 // voice reads that sentence. Each sentence's audio is fetched as soon as it is queued, and the next
 // ones while one is playing, so they follow each other without gaps.
 const voiceSel = $("voice");
-voiceSel.value = localStorage.getItem("lt-voice") || "stella";
-voiceSel.addEventListener("change", () => localStorage.setItem("lt-voice", voiceSel.value));
-let ttsAvailable = true; // false when the server has no voice (mock mode)
-const deepseekVoice = () => voiceOut.checked && ttsAvailable && voiceSel.value !== "browser";
+// The browser's free voice by default; a saved choice is kept (new key: everyone starts on the browser voice once).
+voiceSel.value = localStorage.getItem("lt-voice2") || "browser";
+if (!voiceSel.value) voiceSel.value = "browser";
+voiceSel.addEventListener("change", () => { localStorage.setItem("lt-voice2", voiceSel.value); noVoice.delete(voiceSel.value); });
+const noVoice = new Set(); // voices the server can't give (mock mode, no key): the browser voice is used instead
+const deepseekVoice = () => voiceOut.checked && voiceSel.value !== "browser" && !noVoice.has(voiceSel.value);
 
 let audioCtx = null;
 let analyser = null;
@@ -292,7 +314,7 @@ for (const ev of ["pointerdown", "keydown"]) addEventListener(ev, () => getAudio
 async function fetchVoice(text, signal) {
   try {
     const res = await api("/api/tts", { text, voice: voiceSel.value }, signal);
-    if (res.status === 501) ttsAvailable = false;
+    if (res.status === 501) noVoice.add(voiceSel.value);
     if (!res.ok) return null;
     const bytes = await res.arrayBuffer();
     const ctx = getAudio();
@@ -327,6 +349,7 @@ function playBuffer(buf, text, signal) {
       done = true;
       try { src.stop(); } catch {}
       speaking = playingAudio = false;
+      trace("hush");
       lastSpokeAt = Date.now();
       clearTimeout(safety);
       updateStatus();
@@ -336,6 +359,7 @@ function playBuffer(buf, text, signal) {
     src.onended = finish;
     signal.addEventListener("abort", finish, { once: true });
     speaking = playingAudio = true;
+    trace("say", { ms: Math.round(buf.duration * 1000) });
     currentSpeech = text;
     recentSpeech.push([Date.now(), text]);
     updateStatus();
@@ -368,6 +392,7 @@ function speakBrowser(text, signal, minMs = 0) {
       if (done) return;
       done = true;
       speaking = false;
+      trace("hush");
       lastSpokeAt = Date.now();
       clearTimeout(safety);
       updateStatus();
@@ -375,7 +400,7 @@ function speakBrowser(text, signal, minMs = 0) {
     };
     // Some browsers occasionally never fire onend: don't let the queue hang.
     const safety = setTimeout(finish, 3000 + text.length * 120);
-    u.onstart = () => { speaking = true; currentSpeech = text; recentSpeech.push([Date.now(), text]); updateStatus(); };
+    u.onstart = () => { trace("say"); speaking = true; currentSpeech = text; recentSpeech.push([Date.now(), text]); updateStatus(); };
     u.onboundary = () => { mouthKick = 5; };
     u.onend = finish;
     u.onerror = finish;
@@ -638,6 +663,9 @@ async function streamStep(t) {
           feedSpeech(t, fresh);
         }
       }
+      // The AI moves on to a tool call: what it said so far is complete, so it can be spoken now
+      // (a sentence ending the text has no space after it, so it would otherwise wait for the step to end).
+      if (d.tool_calls?.length && t.speechBuf.trim()) feedSpeech(t, "", true);
       for (const tc of d.tool_calls ?? []) {
         const idx = tc.index ?? 0;
         // A new call starts: the earlier ones are complete, so run them now, while the AI keeps writing.
@@ -696,11 +724,31 @@ async function runCall(t, call) {
   if (name === "write_file" && liveWrite?.path === args?.path) liveWrite = null;
   if (name === "point" && args?.final === true) call.final = true;
   if ((name === "write_file" || name === "edit_file") && args?.path) t.touched.add(args.path);
+  const page = (name === "write_file" || name === "edit_file") && typeof args?.path === "string" ? args.path : null;
+  if (page) checking.add(page);
   call.result = !args
     ? { text: "Error: the tool arguments were not valid JSON (the output may have been cut off). Try again; split very large drawings into a smaller write_file plus edit_file calls." }
     : name === "point"
       ? await pointTool(t, args)
       : await runTool(name, args);
+  if (page) {
+    checking.delete(page);
+    const content = getFile(page);
+    if (/\n(Layout problems|The page has errors)/.test(call.result.text ?? "")) {
+      if (!fixingSince.has(page)) {
+        fixingSince.set(page, performance.now());
+        setTimeout(showActive, FIX_HOLD_MS + 50);
+      }
+      if (!flagged.has(page)) flagged.set(page, new Set());
+      flagged.get(page).add(content);
+    } else if (content != null && flagged.has(page)) {
+      // Fixed: points still waiting to be spoken show the fixed page instead of the faulty one.
+      for (const item of speechQueue) if (item.point?.path === page && flagged.get(page).has(item.point.content)) item.point.content = content;
+      flagged.delete(page);
+      fixingSince.delete(page);
+    }
+    if (turn === t) showActive();
+  }
 }
 
 const cleanCall = (c) => ({ id: c.id, type: "function", function: { name: c.function.name, arguments: c.function.arguments } });
@@ -808,6 +856,7 @@ async function ask(userText, { auto = false } = {}) {
     ? board + "\n[Automatic: the student said nothing. React to what they did if it helps them learn; otherwise reply with exactly [silent].]"
     : board ? `${board}\n\nThe student says: ${userText}` : userText;
   if (!content.trim()) return;
+  trace("ask", { auto });
   history.push({ role: "user", content });
   if (!auto) addMsg("user", userText);
 
@@ -895,6 +944,8 @@ async function ask(userText, { auto = false } = {}) {
   }
 
   if (turn === t) {
+    trace("done");
+    releaseFixes();
     showCost(t);
     turn = null;
     liveWrite = null;
@@ -911,6 +962,7 @@ function interrupt() {
   if (!t) return updateStatus();
   turn = null;
   t.controller.abort();
+  releaseFixes();
   showCost(t);
 
   // Calls that already ran while the message was streaming stay in the conversation.

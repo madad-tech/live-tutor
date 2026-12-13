@@ -26,9 +26,13 @@ export function tokenCost(model, u) {
   return { hit, miss, out, usd, known: !!p };
 }
 
-export function voiceCost(text) {
-  const chars = [...text].reduce((n, c) => n + (/[㐀-鿿豈-﫿]/.test(c) ? 2 : 1), 0);
-  return { chars, usd: (chars / 10000) * VOICE_PRICE };
+// OpenAI gpt-4o-mini-tts is billed by tokens; OpenAI's estimate is about $0.015 per minute of audio,
+// about 900 characters of speech: so about $0.17 per 10k characters (an estimate, not a bill).
+export const OPENAI_VOICE_PRICE = 0.17;
+
+export function voiceCost(text, provider = "deepseek") {
+  const chars = [...text].reduce((n, c) => n + (provider === "deepseek" && /[㐀-鿿豈-﫿]/.test(c) ? 2 : 1), 0);
+  return { chars, usd: (chars / 10000) * (provider === "openai" ? OPENAI_VOICE_PRICE : VOICE_PRICE) };
 }
 
 // ---------- storage ----------
