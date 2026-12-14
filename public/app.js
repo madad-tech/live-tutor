@@ -501,7 +501,14 @@ function speakBrowser(text, signal, minMs = 0) {
     u.onboundary = () => { mouthKick = 5; };
     u.onend = finish;
     u.onerror = finish;
-    signal.addEventListener("abort", finish, { once: true });
+    // Cut off (⏮ / ⏭ / Live / interrupt): stop this sentence now, or the browser would finish it
+    // before starting the next one (it queues utterances).
+    signal.addEventListener("abort", () => {
+      if (done) return;
+      finish();
+      speechSynthesis.cancel();
+      if (!paused) speechSynthesis.resume(); // Chrome can stay paused after a cancel
+    }, { once: true });
     speechSynthesis.speak(u);
   });
 }
