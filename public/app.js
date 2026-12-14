@@ -29,6 +29,8 @@ const STALL_MS = 15000; // a stream silent this long is given up on (normal stre
 const history = []; // chat messages in OpenAI format
 let turn = null; // the reply in progress
 let speaking = false;
+let replay = null; // { i, ctl } while the player replays an earlier scene
+let paused = false; // the player is paused
 // A small timeline of what the student hears and sees (speech, board changes, replies), for measuring
 // silences in tests: window.ltTrace.
 const ltTrace = (window.ltTrace = []);
@@ -43,6 +45,8 @@ function setState(state, label) {
 }
 function updateStatus() {
   activityEl.textContent = turn?.activity ?? "";
+  if (paused) return setState("idle", "Paused");
+  if (replay) return setState("speaking", "Replaying…");
   if (speaking || (speechBusy && !turn?.activity)) return setState("speaking");
   if (!turn) return setState(micOn ? "listening" : "idle");
   setState("thinking", turn.activity ? turn.activity + "…" : "Thinking…");
@@ -280,6 +284,7 @@ function releaseFixes() {
 }
 
 function showActive() {
+  if (replay) return renderTabs(); // an earlier scene is on the board
   if (!liveWrite && !boardBusy() && !(shownKey && held(getActive()))) {
     boardPath = getActive();
     showPaper(getFile(boardPath) ?? "");
@@ -295,7 +300,7 @@ function scheduleLive() {
   liveTimer = setTimeout(() => {
     liveTimer = null;
     // A page being redone to fix problems isn't redrawn live: the fixed page appears in one go.
-    if (liveWrite && !boardBusy() && !fixingSince.has(liveWrite.path)) showPaper(liveWrite.content, { live: true });
+    if (liveWrite && !replay && !boardBusy() && !fixingSince.has(liveWrite.path)) showPaper(liveWrite.content, { live: true });
   }, 120);
 }
 
@@ -394,7 +399,7 @@ function getAudio() {
     analyser.fftSize = 512;
     analyser.connect(audioCtx.destination);
   }
-  if (audioCtx.state === "suspended") audioCtx.resume();
+  if (audioCtx.state === "suspended" && !paused) audioCtx.resume();
   return audioCtx;
 }
 // Browsers allow sound only after a click or key press: unlock it on the first one.
@@ -440,11 +445,11 @@ function playBuffer(buf, text, signal) {
       speaking = playingAudio = false;
       trace("hush");
       lastSpokeAt = Date.now();
-      clearTimeout(safety);
+      safety?.();
       updateStatus();
       resolve();
     };
-    const safety = setTimeout(finish, buf.duration * 1000 + 3000);
+    const safety = playTimer(finish, buf.duration * 1000 + 3000);
     src.onended = finish;
     signal.addEventListener("abort", finish, { once: true });
     speaking = playingAudio = true;
@@ -459,7 +464,8 @@ function playBuffer(buf, text, signal) {
 async function speak(item, signal, minMs = 0) {
   if (signal.aborted) return;
   if (item.text && (item.audio || deepseekVoice())) {
-    const buf = await (item.audio ?? fetchVoice(item.text, signal));
+    item.audio ??= fetchVoice(item.text, speechAbort.signal); // kept for replay
+    const buf = await item.audio;
     if (signal.aborted) return;
     if (buf) return playBuffer(buf, item.text, signal);
   }
@@ -471,8 +477,8 @@ function speakBrowser(text, signal, minMs = 0) {
     if (signal.aborted) return resolve();
     if (!voiceOut.checked || !("speechSynthesis" in window)) {
       // No voice: still give a pointed-at part time to be seen.
-      const timer = setTimeout(resolve, minMs);
-      return signal.addEventListener("abort", () => (clearTimeout(timer), resolve()), { once: true });
+      const cancel = playTimer(resolve, minMs);
+      return signal.addEventListener("abort", () => (cancel(), resolve()), { once: true });
     }
     const u = new SpeechSynthesisUtterance(text);
     const bv = browserVoice();
@@ -485,12 +491,12 @@ function speakBrowser(text, signal, minMs = 0) {
       speaking = false;
       trace("hush");
       lastSpokeAt = Date.now();
-      clearTimeout(safety);
+      safety();
       updateStatus();
       resolve();
     };
     // Some browsers occasionally never fire onend: don't let the queue hang.
-    const safety = setTimeout(finish, 3000 + text.length * 120);
+    const safety = playTimer(finish, 3000 + text.length * 120 / bset.rate);
     u.onstart = () => { trace("say"); speaking = true; currentSpeech = text; recentSpeech.push([Date.now(), text]); updateStatus(); };
     u.onboundary = () => { mouthKick = 5; };
     u.onend = finish;
@@ -501,9 +507,12 @@ function speakBrowser(text, signal, minMs = 0) {
 }
 let lastSpokeAt = 0;
 
-const speechPending = () => speaking || speechBusy || speechQueue.length > 0;
+const speechPending = () => speaking || speechBusy || speechQueue.length > 0 || !!replay;
 
 function stopSpeech() {
+  const wasReplay = !!replay;
+  if (replay) { replay.ctl?.abort(); replay = null; }
+  if (paused) setPaused(false);
   speechAbort.abort();
   speechAbort = new AbortController();
   speechQueue.length = 0;
@@ -511,6 +520,9 @@ function stopSpeech() {
   speaking = false;
   pointing = false;
   clearPoint();
+  setSubtitle("");
+  if (wasReplay) showActive();
+  updatePlayer();
 }
 
 function sayLater(t, text, point = null) {
@@ -518,26 +530,183 @@ function sayLater(t, text, point = null) {
   if (!text && !point) return;
   speechQueue.push({ text, point });
   prefetchVoices();
+  updatePlayer();
+  runSpeech();
+}
+
+// Plays the speech queue. Each item that starts becomes a scene of the player (with what the board
+// showed), so it can be replayed. Waits while paused or while an earlier scene is replayed.
+function runSpeech() {
   if (speechBusy) return;
   speechBusy = true;
   (async () => {
     const signal = speechAbort.signal;
     while (speechQueue.length && !signal.aborted) {
+      await waitWhile(() => (paused || replay) && !signal.aborted);
+      if (signal.aborted || !speechQueue.length) break;
       const item = speechQueue.shift();
       prefetchVoices();
+      if (item.scene == null) { item.scene = scenes.length; scenes.push({ item, board: boardSnapshot() }); }
+      cursor = item.scene;
+      setSubtitle(item.text);
+      updatePlayer();
+      const ctl = new AbortController();
+      const stop = () => ctl.abort();
+      signal.addEventListener("abort", stop, { once: true });
+      currentLive = { item, ctl };
       pointing = !!item.point;
       if (item.point) await showPoint(item.point);
-      if (signal.aborted) break;
-      await speak(item, signal, item.point ? Math.max(1800, item.text.length * 55) : 0);
+      if (!ctl.signal.aborted) await speak(item, ctl.signal, item.point ? Math.max(1800, item.text.length * 55) : 0);
+      signal.removeEventListener("abort", stop);
+      currentLive = null;
+      // Interrupted by going back to an earlier scene: it plays again when the replay reaches it.
+      if (item.requeue && !signal.aborted) { item.requeue = false; speechQueue.unshift(item); }
     }
     speechBusy = false;
     pointing = false;
     updateStatus();
-    if (!speechAbort.signal.aborted) setTimeout(() => { if (!speechPending()) showActive(); }, 2500);
+    updatePlayer();
+    if (!speechAbort.signal.aborted) setTimeout(() => { if (!speechPending()) { showActive(); setSubtitle(""); } }, 2500);
     // Leave the last highlight up a moment after the explanation ends.
     setTimeout(() => { if (!speechPending()) clearPoint(); }, 2500);
   })();
 }
+
+// ---------- the player: subtitles, pause, previous / next scene ----------
+const scenes = []; // { item: {text, point?, audio?}, board: {path, content, live} | null }
+let cursor = -1; // the scene shown now
+let currentLive = null; // { item, ctl } while a live item plays
+const subtitleEl = $("subtitle");
+const waitWhile = async (cond) => { while (cond()) await new Promise((r) => setTimeout(r, 100)); };
+// A timeout that doesn't count time spent paused. Returns a cancel function.
+function playTimer(fn, ms) {
+  let left = ms, last = performance.now(), id;
+  const tick = () => {
+    const now = performance.now();
+    if (!paused) left -= now - last;
+    last = now;
+    if (left <= 0) return fn();
+    id = setTimeout(tick, Math.min(250, Math.max(10, left)));
+  };
+  id = setTimeout(tick, Math.min(250, ms));
+  return () => clearTimeout(id);
+}
+function setSubtitle(text, past = false) {
+  subtitleEl.textContent = text;
+  subtitleEl.classList.toggle("past", past);
+}
+function boardSnapshot() {
+  if (!shownKey) return null;
+  const live = shownKey.startsWith("live:");
+  return { path: boardPath, content: shownKey.slice(live ? 5 : 6), live };
+}
+function setPaused(p) {
+  paused = p;
+  if (p) {
+    audioCtx?.suspend();
+    if ("speechSynthesis" in window && speechSynthesis.speaking) speechSynthesis.pause();
+  } else {
+    if (audioCtx?.state === "suspended") audioCtx.resume();
+    if ("speechSynthesis" in window) speechSynthesis.resume();
+  }
+  updatePlayer();
+  updateStatus();
+}
+// The first scene still waiting in the live queue: replay stops there and the live tutor carries on.
+const liveEdge = () => speechQueue.find((i) => i.scene != null)?.scene ?? scenes.length;
+function updatePlayer() {
+  const n = scenes.length, at = replay ? replay.i : cursor;
+  $("pPos").textContent = n ? `scene ${Math.min(at + 1, n)} / ${n}` : "";
+  $("pBack").disabled = !n || (replay ? replay.i <= 0 : false);
+  $("pFwd").disabled = !replay && !currentLive;
+  $("pPlay").textContent = paused ? "▶" : "⏸";
+  $("pPlay").title = paused ? "Play" : "Pause";
+  $("pPlay").disabled = !n && !speechPending();
+  $("pLive").hidden = !replay;
+}
+async function playScene(sc, signal) {
+  const it = sc.item;
+  setSubtitle(it.text, true);
+  if (it.point) {
+    pointing = true;
+    await showPoint(it.point);
+  } else {
+    clearPoint();
+    if (sc.board?.content != null) {
+      boardPath = sc.board.path;
+      showPaper(sc.board.content, { live: sc.board.live });
+      renderTabs();
+    }
+  }
+  if (signal.aborted) return;
+  // At least about the time it takes to say it, even if no voice plays (so the scene can be seen).
+  const min = Math.max(1800, it.text.length * 55);
+  const t0 = performance.now();
+  await speak(it, signal, min);
+  let left = min - (performance.now() - t0);
+  if (left > 0 && !signal.aborted) await new Promise((r) => { const c = playTimer(r, left); signal.addEventListener("abort", () => (c(), r()), { once: true }); });
+  pointing = false;
+}
+async function runReplay() {
+  if (replay.running) return;
+  replay.running = true;
+  while (replay && replay.i < liveEdge()) {
+    const r = replay, i = r.i;
+    cursor = i;
+    updatePlayer();
+    r.ctl = new AbortController();
+    await waitWhile(() => paused && replay === r && !r.ctl.signal.aborted);
+    if (replay !== r) return;
+    if (!r.ctl.signal.aborted) await playScene(scenes[i], r.ctl.signal);
+    if (replay !== r) return;
+    if (r.i === i) r.i++; // went on by itself (back/forward set r.i themselves)
+  }
+  if (!replay) return;
+  // Caught up with now: the live tutor carries on (or the board shows the latest page).
+  replay = null;
+  updatePlayer();
+  updateStatus();
+  if (speechQueue.length) runSpeech();
+  else { setSubtitle(""); clearPoint(); showActive(); }
+}
+function goBack() {
+  if (!scenes.length) return;
+  if (replay) {
+    replay.i = Math.max(0, replay.i - 1);
+    replay.ctl?.abort();
+    return updatePlayer();
+  }
+  let target = scenes.length - 1;
+  if (currentLive) {
+    target = Math.max(0, currentLive.item.scene - 1);
+    currentLive.item.requeue = true;
+    currentLive.ctl.abort();
+  }
+  replay = { i: target };
+  runReplay();
+}
+function goForward() {
+  if (replay) {
+    replay.i++;
+    replay.ctl?.abort();
+  } else if (currentLive) currentLive.ctl.abort(); // skip this sentence
+  updatePlayer();
+}
+function goLive() {
+  if (!replay) return;
+  replay.ctl?.abort();
+  replay = null;
+  updatePlayer();
+  updateStatus();
+  if (speechQueue.length) runSpeech();
+  else { setSubtitle(""); clearPoint(); showActive(); }
+}
+$("pBack").addEventListener("click", goBack);
+$("pFwd").addEventListener("click", goForward);
+$("pPlay").addEventListener("click", () => setPaused(!paused));
+$("pStop").addEventListener("click", () => interrupt());
+$("pLive").addEventListener("click", goLive);
+updatePlayer();
 
 // ---------- pointing at a paper ----------
 const frameWindow = () => frames[front].contentWindow;
@@ -916,6 +1085,9 @@ $("newLesson").addEventListener("click", () => {
   if (history.length && !confirm("Start a new lesson? This conversation and its papers will be cleared.")) return;
   interrupt();
   history.length = 0;
+  scenes.length = 0;
+  cursor = -1;
+  updatePlayer();
   lessonId = crypto.randomUUID();
   importPapers({ files: [] });
   studentEvents.length = 0;

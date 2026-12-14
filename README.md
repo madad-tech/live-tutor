@@ -63,6 +63,8 @@ A staged lesson costs about $0.003 and a drawing about $0.002.
 
 **Cost.** After each reply, a small line shows the steps, input tokens (and how many were cached), output tokens and the AI's price. The side panel shows the total for this browser, AI and voice; click it to reset. Prices come from DeepSeek's price list (off-peak is half price) and are set in `api/_lib.js`; the server adds the cost to each answer. A reply you interrupt shows only the steps that finished.
 
+**Subtitles and player.** Under the board, what the tutor says appears as subtitles, like a movie. Every sentence is a scene (the sentence, its pointer and what the board showed). ⏮ / ⏭ go to the previous or next scene: the board, the pointer and the voice replay it (TTS audio is kept, so a replay costs nothing), and the replay runs on until it catches up with the tutor. ⏸ / ▶ pause and resume, ⏹ stops the tutor, and ● Live jumps back to now. Typing or sending a message while replaying goes back to the end of the conversation.
+
 **Agent monitor.** The "Agent ▸" tab on the right edge opens a live log of what the agent does, newest first: each request (tokens, cost, time), what it said, every tool call with its arguments and result (✓/✗, time), automatic notes, student actions on the board, errors and interruptions. Click an entry for details; 📋 copies the whole log.
 
 Voice in uses the browser's Web Speech API (🎤, hands-free; Chrome, Edge and Safari).
