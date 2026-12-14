@@ -83,3 +83,7 @@ td.title { white-space: normal; max-width: 280px; }
 .callBody iframe { width: 100%; aspect-ratio: 5 / 3; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
 .callBody .row { display: flex; gap: 6px; margin-top: 4px; }
 .tip { position: fixed; pointer-events: none; background: #191919; color: #fff; font-size: 12px; padding: 7px 9px; border-radius: 8px; z-index: 20; line-height: 1.5; font-variant-numeric: tabular-nums; }
+
+.copyBtn { margin-left: auto; padding: 0 6px; font-size: 12px; }
+.copyPre { float: right; margin: 8px 6px 0 0; padding: 1px 8px; font-size: 11px; position: relative; z-index: 1; }
+.detail .row { display: flex; gap: 8px; margin: 8px 0; }

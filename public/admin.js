@@ -168,7 +168,9 @@ function renderDetail(steps) {
   const results = new Map();
   for (const s of steps) for (const m of s.input ?? []) if (m.role === "tool") results.set(m.id, m.content);
   const total = steps.reduce((a, s) => a + (s.cost || 0), 0);
-  let html = `<h2>Conversation</h2><div class="muted">${steps.length} AI requests · AI cost ${usd(total)} · started ${steps[0] ? time(steps[0].t) : ""}</div>`;
+  shownData = steps;
+  let html = `<h2>Conversation</h2><div class="muted">${steps.length} AI requests · AI cost ${usd(total)} · started ${steps[0] ? time(steps[0].t) : ""}</div>` +
+    `<div class="row"><button class="ghost" data-copy="all">📋 Copy the whole log</button><button class="ghost" data-copy="json">Copy as JSON</button></div>`;
   steps.forEach((s, i) => {
     const user = (s.input ?? []).filter((m) => m.role === "user");
     const words = user.filter((m) => !m.content.startsWith("["));
@@ -183,7 +185,7 @@ function renderDetail(steps) {
     html += `<div class="step"><div class="stepHead"><b>Step ${i + 1}</b><span>${clock(s.t)}</span>` +
       `<span>${s.firstMs != null ? `first token ${(s.firstMs / 1000).toFixed(1)} s · ` : ""}${(s.ms / 1000).toFixed(1)} s</span>` +
       (u ? `<span>${tok(u.hit + u.miss)} in (${tok(u.hit)} cached) · ${tok(u.out)} out</span>` : "") +
-      `<span>${usd(s.cost || 0)}</span>${tags}</div>`;
+      `<span>${usd(s.cost || 0)}</span>${tags}<button class="ghost copyBtn" data-copy="${i}" title="Copy this step">📋</button></div>`;
     if (s.output?.content) html += `<div class="said">${esc(s.output.content)}</div>`;
     // The app ends a reply on a "final" point only when every call in that message worked.
     const endedOk = (s.output?.tool_calls ?? []).some((c) => /"final"\s*:\s*true/.test(c.arguments)) &&
@@ -209,6 +211,18 @@ function renderDetail(steps) {
     call.classList.toggle("open");
     call.classList.contains("open") ? openCalls.add(call.dataset.key) : openCalls.delete(call.dataset.key);
   }));
+  el.querySelectorAll("button[data-copy]").forEach((b) => b.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const k = b.dataset.copy;
+    const text = k === "all" ? logText(shownData, results) : k === "json" ? JSON.stringify(shownData, null, 2) : logText([shownData[+k]], results, +k);
+    copy(text, b);
+  }));
+  el.querySelectorAll(".callBody pre").forEach((pre) => {
+    const b = document.createElement("button");
+    b.className = "ghost copyPre"; b.textContent = "📋 Copy";
+    b.addEventListener("click", (e) => { e.stopPropagation(); copy(pre.textContent, b); });
+    pre.before(b);
+  });
   el.querySelectorAll("button[data-preview]").forEach((b) => b.addEventListener("click", () => {
     const pre = b.closest(".callBody").querySelector("pre");
     let frame = b.closest(".callBody").querySelector("iframe");
@@ -218,6 +232,39 @@ function renderDetail(steps) {
     frame.srcdoc = CSP + pre.textContent;
     b.closest(".callBody").append(frame);
   }));
+}
+
+let shownData = [];
+
+async function copy(text, btn) {
+  try { await navigator.clipboard.writeText(text); }
+  catch {
+    const t = document.createElement("textarea"); t.value = text; document.body.append(t); t.select();
+    document.execCommand("copy"); t.remove();
+  }
+  const old = btn.textContent; btn.textContent = "✓ Copied"; setTimeout(() => (btn.textContent = old), 1200);
+}
+
+// The log as plain text: user words, what the AI said, every tool call with full arguments and result.
+function logText(steps, results, first = 0) {
+  const out = [];
+  steps.forEach((s, n) => {
+    const i = first + n;
+    for (const m of s.input ?? []) if (m.role === "user") out.push(`\n${m.content.startsWith("[") ? "NOTE" : "USER"}: ${m.content}`);
+    const u = s.usage;
+    out.push(`\n--- Step ${i + 1} · ${clock(s.t)} · ${(s.ms / 1000).toFixed(1)} s${u ? ` · ${u.hit + u.miss} in (${u.hit} cached) · ${u.out} out` : ""} · ${usd(s.cost || 0)}${s.error ? " · ERROR " + s.error : ""}${s.interrupted ? " · interrupted" : ""}`);
+    if (s.output?.content) out.push(`AI: ${s.output.content}`);
+    for (const c of s.output?.tool_calls ?? []) {
+      let a = null;
+      try { a = JSON.parse(c.arguments); } catch {}
+      if (a && c.name === "write_file") out.push(`> write_file ${a.path}\n${a.content}`);
+      else if (a && c.name === "edit_file") out.push(`> edit_file ${a.path}${a.replace_all ? " (every occurrence)" : ""}\n[replace]\n${a.old_string}\n[with]\n${a.new_string}`);
+      else out.push(`> ${c.name} ${a ? JSON.stringify(a) : c.arguments}`);
+      const r = results.get(c.id);
+      out.push(r == null ? "< (no result sent back)" : `< ${r}`);
+    }
+  });
+  return out.join("\n").trim() + "\n";
 }
 
 // Papers can't load anything from the network here either.
