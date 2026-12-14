@@ -115,6 +115,65 @@ async function api(url, body, signal) {
   }
 }
 
+// ---------- agent monitor (right tab): every request, text, tool call, note, newest first ----------
+const monList = $("monList"), monitorEl = $("monitor"), monTab = $("monTab");
+const monAll = []; // plain-text copy of every entry
+const monT0 = Date.now();
+function monSetOpen(open) {
+  monitorEl.hidden = !open;
+  document.querySelector("main").classList.toggle("monOpen", open);
+  localStorage.setItem("lt-monitor", open ? "1" : "");
+  window.dispatchEvent(new Event("resize")); // the board rescales
+}
+monTab.addEventListener("click", () => monSetOpen(true));
+$("monClose").addEventListener("click", () => monSetOpen(false));
+$("monClear").addEventListener("click", () => { monList.innerHTML = ""; monAll.length = 0; });
+$("monCopy").addEventListener("click", async (e) => {
+  const text = monAll.slice().reverse().map((m) => m.text()).join("\n\n");
+  try { await navigator.clipboard.writeText(text); e.target.textContent = "✓"; } catch { e.target.textContent = "✗"; }
+  setTimeout(() => (e.target.textContent = "📋"), 1200);
+});
+if (localStorage.getItem("lt-monitor")) monSetOpen(true);
+const monClock = () => { const d = new Date(); return d.toTimeString().slice(0, 8); };
+// Adds an entry at the top; returns it so it can be updated (e.g. a tool call when its result comes).
+function mon(cls, kind, sum, detail = "") {
+  monList.querySelector(".monEmpty")?.remove();
+  const el = document.createElement("details");
+  el.className = "mon " + cls;
+  el.innerHTML = `<summary><span class="k"></span><span class="s"></span><span class="tm"></span></summary>`;
+  const entry = {
+    el, kind, sum, detail, time: monClock(), t: performance.now(),
+    set(fields) {
+      Object.assign(this, fields);
+      el.querySelector(".k").textContent = this.kind;
+      el.querySelector(".s").textContent = this.sum;
+      el.querySelector(".tm").textContent = this.time + (this.ms != null ? ` · ${(this.ms / 1000).toFixed(1)}s` : "");
+      el.querySelector("pre")?.remove();
+      if (this.detail) { const pre = document.createElement("pre"); pre.textContent = this.detail; el.append(pre); }
+      if (fields.cls) el.className = "mon " + fields.cls;
+      return this;
+    },
+    text() { return `[${this.time}] ${this.kind}: ${this.sum}${this.detail ? "\n" + this.detail : ""}`; },
+  };
+  entry.set({});
+  monList.prepend(el);
+  monAll.push(entry);
+  while (monAll.length > 400) monAll.shift().el.remove();
+  if (monitorEl.hidden) monTab.innerHTML = 'Agent ▸ <span class="dot"></span>';
+  return entry;
+}
+monTab.addEventListener("click", () => (monTab.textContent = "Agent ▸"));
+const monArgs = (name, a, raw) => {
+  if (!a) return { sum: `(arguments not valid JSON, ${raw.length} chars)`, detail: raw };
+  if (name === "point") return { sum: `${a.effect ?? ""} ${a.selector ?? JSON.stringify(a.region ?? "")}${a.final ? " · final" : ""} — “${a.say ?? ""}”`, detail: JSON.stringify(a, null, 2) };
+  if (name === "write_file") return { sum: `${a.path} · ${String(a.content ?? "").split("\n").length} lines`, detail: a.content ?? "" };
+  if (name === "edit_file") return { sum: `${a.path} · “${String(a.old_string ?? "").slice(0, 50)}”`, detail: `[replace]\n${a.old_string}\n[with]\n${a.new_string}` };
+  return { sum: a.path ?? raw.slice(0, 80), detail: JSON.stringify(a, null, 2) };
+};
+function monSummary(cost) {
+  $("monSum").textContent = cost;
+}
+
 function addMsg(cls, text = "") {
   const el = document.createElement("div");
   el.className = "msg " + cls;
@@ -758,11 +817,19 @@ async function runCall(t, call) {
   if ((name === "write_file" || name === "edit_file") && args?.path) t.touched.add(args.path);
   const page = (name === "write_file" || name === "edit_file") && typeof args?.path === "string" ? args.path : null;
   if (page) checking.add(page);
+  const m = mon("tool", name, "", "").set({ ...monArgs(name, args, call.function.arguments || ""), sum: "⏳ " + monArgs(name, args, call.function.arguments || "").sum });
   call.result = !args
     ? { text: "Error: the tool arguments were not valid JSON (the output may have been cut off). Try again; split very large drawings into a smaller write_file plus edit_file calls." }
     : name === "point"
       ? await pointTool(t, args)
       : await runTool(name, args);
+  {
+    const r = call.result?.text ?? "";
+    const bad = /^(Error|Not run|Problem)|\n(Layout problems|The page has errors)/.test(r);
+    const a = monArgs(name, args, call.function.arguments || "");
+    m.set({ cls: "tool " + (bad ? "bad" : "ok"), sum: (bad ? "✗ " : "✓ ") + a.sum, ms: performance.now() - m.t,
+      detail: (r ? `RESULT:\n${r}${call.result?.image ? "\n(+ screenshot sent as an image)" : ""}\n\n` : "") + "ARGUMENTS:\n" + a.detail });
+  }
   if (page) {
     checking.delete(page);
     const content = getFile(page);
@@ -890,9 +957,12 @@ async function ask(userText, { auto = false } = {}) {
   if (!content.trim()) return;
   trace("ask", { auto });
   history.push({ role: "user", content });
+  if (board) mon("board", "board", board.split("\n").slice(1, 2).join(" ") || "student actions", board);
+  mon(auto ? "note" : "user", auto ? "auto" : "you", auto ? "the student acted on the board without speaking" : userText);
   if (!auto) addMsg("user", userText);
 
-  const t = { auto, controller: new AbortController(), bubble: null, activity: null, speechBuf: "", partial: null, usage: newUsage(), exec: Promise.resolve(), touched: new Set(), nagged: false, stalls: 0 };
+  const t = { auto, controller: new AbortController(), bubble: null, activity: null, speechBuf: "", partial: null, usage: newUsage(), exec: Promise.resolve(), touched: new Set(), nagged: false, stalls: 0, seen: 0, t0: performance.now() };
+  t.seen = history.length;
   turn = t;
   updateStatus();
 
@@ -906,7 +976,30 @@ async function ask(userText, { auto = false } = {}) {
         // Running long: ask the AI to finish instead of continuing to edit.
         history.push({ role: "user", content: "[Automatic note, not from the user: you have used most of your steps for this reply. Stop editing now. If you were asked to explain, explain with point calls; otherwise finish with one short sentence.]" });
       }
+      // Automatic notes added to the conversation since the last request.
+      for (; t.seen < history.length; t.seen++) {
+        const h = history[t.seen];
+        if (h.role === "user" && typeof h.content === "string" && h.content.startsWith("[Automatic note")) mon("note", "note", h.content.replace(/^\[Automatic note, not from the user: /, "").replace(/\]$/, ""));
+        if (h.role === "user" && Array.isArray(h.content)) mon("note", "image", h.content.find((p) => p.type === "text")?.text ?? "image");
+        if (h.role === "tool" && /^Not finished/.test(h.content)) mon("note", "note", h.content);
+      }
+      const before = { ...t.usage };
+      const sm = mon("step", `request ${step + 1}`, `⏳ ${history.length} messages sent`);
       const msg = await streamStep(t);
+      t.seen = history.length;
+      {
+        const u = t.usage, inTok = (u.hit - before.hit) + (u.miss - before.miss);
+        sm.set({ ms: performance.now() - sm.t, sum: `${inTok} in (${u.hit - before.hit} cached) · ${u.out - before.out} out · $${(u.usd - before.usd).toFixed(5)} · ${msg.tool_calls.length} tool call${msg.tool_calls.length === 1 ? "" : "s"}${msg.finish ? " · " + msg.finish : ""}${msg.stalled ? " · STALLED" : ""}`,
+          detail: msg.reasoning ? "THINKING:\n" + msg.reasoning : "" });
+        if (msg.content?.trim()) {
+          // What it said came before its tool calls: put it right above this request.
+          const said = mon("said", "said", msg.content.trim());
+          sm.el.before(said.el);
+          monAll.splice(monAll.indexOf(said), 1);
+          monAll.splice(monAll.indexOf(sm) + 1, 0, said);
+        }
+        monSummary(`this reply: ${u.steps} req · $${u.usd.toFixed(4)}`);
+      }
       if (turn !== t) return;
       t.partial = null;
       if (msg.stalled) {
@@ -970,12 +1063,14 @@ async function ask(userText, { auto = false } = {}) {
   } catch (err) {
     if (turn !== t) return;
     console.error(err);
+    mon("err", "error", err.message, err.stack ?? "");
     const say = `Sorry, something went wrong: ${err.message}`;
     addMsg("tutor note", say);
     sayLater(t, "Sorry, something went wrong.");
   }
 
   if (turn === t) {
+    mon("done", "done", `${t.usage.steps} requests · ${t.usage.hit + t.usage.miss} in (${t.usage.hit} cached) · ${t.usage.out} out · AI $${t.usage.usd.toFixed(4)}`).set({ ms: performance.now() - t.t0 });
     trace("done");
     releaseFixes();
     showCost(t);
@@ -994,6 +1089,7 @@ function interrupt() {
   if (!t) return updateStatus();
   turn = null;
   t.controller.abort();
+  mon("err", "interrupted", `after ${t.usage.steps} requests · $${t.usage.usd.toFixed(4)}`).set({ ms: performance.now() - t.t0 });
   releaseFixes();
   showCost(t);
 

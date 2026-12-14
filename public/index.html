@@ -74,6 +74,15 @@
       <div class="opt" id="costTotal" title="DeepSeek cost of every reply in this browser. Click to reset.">Total cost: $0.0000</div>
     </form>
   </aside>
+
+  <aside id="monitor" hidden>
+    <div id="monHead"><b>Agent monitor</b><span id="monSum"></span>
+      <button type="button" id="monCopy" title="Copy everything">📋</button>
+      <button type="button" id="monClear" title="Clear">🗑</button>
+      <button type="button" id="monClose" title="Close">✕</button></div>
+    <div id="monList"><div class="monEmpty">What the agent does appears here, newest first: requests, what it says, each tool call with its arguments and result, automatic notes, student actions, errors.</div></div>
+  </aside>
+  <button type="button" id="monTab" title="Monitor the agent">Agent ▸</button>
 </main>
 <script type="module" src="app.js"></script>
 </body>
