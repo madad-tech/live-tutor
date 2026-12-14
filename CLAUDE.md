@@ -55,6 +55,7 @@ An always-on AI tutor (avatar) you talk to or type to. It answers by voice, draw
 
 ## Browser gotchas (checked)
 
+- The page's own CSS also applies to the capture wrapper (`<svg><foreignObject>`): a page rule like `svg{position:absolute;left:20px;top:70px}` shifted the whole picture, so dark pages were compared to white (false "contrast 1.1:1", 12 useless edits on a moon lesson) and view_file showed a shifted image. The wrapper is now pinned with inline `!important` styles.
 - Capture pages via SVG `<foreignObject>` drawn to a canvas from a **data: URL** (a blob: URL taints the canvas). Canvases are replaced by imgs first.
 - `requestAnimationFrame` does not fire in a hidden/off-screen iframe: the helper uses `setTimeout`. The inspection frame is therefore inside the viewport but invisible (opacity 0, z-index -1), so animations run.
 - view_file `times` (up to 6 ms moments): the helper snapshots the page at each moment, freezing CSS/Web animations (computed values inlined) and SMIL (transforms baked with `getScreenCTM`, elements removed), and the app stitches them into one labelled image.
