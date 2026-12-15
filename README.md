@@ -44,9 +44,38 @@ The student's actions appear in the chat (✋, in purple). They are sent to the 
 
 The tutor's lessons end with something to do on the board ("drag C up and watch side c"), and then it waits. `view_file` shows the paper as it is on the board, with what the student moved or typed. Editing a paper reloads it and resets what the student moved, so the tutor is told to react by talking and pointing rather than redrawing.
 
+### Drawing library, maths and the automatic fixer
+
+Every paper also gets **LT**, a small drawing library (`public/lt-draw.js`), so the tutor computes positions instead of guessing them:
+- `LT.axes` draws axes with ticks from the scale, then `plot`, `point`, `area`, `tangent` and `asymptote`.
+- `LT.triangle` draws a triangle, with `.square(side)` drawn outward and with angles.
+- `LT.arrow`, `LT.circle`, `LT.box` (its text shrinks to fit), `LT.flow` (steps with arrows), `LT.numberLine` and `LT.table`.
+- `LT.label` puts a label in free space next to what it names, off lines, curves and other labels, with a leader line when it has to go further away. Axis tick labels have a white halo and stay above the curves.
+
+`LT.math(target, "\\frac{a}{b}")` renders formulas with **KaTeX**, bundled in `public/vendor/katex-inline.js` and built by `scripts/build-katex.mjs`. The bundle is 514 KB, so only papers that call `LT.math` get it. It works in HTML and inside SVG, and stays left-to-right in Arabic lessons.
+
+**Stages without reloading.** When an edit only fills an empty spot (a new stage), the board adds it to the running page: what the student moved stays where it is, and the stage's script runs once. Any other edit reloads the page.
+
+**While a page is being written**, empty spots that scripts will fill show a striped placeholder and a "✎ drawing…" chip, instead of blank space.
+
+**Automatic layout fixer.** After each `write_file` and `edit_file`, the page check first moves hand-placed SVG labels that it flags to the nearest clean spot. Flagged means:
+- on other text;
+- hidden under a shape;
+- cut off;
+- with a line through its middle.
+
+A moved label stays on the same background shape, and every move is undone if the check gets worse. The moves are written back into the file, and the tool result lists them. Only what can't be fixed this way is reported to the AI.
+
+### Your pen
+
+✏️ turns on a pen for the student, over any paper. It works with a mouse, a finger or a stylus (with pressure), and has 4 colours, an eraser 🧽, undo ↶ and clear 🗑. With the pen off, the page works as before (drags, sliders, answers). 📓 adds a blank lined notebook paper.
+
+Strokes belong to a paper and are stored in board units, so they line up on phones too. They stay when the tutor edits or reloads the paper, and are saved in the browser with the lesson. The tutor doesn't see them yet.
+
 ### Files
 
 - `public/app.js`: the conversation loop. It streams each AI step, shows the paper live while `write_file` is still being generated, runs the tools, sends the results back, and repeats until the AI is done (at most 20 steps per reply). The AI's text is spoken aloud while it works, and speech never stops the work: the tutor keeps drawing while it talks, and keeps talking (and pointing) after the work is done. Talking, typing, ✋ or `Esc` interrupt it at any moment.
+- `public/lt-draw.js`: the LT drawing library and the label fixer, inlined into every paper. `public/vendor/katex-inline.js`: KaTeX for `LT.math` (generated).
 - `public/papers.js`: the papers, the four tools and the shared-board library. Papers live in the browser and are shown in a sandboxed frame with a security policy that blocks all network access. While a paper is still being written its scripts are off; once it's complete they run. For `view_file`, a helper inside the frame copies the page (canvas drawings included) into an image. Tabs switch between papers, and `</>` shows the code.
 - `api/chat.js`: a Vercel Function that adds the instructions and tool definitions, sends one step to DeepSeek and streams the answer back. Your API key stays on the server.
 - `scripts/dev-server.mjs`: a small local server (not deployed) that runs the same function.
