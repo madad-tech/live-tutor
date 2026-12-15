@@ -140,6 +140,7 @@ fs.forEach((e,i)=>{const c=fd[i];if(!c)return;if(e.type==="checkbox"||e.type==="
 const x=new XMLSerializer().serializeToString(clone);
 /* the page's own CSS also applies to this wrapper (e.g. svg{position:absolute;left:20px;top:70px} shifted the whole picture), so pin it with inline !important */const pin=';position:static!important;left:auto!important;top:auto!important;right:auto!important;bottom:auto!important;margin:0!important;padding:0!important;border:0!important;transform:none!important;translate:none!important;scale:none!important;rotate:none!important;opacity:1!important;filter:none!important;clip-path:none!important;mask:none!important;overflow:visible!important;display:inline!important;visibility:visible!important;background:none!important;width:'+W+'px!important;height:'+H+'px!important;max-width:none!important;max-height:none!important;min-width:0!important;min-height:0!important;zoom:1!important';
 return{W,H,svg:'<svg xmlns="http://www.w3.org/2000/svg" width="'+W+'" height="'+H+'" style="'+pin+'"><foreignObject x="0" y="0" width="'+W+'" height="'+H+'" style="x:0!important;y:0!important'+pin+'">'+x+'</foreignObject></svg>'}};
+if(d.type==="lt-errors"&&document.fonts)await Promise.race([document.fonts.ready,new Promise(r=>setTimeout(r,1500))]);
 const lay=d.type==="lt-errors"&&d.layout?layout():{P:[],B:[]};
 if(d.type==="lt-errors"&&d.layout&&(rafs>3||document.getAnimations().length||document.querySelector("animate,animateTransform,animateMotion"))){await new Promise(r=>setTimeout(r,1600));for(const m of layout().P)if(!lay.P.includes(m))lay.P.push(m+" (a moment later, while things move)")}
 /* the page with all its text hidden, to see what lies under each label */
@@ -238,6 +239,19 @@ const DRAW = "<script>" + (await fetch(new URL("./lt-draw.js", import.meta.url))
   .replace(/\/\*[\s\S]*?\*\//g, "").replace(/\n\s*/g, " ").replace(/\s{2,}/g, " ") + "<\/script>";
 
 // Build the document for the frame: our security policy (and helpers) go first.
+// KaTeX (public/vendor/katex-inline.js, 500 KB) only goes into papers that use LT.math. Fetched a little
+// after startup, so it is there by the time a paper needs it.
+let KATEX = null, katexLoad = null;
+export function loadMath() {
+  return (katexLoad ??= fetch(new URL("./vendor/katex-inline.js", import.meta.url)).then((r) => (r.ok ? r.text() : Promise.reject(new Error(r.status))))
+    .then((t) => (KATEX = "<script>" + t + "<\/script>"))
+    .catch(() => { katexLoad = null; return null; }));
+}
+setTimeout(loadMath, 2000);
+const MATH_STUB = "<script>window.LT=window.LT||{};LT.math=function(t,x,o){o=o||{};var e=typeof t==='string'?document.querySelector(t):t,s=document.createElementNS(e instanceof SVGElement?'http://www.w3.org/2000/svg':'http://www.w3.org/1999/xhtml',e instanceof SVGElement?'text':'span');s.textContent=x;if(o.id)s.id=o.id;if(e instanceof SVGElement){s.setAttribute('x',o.x||0);s.setAttribute('y',o.y||0)}e.appendChild(s);return s}<\/script>";
+export const mathLoaded = () => !!KATEX;
+export const usesMath = (content) => /\bLT\.math\s*\(/.test(content);
+
 export function paperDoc(content, { live = false } = {}) {
   let s = content;
   if (live) {
@@ -245,13 +259,14 @@ export function paperDoc(content, { live = false } = {}) {
     if (lt > s.lastIndexOf(">")) s = s.slice(0, lt); // drop a half-written tag
   }
   const doctype = /^\s*<!doctype[^>]*>/i.exec(s);
-  const head = CSP + (live ? LIVE_STYLE : HELPER + LIB + DRAW);
+  const head = CSP + (live ? LIVE_STYLE : HELPER + LIB + DRAW + (usesMath(s) ? KATEX ?? (loadMath(), MATH_STUB) : ""));
   return doctype ? doctype[0] + head + s.slice(doctype[0].length) : "<!DOCTYPE html>" + head + s;
 }
 
 // Run a paper in an off-screen 1000x600 frame and ask the helper inside it for its errors
 // ("lt-errors") or for a capture ("lt-snap").
-function inspectPage(content, type, extra = {}) {
+async function inspectPage(content, type, extra = {}) {
+  if (usesMath(content) && !KATEX) await loadMath();
   return new Promise((resolve, reject) => {
     const frame = document.createElement("iframe");
     frame.setAttribute("sandbox", "allow-scripts");

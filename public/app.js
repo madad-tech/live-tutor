@@ -2,7 +2,7 @@
 // The AI talks (its text is spoken) and draws by writing HTML "papers" with tools,
 // like a coding agent: write_file, read_file, edit_file, view_file. The tools run here,
 // in the browser, and you watch each paper being written live.
-import { runTool, listFiles, getFile, getActive, setActive, onPapersChange, paperDoc, partialJsonString, filledSpot, countMatches, forgetReads, exportPapers, importPapers, paperImage, emptySpots, setBoardCapture } from "./papers.js";
+import { runTool, listFiles, getFile, getActive, setActive, onPapersChange, paperDoc, partialJsonString, filledSpot, countMatches, forgetReads, exportPapers, importPapers, paperImage, emptySpots, setBoardCapture, usesMath, mathLoaded, loadMath } from "./papers.js";
 
 const $ = (id) => document.getElementById(id);
 const avatarBox = $("avatarBox");
@@ -262,6 +262,8 @@ function loadFrame(content, live, key) {
     frameReady();
   };
   back.srcdoc = paperDoc(content, { live });
+  // A maths paper shown before KaTeX arrived has plain-text maths: show it again once it's here.
+  if (!live && usesMath(content) && !mathLoaded()) loadMath().then((k) => { if (k && shownKey === key) loadFrame(content, live, key); });
 }
 
 // Papers are always laid out at 1000 x 600 (what the AI sees with view_file) and scaled to fit.
