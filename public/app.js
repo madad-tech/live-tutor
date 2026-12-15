@@ -2,7 +2,7 @@
 // The AI talks (its text is spoken) and draws by writing HTML "papers" with tools,
 // like a coding agent: write_file, read_file, edit_file, view_file. The tools run here,
 // in the browser, and you watch each paper being written live.
-import { runTool, listFiles, getFile, getActive, setActive, onPapersChange, paperDoc, partialJsonString, countMatches, forgetReads, exportPapers, importPapers, paperImage, emptySpots, setBoardCapture } from "./papers.js";
+import { runTool, listFiles, getFile, getActive, setActive, onPapersChange, paperDoc, partialJsonString, filledSpot, countMatches, forgetReads, exportPapers, importPapers, paperImage, emptySpots, setBoardCapture } from "./papers.js";
 
 const $ = (id) => document.getElementById(id);
 const avatarBox = $("avatarBox");
@@ -213,6 +213,41 @@ function showPaper(content, { live = false } = {}) {
   const key = (live ? "live:" : "final:") + content;
   if (key === shownKey) return;
   if (loading) return void (queued = { content, live });
+  // A new stage that only fills an empty spot is added to the running page: no reload, so
+  // animations keep going and what the student moved or typed stays.
+  const spot = !live && shownKey?.startsWith("final:") ? filledSpot(shownKey.slice(6), content) : null;
+  if (spot) return void patchPaper(content, key, spot);
+  loadFrame(content, live, key);
+}
+
+function frameReady() {
+  loading = false;
+  if (queued) {
+    const next = queued;
+    queued = null;
+    showPaper(next.content, next);
+  }
+}
+
+function patchPaper(content, key, spot) {
+  loading = true;
+  const win = frameWindow();
+  const id = "patch" + Math.random().toString(36).slice(2);
+  const done = (ok) => {
+    clearTimeout(timer);
+    removeEventListener("message", onMsg);
+    if (!ok) return loadFrame(content, false, key); // couldn't patch: reload as before
+    shownKey = key;
+    trace("board", { live: false, patch: true });
+    frameReady();
+  };
+  const timer = setTimeout(() => done(false), 1500);
+  const onMsg = (e) => { if (e.source === win && e.data?.type === "lt-result" && e.data.id === id) done(e.data.ok); };
+  addEventListener("message", onMsg);
+  win.postMessage({ type: "lt-patch", id, target: spot.target, html: spot.html }, "*");
+}
+
+function loadFrame(content, live, key) {
   loading = true;
   const back = frames[1 - front];
   back.setAttribute("sandbox", live ? "" : "allow-scripts");
@@ -224,12 +259,7 @@ function showPaper(content, { live = false } = {}) {
     shownKey = key;
     trace("board", { live });
     paperEmpty.hidden = true;
-    loading = false;
-    if (queued) {
-      const next = queued;
-      queued = null;
-      showPaper(next.content, next);
-    }
+    frameReady();
   };
   back.srcdoc = paperDoc(content, { live });
 }

@@ -121,6 +121,7 @@ if(hits.size>=2){const l=[...hits].slice(0,3).map(desc).join(", ");if(![...P].so
 return{P:P.slice(0,8),B:T.filter(b=>!b.e.closest("button,input,select,textarea,label")&&![b.e,b.e.parentElement].some(x=>x&&/text/.test(cs(x).backgroundClip+cs(x).webkitBackgroundClip))).slice(0,150).map(b=>({x:b.r.left,y:b.r.top,w:b.r.width,h:b.r.height,n:name(b.e,b.t),c:b.e instanceof SVGElement?cs(b.e).fill:cs(b.e).color}))}};
 addEventListener("message",async e=>{const d=e.data;if(!d||!/^lt-/.test(d.type))return;
 if(d.type==="lt-point")return parent.postMessage({type:"lt-result",id:d.id,count:point(d)},"*");
+if(d.type==="lt-patch"){/* a new stage fills an empty spot: add it to the running page instead of reloading it */let ok=false;try{const el=document.getElementById(d.target);if(el&&!el.innerHTML.trim()){const t=document.createElement("template");const svg=el instanceof SVGElement&&!(el instanceof SVGForeignObjectElement);t.innerHTML=svg?"<svg>"+d.html+"</svg>":d.html;const nodes=svg?[...t.content.firstChild.childNodes]:[...t.content.childNodes];el.replaceChildren(...nodes);for(const s of [...el.querySelectorAll("script")]){const n=document.createElement("script");for(const a of s.attributes)n.setAttribute(a.name,a.value);n.textContent=s.textContent;s.replaceWith(n)}if(window.LT&&LT.place)try{LT.place()}catch(_){}ok=true}}catch(_){}return parent.postMessage({type:"lt-result",id:d.id,ok},"*")}
 if(d.type==="lt-clear")return clr();
 await new Promise(r=>setTimeout(r,50));
 const snap=(css)=>{const de=document.documentElement,W=de.clientWidth||1000,H=de.clientHeight||600,clone=de.cloneNode(true);
@@ -201,6 +202,26 @@ addEventListener("keydown",ev=>{if(ev.key!=="Enter"||ev.shiftKey)return;const t=
 addEventListener("submit",ev=>{ev.preventDefault();if(ev.target.matches("[data-lt-answer]"))check(ev.target)},true);
 addEventListener("change",ev=>{const f=ev.target;if(!/^(INPUT|SELECT|TEXTAREA)$/.test(f.tagName)||f.closest("[data-lt-answer]"))return;send({type:"input",target:nm(f),value:f.type==="checkbox"?f.checked:f.value})});
 })()<\/script>`.replace(/\n/g, "");
+
+// When the only change from old to new is that one empty element with an id got content (a new
+// lesson stage), returns { target, html } so the page on the board can be patched instead of reloaded.
+export function filledSpot(oldC, newC) {
+  if (!oldC || !newC || newC.length <= oldC.length) return null;
+  let p = 0;
+  while (p < oldC.length && oldC[p] === newC[p]) p++;
+  const open = oldC.lastIndexOf(">", p - 1) + 1;
+  let q = open;
+  while (q < oldC.length && /\s/.test(oldC[q])) q++;
+  if (!oldC.startsWith("</", q)) return null;
+  const before = oldC.slice(0, open), after = oldC.slice(q);
+  if (!newC.startsWith(before) || !newC.endsWith(after)) return null;
+  const tag = /<([a-zA-Z][\w:-]*)\b[^<>]*?\bid\s*=\s*["']([^"']+)["'][^<>]*>$/.exec(before);
+  if (!tag || tag[0].endsWith("/>") || !after.toLowerCase().startsWith("</" + tag[1].toLowerCase())) return null;
+  if (before.lastIndexOf("<script") > before.lastIndexOf("</script")) return null; // inside a script's text
+  if (before.lastIndexOf("<style") > before.lastIndexOf("</style")) return null;
+  const html = newC.slice(open, newC.length - after.length);
+  return html.trim() ? { target: tag[2], html } : null;
+}
 
 // Build the document for the frame: our security policy (and helpers) go first.
 export function paperDoc(content, { live = false } = {}) {
