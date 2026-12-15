@@ -66,12 +66,6 @@ Every paper also gets **LT**, a small drawing library (`public/lt-draw.js`), so 
 
 A moved label stays on the same background shape, and every move is undone if the check gets worse. The moves are written back into the file, and the tool result lists them. Only what can't be fixed this way is reported to the AI.
 
-### Your pen
-
-✏️ turns on a pen for the student, over any paper. It works with a mouse, a finger or a stylus (with pressure), and has 4 colours, an eraser 🧽, undo ↶ and clear 🗑. With the pen off, the page works as before (drags, sliders, answers). 📓 adds a blank lined notebook paper.
-
-Strokes belong to a paper and are stored in board units, so they line up on phones too. They stay when the tutor edits or reloads the paper, and are saved in the browser with the lesson. The tutor doesn't see them yet.
-
 ### Files
 
 - `public/app.js`: the conversation loop. It streams each AI step, shows the paper live while `write_file` is still being generated, runs the tools, sends the results back, and repeats until the AI is done (at most 20 steps per reply). The AI's text is spoken aloud while it works, and speech never stops the work: the tutor keeps drawing while it talks, and keeps talking (and pointing) after the work is done. Talking, typing, ✋ or `Esc` interrupt it at any moment.

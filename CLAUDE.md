@@ -54,7 +54,7 @@ An always-on AI tutor (avatar) you talk to or type to. It answers by voice, draw
 - edit_file accepts a match that differs only in leading/trailing spaces per line (like opencode) when exactly one place matches.
 - Fix the root cause in prompt + code together; check by running real sessions again.
 - **Drawing library / maths / fixer (2026-12-15, LIV-2/4/5/7/8).** Papers get `LT` (`public/lt-draw.js`, joined into one line, so block comments and semicolons only) and, only when they call `LT.math`, KaTeX (`public/vendor/katex-inline.js`, rebuild with `scripts/build-katex.mjs`). In real runs the model used `LT.axes`/`LT.label`/`LT.math` but not `LT.triangle`. It once put the stage spots above the setup script (`ax is not defined` on reload); the prompt now says setup first. A stage edit that only fills an empty spot is patched into the running frame (`lt-patch`, `filledSpot`), no reload. The page check runs `LT._fix` first: it moves flagged hand-placed SVG `<text>` and writes the moves back (`applyFixes`: x/y in the tag, or a `<script data-lt-fix>` for script-made labels with an id). On the saved real pages it fixed 4 of 11 problems with no regressions; it skips HTML text, transformed or animated text, and text rewritten by scripts. The layout check treats a KaTeX formula as one text block.
-- **Pen (LIV-6).** A canvas `#ink` over `#paperArea`, strokes per paper path in board units, in localStorage `lt-ink` (`{id: lessonId, strokes}`). The tutor doesn't see strokes yet.
+- **Pen (LIV-6): removed (2026-12-15)** at the owner's request: no student drawing on the board for now (the pen, its toolbar and the 📓 notebook page are gone; old `lt-ink` data is deleted on load).
 
 ## Browser gotchas (checked)
 

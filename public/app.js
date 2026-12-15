@@ -2,7 +2,7 @@
 // The AI talks (its text is spoken) and draws by writing HTML "papers" with tools,
 // like a coding agent: write_file, read_file, edit_file, view_file. The tools run here,
 // in the browser, and you watch each paper being written live.
-import { runTool, listFiles, getFile, getActive, setActive, onPapersChange, paperDoc, partialJsonString, filledSpot, countMatches, forgetReads, exportPapers, importPapers, paperImage, emptySpots, setBoardCapture, usesMath, mathLoaded, loadMath, addPaper } from "./papers.js";
+import { runTool, listFiles, getFile, getActive, setActive, onPapersChange, paperDoc, partialJsonString, filledSpot, countMatches, forgetReads, exportPapers, importPapers, paperImage, emptySpots, setBoardCapture, usesMath, mathLoaded, loadMath } from "./papers.js";
 
 const $ = (id) => document.getElementById(id);
 const avatarBox = $("avatarBox");
@@ -199,7 +199,6 @@ let queued = null;
 // updates don't flash. While a paper is still being written its scripts stay off.
 function showPaper(content, { live = false } = {}) {
   codeText = content ?? "";
-  drawInk(); // the student's strokes on this paper
   if (showCode) {
     const atBottom = codeEl.scrollTop + codeEl.clientHeight >= codeEl.scrollHeight - 30;
     codeEl.textContent = codeText;
@@ -274,142 +273,7 @@ new ResizeObserver(() => {
   paperArea.style.setProperty("--s", s);
   paperArea.style.setProperty("--x", (w - 1000 * s) / 2 + "px");
   paperArea.style.setProperty("--y", (h - 600 * s) / 2 + "px");
-  drawInk();
 }).observe(paperArea);
-
-// ---------- the pen: the student writes and draws over the board ----------
-// Strokes live on a canvas outside the paper frames (so they survive the tutor's edits and
-// reloads), per paper, in board units (1000 x 600), and are saved with the lesson.
-const ink = $("ink"), inkCtx = ink.getContext("2d");
-var inkReady = true; // eslint-disable-line no-var -- var, so drawInk can test it before this line ran
-let inkStrokes = {}; // paper path -> [{c: colour, pts: [[x, y, width], ...]}]
-const inkUndo = {}; // paper path -> [{add: stroke} | {erased: [[index, stroke], ...]}]
-let penOn = false, penColor = "#e63946", erasing = false, drawing = null;
-const inkPath = () => boardPath ?? getActive();
-function inkView() {
-  const cs = getComputedStyle(paperArea);
-  return { s: parseFloat(cs.getPropertyValue("--s")) || 1, x: parseFloat(cs.getPropertyValue("--x")) || 0, y: parseFloat(cs.getPropertyValue("--y")) || 0 };
-}
-function drawStroke(st) {
-  const p = st.pts;
-  inkCtx.strokeStyle = inkCtx.fillStyle = st.c;
-  if (p.length === 1) { inkCtx.beginPath(); inkCtx.arc(p[0][0], p[0][1], p[0][2] / 2, 0, 7); inkCtx.fill(); return; }
-  for (let i = 1; i < p.length; i++) { // short segments, each with its own width (stylus pressure)
-    inkCtx.lineWidth = (p[i - 1][2] + p[i][2]) / 2;
-    inkCtx.beginPath();
-    inkCtx.moveTo(p[i - 1][0], p[i - 1][1]);
-    inkCtx.lineTo(p[i][0], p[i][1]);
-    inkCtx.stroke();
-  }
-}
-function drawInk() {
-  if (!inkReady) return; // called before this section ran
-  const dpr = devicePixelRatio || 1, w = paperArea.clientWidth, h = paperArea.clientHeight;
-  if (ink.width !== Math.round(w * dpr) || ink.height !== Math.round(h * dpr)) { ink.width = Math.round(w * dpr); ink.height = Math.round(h * dpr); }
-  inkCtx.setTransform(1, 0, 0, 1, 0, 0);
-  inkCtx.clearRect(0, 0, ink.width, ink.height);
-  if (showCode) return;
-  const v = inkView();
-  inkCtx.setTransform(dpr * v.s, 0, 0, dpr * v.s, dpr * v.x, dpr * v.y);
-  inkCtx.lineCap = inkCtx.lineJoin = "round";
-  for (const st of inkStrokes[inkPath()] ?? []) drawStroke(st);
-}
-function saveInk() {
-  try { localStorage.setItem("lt-ink", JSON.stringify({ id: lessonId, strokes: inkStrokes })); } catch (e) { console.warn("Could not save the drawing:", e); }
-}
-function loadInk() {
-  try { const saved = JSON.parse(localStorage.getItem("lt-ink") || "null"); inkStrokes = saved?.id === lessonId ? saved.strokes ?? {} : {}; } catch { inkStrokes = {}; }
-  drawInk();
-}
-function clearInk() { inkStrokes = {}; for (const k in inkUndo) delete inkUndo[k]; localStorage.removeItem("lt-ink"); drawInk(); }
-const boardPoint = (e) => {
-  const r = paperArea.getBoundingClientRect(), v = inkView();
-  return [(e.clientX - r.left - v.x) / v.s, (e.clientY - r.top - v.y) / v.s];
-};
-function eraseAt([x, y]) {
-  const path = inkPath(), list = inkStrokes[path] ?? [], gone = [];
-  for (let i = list.length - 1; i >= 0; i--) if (list[i].pts.some((p) => Math.hypot(p[0] - x, p[1] - y) < 12 + p[2] / 2)) gone.push([i, list.splice(i, 1)[0]]);
-  if (gone.length) { (inkUndo[path] ??= []).push({ erased: gone.reverse() }); drawInk(); }
-}
-function setPen(on) {
-  penOn = on;
-  ink.classList.toggle("on", on);
-  $("penTools").hidden = !on;
-  $("penBtn").setAttribute("aria-pressed", on);
-  if (on && !inkPath()) newNotebook();
-}
-function newNotebook() {
-  let n = 1;
-  while (listFiles().includes(`notebook-${n}.html`)) n++;
-  addPaper(`notebook-${n}.html`, `<!DOCTYPE html>
-<html><head><title>Notebook</title><style>
-html, body { margin: 0; height: 100%; background: #fffef7; }
-body { background-image: linear-gradient(#d6e2f0 1px, transparent 1px); background-size: 100% 40px; background-position: 0 79px; }
-body::before { content: ""; position: absolute; left: 80px; top: 0; bottom: 0; border-left: 2px solid #f2b8b8; }
-</style></head><body></body></html>`);
-  if (!turn) saveLesson(); // otherwise saved when the reply ends
-}
-ink.addEventListener("pointerdown", (e) => {
-  if (!penOn || !inkPath()) return;
-  e.preventDefault();
-  ink.setPointerCapture(e.pointerId);
-  const p = boardPoint(e);
-  if (erasing) { drawing = { erase: true }; return eraseAt(p); }
-  const width = (w) => (e.pointerType === "pen" ? 1.5 + 5 * (w || 0.5) : 3.5);
-  drawing = { c: penColor, pts: [[...p, width(e.pressure)]], width };
-  (inkStrokes[inkPath()] ??= []).push(drawing);
-  drawInk();
-});
-ink.addEventListener("pointermove", (e) => {
-  if (!drawing) return;
-  const events = e.getCoalescedEvents?.() ?? [e];
-  if (drawing.erase) return events.forEach((ev) => eraseAt(boardPoint(ev)));
-  for (const ev of events) {
-    const p = boardPoint(ev), last = drawing.pts.at(-1);
-    if (Math.hypot(p[0] - last[0], p[1] - last[1]) < 1.2) continue;
-    drawing.pts.push([Math.round(p[0] * 10) / 10, Math.round(p[1] * 10) / 10, Math.round(drawing.width(ev.pressure) * 10) / 10]);
-  }
-  drawInk();
-});
-const endStroke = () => {
-  if (!drawing) return;
-  if (!drawing.erase) { delete drawing.width; (inkUndo[inkPath()] ??= []).push({ add: drawing }); }
-  drawing = null;
-  saveInk();
-};
-ink.addEventListener("pointerup", endStroke);
-ink.addEventListener("pointercancel", endStroke);
-$("penBtn").addEventListener("click", () => setPen(!penOn));
-$("notebookBtn").addEventListener("click", () => { newNotebook(); setPen(true); });
-for (const b of document.querySelectorAll(".penColor")) b.addEventListener("click", () => {
-  penColor = b.dataset.color;
-  erasing = false;
-  ink.classList.remove("erase");
-  document.querySelectorAll("#penTools .on").forEach((x) => x.classList.remove("on"));
-  b.classList.add("on");
-});
-$("penErase").addEventListener("click", () => {
-  erasing = true;
-  ink.classList.add("erase");
-  document.querySelectorAll("#penTools .on").forEach((x) => x.classList.remove("on"));
-  $("penErase").classList.add("on");
-});
-$("penUndo").addEventListener("click", () => {
-  const path = inkPath(), step = inkUndo[path]?.pop(), list = (inkStrokes[path] ??= []);
-  if (!step) return;
-  if (step.add) { const i = list.lastIndexOf(step.add); if (i >= 0) list.splice(i, 1); }
-  else for (const [i, st] of step.erased) list.splice(Math.min(i, list.length), 0, st);
-  drawInk();
-  saveInk();
-});
-$("penClear").addEventListener("click", () => {
-  const path = inkPath(), list = inkStrokes[path] ?? [];
-  if (!list.length) return;
-  (inkUndo[path] ??= []).push({ erased: list.map((st, i) => [i, st]) });
-  inkStrokes[path] = [];
-  drawInk();
-  saveInk();
-});
 
 // While the tutor is explaining with the pointer, the board follows its voice: changes the AI
 // makes meanwhile appear when the explanation reaches them, not when they are written.
@@ -474,7 +338,6 @@ function scheduleLive() {
 
 codeToggle.addEventListener("click", () => {
   showCode = !showCode;
-  drawInk();
   $("download").title = showCode ? "Download the HTML file" : "Download as a picture";
   codeToggle.classList.toggle("on", showCode);
   codeEl.hidden = !showCode;
@@ -1250,7 +1113,7 @@ function loadLesson() {
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem("lt-lesson") || "null"); } catch {}
   if (!saved?.history?.length) {
-    if (saved?.papers?.files?.length) { if (saved.id) lessonId = saved.id; importPapers(saved.papers); } // a notebook made before any question
+    if (saved?.papers?.files?.length) { if (saved.id) lessonId = saved.id; importPapers(saved.papers); }
     return addMsg("tutor", GREETING);
   }
   if (saved.id) lessonId = saved.id;
@@ -1269,7 +1132,6 @@ $("newLesson").addEventListener("click", () => {
   updatePlayer();
   lessonId = crypto.randomUUID();
   importPapers({ files: [] });
-  clearInk();
   studentEvents.length = 0;
   autoStreak = 0;
   logEl.replaceChildren();
@@ -1579,4 +1441,4 @@ micBtn.addEventListener("click", () => {
 if ("speechSynthesis" in window) speechSynthesis.getVoices();
 updateStatus();
 loadLesson();
-loadInk();
+localStorage.removeItem("lt-ink"); // drawings from the removed pen
