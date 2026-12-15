@@ -118,7 +118,7 @@ for(const z of document.body.querySelectorAll("*")){if(P.length>=8)break;if((z i
 const hits=new Set();for(let i=1;i<6;i++)for(let j=1;j<4;j++){const st=document.elementsFromPoint(r.left+r.width*i/6,r.top+r.height*j/4),k=st.indexOf(z);if(k<0)continue;
 for(const u of st.slice(k+1)){if(!(u instanceof SVGGraphicsElement)||/^(svg|g|defs|text|tspan)$/i.test(u.tagName)||z.contains(u))continue;const sv=u.ownerSVGElement,ur=u.getBoundingClientRect(),sr=sv?sv.getBoundingClientRect():{width:W,height:H};if(ur.width*ur.height>0.15*sr.width*sr.height)continue;if(paints(u)||cs(u).stroke!=="none"){hits.add(u);break}}}
 if(hits.size>=2){const l=[...hits].slice(0,3).map(desc).join(", ");if(![...P].some(m=>m.includes(desc(z))))add("the box "+desc(z)+" is on top of part of the drawing ("+l+"): move it beside the drawing")}}
-return{P:P.slice(0,8),B:T.filter(b=>!b.e.closest("button,input,select,textarea,label")&&![b.e,b.e.parentElement].some(x=>x&&/text/.test(cs(x).backgroundClip+cs(x).webkitBackgroundClip))).slice(0,150).map(b=>({x:b.r.left,y:b.r.top,w:b.r.width,h:b.r.height,n:name(b.e,b.t),c:b.e instanceof SVGElement?cs(b.e).fill:cs(b.e).color}))}};
+return{P:P.slice(0,8),B:T.filter(b=>!b.e.closest("button,input,select,textarea,label")&&!(b.e instanceof SVGElement&&/^stroke/.test(cs(b.e).paintOrder)&&cs(b.e).stroke!=="none"&&parseFloat(cs(b.e).strokeWidth)>=3)&&![b.e,b.e.parentElement].some(x=>x&&/text/.test(cs(x).backgroundClip+cs(x).webkitBackgroundClip))).slice(0,150).map(b=>({x:b.r.left,y:b.r.top,w:b.r.width,h:b.r.height,n:name(b.e,b.t),c:b.e instanceof SVGElement?cs(b.e).fill:cs(b.e).color}))}};
 addEventListener("message",async e=>{const d=e.data;if(!d||!/^lt-/.test(d.type))return;
 if(d.type==="lt-point")return parent.postMessage({type:"lt-result",id:d.id,count:point(d)},"*");
 if(d.type==="lt-patch"){/* a new stage fills an empty spot: add it to the running page instead of reloading it */let ok=false;try{const el=document.getElementById(d.target);if(el&&!el.innerHTML.trim()){const t=document.createElement("template");const svg=el instanceof SVGElement&&!(el instanceof SVGForeignObjectElement);t.innerHTML=svg?"<svg>"+d.html+"</svg>":d.html;const nodes=svg?[...t.content.firstChild.childNodes]:[...t.content.childNodes];el.replaceChildren(...nodes);for(const s of [...el.querySelectorAll("script")]){const n=document.createElement("script");for(const a of s.attributes)n.setAttribute(a.name,a.value);n.textContent=s.textContent;s.replaceWith(n)}if(window.LT&&LT.place)try{LT.place()}catch(_){}ok=true}}catch(_){}return parent.postMessage({type:"lt-result",id:d.id,ok},"*")}
@@ -232,6 +232,11 @@ background:repeating-linear-gradient(135deg,rgba(120,130,160,.06) 0 14px,rgba(12
 body:has(g[id]:empty,canvas,svg[id]:empty)::after{content:"✎ drawing…";position:fixed;right:12px;bottom:10px;z-index:2147483647;font:600 15px system-ui,sans-serif;color:#1d3557;
 background:rgba(255,255,255,.9);border-radius:999px;padding:4px 12px;box-shadow:0 1px 6px rgba(0,0,0,.15)}</style>`.replace(/\n/g, "");
 
+// The drawing library (public/lt-draw.js: LT.axes, LT.triangle, LT.label, ...), loaded once and put
+// on one line (block comments only in that file) so error line numbers still match the paper.
+const DRAW = "<script>" + (await fetch(new URL("./lt-draw.js", import.meta.url)).then((r) => r.text()).catch(() => ""))
+  .replace(/\/\*[\s\S]*?\*\//g, "").replace(/\n\s*/g, " ").replace(/\s{2,}/g, " ") + "<\/script>";
+
 // Build the document for the frame: our security policy (and helpers) go first.
 export function paperDoc(content, { live = false } = {}) {
   let s = content;
@@ -240,7 +245,7 @@ export function paperDoc(content, { live = false } = {}) {
     if (lt > s.lastIndexOf(">")) s = s.slice(0, lt); // drop a half-written tag
   }
   const doctype = /^\s*<!doctype[^>]*>/i.exec(s);
-  const head = CSP + (live ? LIVE_STYLE : HELPER + LIB);
+  const head = CSP + (live ? LIVE_STYLE : HELPER + LIB + DRAW);
   return doctype ? doctype[0] + head + s.slice(doctype[0].length) : "<!DOCTYPE html>" + head + s;
 }
 
