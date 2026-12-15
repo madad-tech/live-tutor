@@ -223,6 +223,15 @@ export function filledSpot(oldC, newC) {
   return html.trim() ? { target: tag[2], html } : null;
 }
 
+// While a paper is being written its scripts are off, so what they draw is still missing: empty
+// containers, script-drawn SVGs and canvases show a soft striped placeholder (static: the live
+// frame is redrawn every 120 ms, so an animation would restart and jitter), and a page with empty stage spots
+// gets a small "drawing…" chip. Only in the live preview; the finished page never has them.
+const LIVE_STYLE = `<style>:is(div,section,article,aside,main,figure,p,ul,ol,table,svg,canvas)[id]:empty:not(svg *),canvas:not(svg *){min-height:24px;border-radius:8px;
+background:repeating-linear-gradient(135deg,rgba(120,130,160,.06) 0 14px,rgba(120,130,160,.13) 14px 28px)!important;outline:1.5px dashed rgba(120,130,160,.35);outline-offset:-2px}
+body:has(g[id]:empty,canvas,svg[id]:empty)::after{content:"✎ drawing…";position:fixed;right:12px;bottom:10px;z-index:2147483647;font:600 15px system-ui,sans-serif;color:#1d3557;
+background:rgba(255,255,255,.9);border-radius:999px;padding:4px 12px;box-shadow:0 1px 6px rgba(0,0,0,.15)}</style>`.replace(/\n/g, "");
+
 // Build the document for the frame: our security policy (and helpers) go first.
 export function paperDoc(content, { live = false } = {}) {
   let s = content;
@@ -231,7 +240,7 @@ export function paperDoc(content, { live = false } = {}) {
     if (lt > s.lastIndexOf(">")) s = s.slice(0, lt); // drop a half-written tag
   }
   const doctype = /^\s*<!doctype[^>]*>/i.exec(s);
-  const head = CSP + (live ? "" : HELPER + LIB);
+  const head = CSP + (live ? LIVE_STYLE : HELPER + LIB);
   return doctype ? doctype[0] + head + s.slice(doctype[0].length) : "<!DOCTYPE html>" + head + s;
 }
 
