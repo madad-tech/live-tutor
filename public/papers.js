@@ -98,16 +98,16 @@ while((n=tw.nextNode())&&T.length<400){if(!n.textContent.trim())continue;let e=n
 const sv=e.closest("text");if(sv){if(T.some(b=>b.e===sv)||!vis(sv))continue;const r=sv.getBoundingClientRect();if(r.width*r.height>0)T.push({e:sv,t:sv.textContent,r});continue}
 if(e.closest("svg")&&!e.closest("foreignObject"))continue;if(!vis(e))continue;const g=document.createRange();g.selectNodeContents(n);for(const r of g.getClientRects())if(r.width>2&&r.height>2)T.push({e,t:n.textContent,r})}
 const area=r=>r.width*r.height,ov=(a,b)=>Math.max(0,Math.min(a.right,b.right)-Math.max(a.left,b.left))*Math.max(0,Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top));
-const add=m=>{if(!P.includes(m))P.push(m)};
-for(let i=0;i<T.length;i++)for(let j=i+1;j<T.length;j++){const a=T[i],b=T[j];if(a.e===b.e||a.e.contains(b.e)||b.e.contains(a.e))continue;if(Math.min(a.r.right,b.r.right)-Math.max(a.r.left,b.r.left)>2&&Math.min(a.r.bottom,b.r.bottom)-Math.max(a.r.top,b.r.top)>2&&ov(a.r,b.r)>0.05*Math.min(area(a.r),area(b.r)))add("text "+name(a.e,a.t)+" overlaps text "+name(b.e,b.t))}
+const E=[],add=(m,e)=>{if(!P.includes(m))P.push(m);if(e&&e instanceof SVGElement&&!E.includes(e))E.push(e)};
+for(let i=0;i<T.length;i++)for(let j=i+1;j<T.length;j++){const a=T[i],b=T[j];if(a.e===b.e||a.e.contains(b.e)||b.e.contains(a.e))continue;if(Math.min(a.r.right,b.r.right)-Math.max(a.r.left,b.r.left)>2&&Math.min(a.r.bottom,b.r.bottom)-Math.max(a.r.top,b.r.top)>2&&ov(a.r,b.r)>0.05*Math.min(area(a.r),area(b.r)))add("text "+name(a.e,a.t)+" overlaps text "+name(b.e,b.t),b.e)}
 const paints=z=>{if(z===document.body||z===document.documentElement||/^(svg|g|text|tspan|canvas|foreignObject)$/i.test(z.tagName))return false;const s=cs(z);if(+s.opacity<0.5)return false;
 if(z instanceof SVGElement)return s.fill!=="none"&&!/rgba\\(.*, 0(\\.[0-4]\\d*)?\\)$/.test(s.fill)&&+s.fillOpacity>=0.5&&+s.opacity>=0.5;
 if(/^(IMG|VIDEO|INPUT|BUTTON|SELECT|TEXTAREA)$/.test(z.tagName))return true;const m=s.backgroundColor.match(/rgba?\\(([^)]+)\\)/);if(m){const p=m[1].split(",");if(p.length<4||+p[3]>=0.5)return true}return s.backgroundImage!=="none"};
 for(const b of T){const r=b.r;
-if(r.right>W+3||r.left<-3||r.bottom>H+3||r.top<-3){add("text "+name(b.e,b.t)+" is cut off at the "+(r.right>W+3?"right":r.left<-3?"left":r.bottom>H+3?"bottom":"top")+" edge of the board (1000 x 600)");continue}
-let clip=false;for(let x=b.e instanceof SVGElement?b.e.parentElement:b.e;x&&x!==document.body&&x!==document.documentElement;x=x.parentElement){const s=cs(x);if(s.overflowX!=="visible"||s.overflowY!=="visible"){const c=x.getBoundingClientRect();if(r.right>c.right+3||r.bottom>c.bottom+3||r.left<c.left-3||r.top<c.top-3){add("text "+name(b.e,b.t)+" doesn't fit inside "+desc(x)+" and is cut off");clip=true}break}}if(clip)continue;
+if(r.right>W+3||r.left<-3||r.bottom>H+3||r.top<-3){add("text "+name(b.e,b.t)+" is cut off at the "+(r.right>W+3?"right":r.left<-3?"left":r.bottom>H+3?"bottom":"top")+" edge of the board (1000 x 600)",b.e);continue}
+let clip=false;for(let x=b.e instanceof SVGElement?b.e.parentElement:b.e;x&&x!==document.body&&x!==document.documentElement;x=x.parentElement){const s=cs(x);if(s.overflowX!=="visible"||s.overflowY!=="visible"){const c=x.getBoundingClientRect();if(r.right>c.right+3||r.bottom>c.bottom+3||r.left<c.left-3||r.top<c.top-3){add("text "+name(b.e,b.t)+" doesn't fit inside "+desc(x)+" and is cut off",b.e);clip=true}break}}if(clip)continue;
 let hid=0,tot=0,cov=null;for(const fx of [0.04,0.25,0.5,0.75,0.96]){const x=r.left+r.width*fx,y=r.top+r.height/2;const st=document.elementsFromPoint(x,y);const k=st.findIndex(z=>z===b.e||b.e.contains(z));if(k<0)continue;tot++;const c=st.slice(0,k).find(z=>!z.contains(b.e)&&paints(z));if(c){hid++;cov=c}}
-if(hid)add("text "+name(b.e,b.t)+" is "+(hid*2>tot?"":"partly ")+"hidden under "+desc(cov)+" (drawn on top of it)")}
+if(hid)add("text "+name(b.e,b.t)+" is "+(hid*2>tot?"":"partly ")+"hidden under "+desc(cov)+" (drawn on top of it)",b.e)}
 /* cards (filled boxes with text inside) that overlap each other */
 {const cards=[];for(const z of document.body.querySelectorAll("*")){if(cards.length>=80)break;if((z instanceof SVGElement&&z.tagName!=="rect")||!paints(z)||/^(INPUT|BUTTON|SELECT|TEXTAREA|IMG)$/.test(z.tagName))continue;const r=z.getBoundingClientRect();if(r.width<30||r.height<16||r.width*r.height>0.3*W*H)continue;
 if(T.some(b=>b.r.left>=r.left-1&&b.r.right<=r.right+1&&b.r.top>=r.top-1&&b.r.bottom<=r.bottom+1))cards.push({z,r})}
@@ -118,7 +118,7 @@ for(const z of document.body.querySelectorAll("*")){if(P.length>=8)break;if((z i
 const hits=new Set();for(let i=1;i<6;i++)for(let j=1;j<4;j++){const st=document.elementsFromPoint(r.left+r.width*i/6,r.top+r.height*j/4),k=st.indexOf(z);if(k<0)continue;
 for(const u of st.slice(k+1)){if(!(u instanceof SVGGraphicsElement)||/^(svg|g|defs|text|tspan)$/i.test(u.tagName)||z.contains(u))continue;const sv=u.ownerSVGElement,ur=u.getBoundingClientRect(),sr=sv?sv.getBoundingClientRect():{width:W,height:H};if(ur.width*ur.height>0.15*sr.width*sr.height)continue;if(paints(u)||cs(u).stroke!=="none"){hits.add(u);break}}}
 if(hits.size>=2){const l=[...hits].slice(0,3).map(desc).join(", ");if(![...P].some(m=>m.includes(desc(z))))add("the box "+desc(z)+" is on top of part of the drawing ("+l+"): move it beside the drawing")}}
-return{P:P.slice(0,8),B:T.filter(b=>!b.e.closest("button,input,select,textarea,label")&&!(b.e instanceof SVGElement&&/^stroke/.test(cs(b.e).paintOrder)&&cs(b.e).stroke!=="none"&&parseFloat(cs(b.e).strokeWidth)>=3)&&![b.e,b.e.parentElement].some(x=>x&&/text/.test(cs(x).backgroundClip+cs(x).webkitBackgroundClip))).slice(0,150).map(b=>({x:b.r.left,y:b.r.top,w:b.r.width,h:b.r.height,n:name(b.e,b.t),c:b.e instanceof SVGElement?cs(b.e).fill:cs(b.e).color}))}};
+return{E,P:P.slice(0,8),B:T.filter(b=>!b.e.closest("button,input,select,textarea,label")&&!(b.e instanceof SVGElement&&/^stroke/.test(cs(b.e).paintOrder)&&cs(b.e).stroke!=="none"&&parseFloat(cs(b.e).strokeWidth)>=3)&&![b.e,b.e.parentElement].some(x=>x&&/text/.test(cs(x).backgroundClip+cs(x).webkitBackgroundClip))).slice(0,150).map(b=>({x:b.r.left,y:b.r.top,w:b.r.width,h:b.r.height,n:name(b.e,b.t),c:b.e instanceof SVGElement?cs(b.e).fill:cs(b.e).color}))}};
 addEventListener("message",async e=>{const d=e.data;if(!d||!/^lt-/.test(d.type))return;
 if(d.type==="lt-point")return parent.postMessage({type:"lt-result",id:d.id,count:point(d)},"*");
 if(d.type==="lt-patch"){/* a new stage fills an empty spot: add it to the running page instead of reloading it */let ok=false;try{const el=document.getElementById(d.target);if(el&&!el.innerHTML.trim()){const t=document.createElement("template");const svg=el instanceof SVGElement&&!(el instanceof SVGForeignObjectElement);t.innerHTML=svg?"<svg>"+d.html+"</svg>":d.html;const nodes=svg?[...t.content.firstChild.childNodes]:[...t.content.childNodes];el.replaceChildren(...nodes);for(const s of [...el.querySelectorAll("script")]){const n=document.createElement("script");for(const a of s.attributes)n.setAttribute(a.name,a.value);n.textContent=s.textContent;s.replaceWith(n)}if(window.LT&&LT.place)try{LT.place()}catch(_){}ok=true}}catch(_){}return parent.postMessage({type:"lt-result",id:d.id,ok},"*")}
@@ -141,6 +141,7 @@ const x=new XMLSerializer().serializeToString(clone);
 /* the page's own CSS also applies to this wrapper (e.g. svg{position:absolute;left:20px;top:70px} shifted the whole picture), so pin it with inline !important */const pin=';position:static!important;left:auto!important;top:auto!important;right:auto!important;bottom:auto!important;margin:0!important;padding:0!important;border:0!important;transform:none!important;translate:none!important;scale:none!important;rotate:none!important;opacity:1!important;filter:none!important;clip-path:none!important;mask:none!important;overflow:visible!important;display:inline!important;visibility:visible!important;background:none!important;width:'+W+'px!important;height:'+H+'px!important;max-width:none!important;max-height:none!important;min-width:0!important;min-height:0!important;zoom:1!important';
 return{W,H,svg:'<svg xmlns="http://www.w3.org/2000/svg" width="'+W+'" height="'+H+'" style="'+pin+'"><foreignObject x="0" y="0" width="'+W+'" height="'+H+'" style="x:0!important;y:0!important'+pin+'">'+x+'</foreignObject></svg>'}};
 if(d.type==="lt-errors"&&document.fonts)await Promise.race([document.fonts.ready,new Promise(r=>setTimeout(r,1500))]);
+let fixed=[];if(d.type==="lt-errors"&&d.fix&&window.LT&&LT._fix)try{/* move labels that sit on lines or text; only ones the app can write back: with an id, or a unique <text> in the file. Undone if the check gets worse. */const pre=layout();fixed=LT._fix(t=>{if(t.id)return true;let n=0,i=-1;while((i=d.src.indexOf(">"+t.textContent+"</text>",i+1))>=0)n++;return n===1},pre.E);if(fixed.length&&layout().P.length>pre.P.length){for(const f of fixed){f.el.setAttribute("x",f.ox);f.el.setAttribute("y",f.oy)}fixed=[]}fixed=fixed.map(({el,...f})=>f)}catch(_){fixed=[]}
 const lay=d.type==="lt-errors"&&d.layout?layout():{P:[],B:[]};
 if(d.type==="lt-errors"&&d.layout&&(rafs>3||document.getAnimations().length||document.querySelector("animate,animateTransform,animateMotion"))){await new Promise(r=>setTimeout(r,1600));for(const m of layout().P)if(!lay.P.includes(m))lay.P.push(m+" (a moment later, while things move)")}
 /* the page with all its text hidden, to see what lies under each label */
@@ -149,7 +150,7 @@ if(d.type==="lt-errors"&&d.exercise){/* try what the student can use: sliders at
 for(const el of [...document.querySelectorAll("input,select")].slice(0,20)){try{if(el.type==="range"||(el.type==="number"&&el.min!==""&&el.max!=="")){const lo=+(el.min||0),hi=el.max!==""?+el.max:100,v0=el.value;for(const v of [lo,(lo+hi)/2,hi,v0]){el.value=v;fire(el,"input");fire(el,"change")}}else if(el.type==="checkbox"||el.type==="radio"){el.click();el.click()}else if(el.tagName==="SELECT"){const v0=el.value;for(const o of el.options){el.value=o.value;fire(el,"change")}el.value=v0;fire(el,"change")}}catch(_){}}
 for(const b of [...document.querySelectorAll("button")].slice(0,12)){try{b.click()}catch(_){}}
 await new Promise(r=>setTimeout(r,300));tryingControls=false}
-if(d.type==="lt-errors")return parent.postMessage({type:"lt-result",id:d.id,errors:errs.slice(0,10),layout:lay.P,boxes:lay.B,bare},"*");
+if(d.type==="lt-errors")return parent.postMessage({type:"lt-result",id:d.id,errors:errs.slice(0,10),layout:lay.P,boxes:lay.B,bare,fixed},"*");
 if(d.type==="lt-empty"){const ids=[...document.querySelectorAll("[id]")].filter(e=>!e.childElementCount&&!e.textContent.trim()&&!/^(img|canvas|input|textarea|video|audio|iframe|use|image|br|hr|stop|path|circle|rect|ellipse|line|polyline|polygon|text|tspan)$/i.test(e.tagName)&&(e.tagName.toLowerCase()==="g"||(()=>{const r=e.getBoundingClientRect();return r.width*r.height===0})())).map(e=>e.id);return parent.postMessage({type:"lt-result",id:d.id,ids},"*")}
 if(d.type==="lt-count"){let n=-1;try{n=document.querySelectorAll(d.selector).length}catch(_){}return parent.postMessage({type:"lt-result",id:d.id,count:n},"*")}
 if(d.type==="lt-snaps"){const caps=[];/* moments are counted from the start of the page */for(const t of d.times){const w=t-performance.now();if(w>0)await new Promise(r=>setTimeout(r,w));caps.push({...snap(),at:Math.round(performance.now())})}return parent.postMessage({type:"lt-result",id:d.id,errors:errs.slice(0,10),caps},"*")}
@@ -411,11 +412,52 @@ function composeFrames(caps, times) {
 }
 
 // Problems found by running the page, as text to add to a tool result ("" when none).
-async function pageProblems(content, { all = false } = {}) {
+// Writes the fixer's label moves back into the page: the <text> tag's x and y in the markup, or for a
+// text made by a script, a small script at the end that moves it after the others ran.
+function applyFixes(content, fixed) {
+  const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const setXY = (tag, f) => tag.replace(/\bx\s*=\s*(["'])[^"']*\1/, `x="${f.x}"`).replace(/\by\s*=\s*(["'])[^"']*\1/, `y="${f.y}"`);
+  const late = [], done = [];
+  for (const f of fixed) {
+    const re = f.id ? new RegExp(`<text\\b[^>]*\\bid\\s*=\\s*["']${esc(f.id)}["'][^>]*>`, "g") : new RegExp(`<text\\b[^>]*>(?=${esc(f.text)}</text>)`, "g");
+    const hits = [...content.matchAll(re)];
+    const tag = hits.length === 1 && hits[0][0];
+    if (tag && new RegExp(`\\bx\\s*=\\s*["']${esc(f.ox)}["']`).test(tag) && new RegExp(`\\by\\s*=\\s*["']${esc(f.oy)}["']`).test(tag)) {
+      content = content.slice(0, hits[0].index) + setXY(tag, f) + content.slice(hits[0].index + tag.length);
+      done.push(f);
+    } else if (f.id && !tag) { late.push(f); done.push(f); }
+  }
+  if (late.length) {
+    const old = /<script data-lt-fix>([\s\S]*?)<\/script>/.exec(content);
+    const prev = old ? JSON.parse(old[1].match(/^\/\*(.*)\*\//)?.[1] ?? "[]") : [];
+    const all = [...prev.filter((p) => !late.some((f) => f.id === p[0])), ...late.map((f) => [f.id, f.x, f.y])];
+    const code = `<script data-lt-fix>/*${JSON.stringify(all)}*/for(const [i,x,y] of ${JSON.stringify(all)}){const e=document.getElementById(i);if(e){e.setAttribute("x",x);e.setAttribute("y",y)}}</script>`;
+    content = old ? content.replace(old[0], () => code) : /<\/body>/i.test(content) ? content.replace(/<\/body>/i, (m) => code + m) : content + code;
+  }
+  return { content, done };
+}
+
+// Saves the fixer's version of a page, unless the page changed meanwhile. The tool result tells the
+// model exactly what moved, so it still knows the file.
+const fixer = (path) => {
+  const v = version.get(path);
+  return { save: (content) => { if (version.get(path) !== v) return; setFile(path, content); readAt.set(path, version.get(path)); } };
+};
+
+async function pageProblems(content, { all = false, fix = false } = {}) {
   try {
-    const { errors, layout = [], boxes = [], bare } = await inspectPage(content, "lt-errors", { exercise: true, layout: true });
+    const { errors, layout = [], boxes = [], bare, fixed = [] } = await inspectPage(content, "lt-errors", { exercise: true, layout: true, fix: !!fix, src: fix ? content : undefined });
+    let note = "";
+    if (fixed.length && fix) {
+      const r = applyFixes(content, fixed);
+      if (r.done.length) {
+        note = `\nMoved ${r.done.length} label${r.done.length > 1 ? "s" : ""} automatically to clear spots (the file is updated): ` +
+          r.done.map((f) => `${f.id ? "#" + f.id : `"${f.text}"`} x="${f.ox}" y="${f.oy}" → x="${f.x}" y="${f.y}"`).join("; ") + ".";
+        fix.save(r.content);
+      }
+    }
     if (bare) layout.push(...(await legibility(bare, boxes).catch(() => [])).filter((m) => !layout.some((l) => l.startsWith(m.split(" is ")[0]))));
-    let out = errors.length ? `\nThe page has errors when it runs:\n- ${errors.join("\n- ")}` : "";
+    let out = note + (errors.length ? `\nThe page has errors when it runs:\n- ${errors.join("\n- ")}` : "");
     const fresh = layout.filter((m) => { const key = m.replace(/ at x \d+, y \d+| by \d+px|\(\d+% of it\)/g, ""); const n = (reported.get(key) ?? 0) + 1; reported.set(key, n); return all || n <= 2; });
     if (fresh.length) out += `\nLayout problems (move or resize things so nothing overlaps or is cut off; positions in board pixels, 1000 x 600):\n- ${fresh.join("\n- ")}`;
     return out;
@@ -519,7 +561,7 @@ export const tools = {
     if (content.length > 400_000) return { text: "Error: file too large (max 400 KB)." };
     setFile(path, content);
     readAt.set(path, version.get(path)); // it knows exactly what it just wrote
-    const problems = await pageProblems(content);
+    const problems = await pageProblems(content, { fix: fixer(path) });
     return { text: `Wrote ${path} (${content.split("\n").length} lines).${problems}`, ok: !problems };
   },
 
@@ -552,7 +594,7 @@ export const tools = {
     const updated = replace_all ? text.split(old_string).join(new_string) : text.replace(old_string, () => new_string);
     setFile(path, updated);
     readAt.set(path, version.get(path)); // it knows its own edit
-    const problems = await pageProblems(updated);
+    const problems = await pageProblems(updated, { fix: fixer(path) });
     return { text: `Edited ${path}.${problems}`, ok: !problems };
   },
 

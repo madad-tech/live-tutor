@@ -76,6 +76,7 @@
       "dominant-baseline": o.baseline || "central"
     }, parent);
     t.textContent = str;
+    t.setAttribute("data-lt", "");
     return t;
   }
   function arrowHead(svg, color) {
@@ -369,20 +370,23 @@
       var cs = getComputedStyle(e);
       if (cs.display === "none" || cs.visibility === "hidden" || +cs.opacity === 0) continue;
       var tag = e.tagName.toLowerCase();
-      if (tag === "text") { var tb = boxIn(e, svg); if (tb) { boxes.push(tb); texts.push(tb); } continue; }
+      if (tag === "text") { var tb = boxIn(e, svg); if (tb) { tb.el = e; boxes.push(tb); texts.push(tb); } continue; }
       if (e.hasAttribute("data-lt-leader")) { segs.push([+e.getAttribute("x1"), +e.getAttribute("y1"), +e.getAttribute("x2"), +e.getAttribute("y2")]); continue; }
       var filled = cs.fill && cs.fill !== "none" && !/rgba\(.*,\s*0\)$/.test(cs.fill) && +cs.fillOpacity > 0.25;
       var bb = boxIn(e, svg);
       if (!bb) continue;
       if (bb.w * bb.h > 0.6 * svgSize(svg).w * svgSize(svg).h) filled = false; /* a background */
-      if (filled && (tag === "rect" || tag === "circle" || tag === "ellipse" || tag === "polygon")) { boxes.push(bb); continue; }
+      if (filled && (tag === "rect" || tag === "circle" || tag === "ellipse" || tag === "polygon")) { bb.el = e; bb.shape = true; boxes.push(bb); continue; }
       if (typeof e.getTotalLength === "function") {
         var L = 0;
         try { L = e.getTotalLength(); } catch (er) { L = 0; }
         var m = toSvg(e, svg), n = Math.min(400, Math.max(8, Math.ceil(L / 6)));
+        var closed = /^(rect|circle|ellipse|polygon)$/.test(tag) || (tag === "path" && /z\s*$/i.test(e.getAttribute("d") || ""));
         for (var k = 0; k <= n && L; k++) {
           var p = e.getPointAtLength(L * k / n);
-          pts.push(m ? [m.a * p.x + m.c * p.y + m.e, m.b * p.x + m.d * p.y + m.f] : [p.x, p.y]);
+          var pp = m ? [m.a * p.x + m.c * p.y + m.e, m.b * p.x + m.d * p.y + m.f] : [p.x, p.y];
+          if (closed) pp.box = bb; /* the outline of a shape: a label inside it isn't "on" it */
+          pts.push(pp);
         }
       }
     }
@@ -481,6 +485,67 @@
     labels.push(l);
     place(l);
     return t;
+  };
+  /* The page check's automatic fixer: moves hand-placed SVG labels that sit on lines, curves or other
+     text, or stick out of their svg, to the nearest clean spot. canFix(text) says whether a move can be
+     written back into the file. Returns the moves (in the text's own units). */
+  LT._fix = function (canFix, flagged) {
+    var moved = [], svgs = document.querySelectorAll("svg");
+    for (var si = 0; si < svgs.length; si++) {
+      var svg = svgs[si];
+      if (svg.ownerSVGElement || svg.closest("[data-lt-drag]")) continue;
+      var texts = svg.querySelectorAll("text"), ob = null, area = svgSize(svg);
+      for (var i = 0; i < texts.length && moved.length < 20; i++) {
+        var t = texts[i];
+        if (t.hasAttribute("data-lt") || t.closest("[data-lt-drag],defs,clipPath,mask,pattern,marker,symbol,a") || !t.textContent.trim()) continue;
+        if (t.hasAttribute("transform") || t.querySelector("[x],[y],[dx],[dy],textPath") || t.getAnimations && t.getAnimations().length || t.querySelector("animate,animateMotion,animateTransform")) continue;
+        var ax = t.getAttribute("x"), ay = t.getAttribute("y");
+        if (!/^\s*-?[\d.]+\s*$/.test(ax || "") || !/^\s*-?[\d.]+\s*$/.test(ay || "")) continue;
+        if (canFix && !canFix(t)) continue;
+        var m = toSvg(t, svg);
+        if (!m || Math.abs(m.b) > 1e-6 || Math.abs(m.c) > 1e-6 || m.a <= 0 || m.d <= 0) continue;
+        var r = boxIn(t, svg);
+        if (!r || !r.w) continue;
+        ob = ob || obstacles(svg, []);
+        /* what this text must avoid: not itself, and not a card it sits wholly inside */
+        var inside = function (b) { return b && b.x <= r.x + 1 && b.y <= r.y + 1 && b.x + b.w >= r.x + r.w - 1 && b.y + b.h >= r.y + r.h - 1; };
+        var mine = {
+          pts: ob.pts.filter(function (p) { return !inside(p.box); }), texts: [], segs: ob.segs,
+          boxes: ob.boxes.filter(function (b) { return b.el !== t && !(b.shape && b.x <= r.x + 1 && b.y <= r.y + 1 && b.x + b.w >= r.x + r.w - 1 && b.y + b.h >= r.y + r.h - 1); })
+        };
+        /* only a label the check flagged, or one with a line clearly through its middle */
+        var mid = 0, full = 0;
+        for (var pi = 0; pi < mine.pts.length; pi++) {
+          var P = mine.pts[pi];
+          if (P[0] > r.x + 2 && P[0] < r.x + r.w - 2 && P[1] > r.y + r.h * 0.15 && P[1] < r.y + r.h * 0.85) { full++; if (P[1] > r.y + r.h * 0.3 && P[1] < r.y + r.h * 0.7) mid++; }
+        }
+        if (!(flagged && flagged.indexOf(t) >= 0) && !(mid >= 1 && full >= 3)) continue;
+        var c0 = cost(r, mine, area);
+        if (c0 < 3) continue;
+        var best = null, dirs = [[1, 0], [0, -1], [-1, 0], [0, 1], [1, -1], [-1, -1], [-1, 1], [1, 1]];
+        /* it keeps the same background: the filled shapes under its centre stay the same */
+        var under = function (q) { var cx = q.x + q.w / 2, cy = q.y + q.h / 2; return ob.boxes.filter(function (b) { return b.shape && b.el !== t && b.w >= r.w && b.h >= r.h && cx > b.x && cx < b.x + b.w && cy > b.y && cy < b.y + b.h; }).map(function (b) { return b.el; }); };
+        var u0 = under(r);
+        var same = function (q) { var u = under(q); return u.length === u0.length && u.every(function (e) { return u0.indexOf(e) >= 0; }); };
+        /* sticking out of the svg: start from the spot pulled just inside */
+        var bx = Math.max(area.x + 4, Math.min(r.x, area.x + area.w - r.w - 4)) - r.x, by = Math.max(area.y + 4, Math.min(r.y, area.y + area.h - r.h - 4)) - r.y;
+        [0, 4, 8, 14, 22, 32, 46, 64].forEach(function (d) {
+          dirs.forEach(function (v) {
+            var q = { x: r.x + bx + v[0] * d, y: r.y + by + v[1] * d * 0.8, w: r.w, h: r.h };
+            if (!same(q)) return;
+            var c = cost(q, mine, area) + d * 0.02;
+            if (!best || c < best.c) best = { c: c, dx: q.x - r.x, dy: q.y - r.y };
+          });
+        });
+        if (!best || best.c > Math.min(2.5, c0 * 0.4)) continue;
+        var ox = +ax, oy = +ay, nx = Math.round((ox + best.dx / m.a) * 10) / 10, ny = Math.round((oy + best.dy / m.d) * 10) / 10;
+        t.setAttribute("x", nx); t.setAttribute("y", ny);
+        var nb = boxIn(t, svg);
+        ob.boxes.forEach(function (b) { if (b.el === t && nb) { b.x = nb.x; b.y = nb.y; } });
+        moved.push({ el: t, id: t.id || null, text: t.textContent, ox: ax.trim(), oy: ay.trim(), x: nx, y: ny });
+      }
+    }
+    return moved;
   };
   /* Place every label again (after a new stage was drawn). */
   LT.place = function () {
