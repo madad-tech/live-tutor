@@ -12,12 +12,24 @@
     <header id="paperBar">
       <div id="tabs"></div>
       <span id="activity"></span>
+      <button type="button" id="notebookBtn" class="barBtn" title="A blank notebook page to write on">📓</button>
+      <button type="button" id="penBtn" class="barBtn" title="Pen: write and draw on the board" aria-pressed="false">✏️</button>
       <button type="button" id="download" class="barBtn" title="Download as a picture">⬇</button>
       <button type="button" id="codeToggle" title="Show the code">&lt;/&gt;</button>
     </header>
     <div id="paperArea">
       <iframe id="frameA" class="paper" title="Paper" sandbox=""></iframe>
       <iframe id="frameB" class="paper" title="Paper" sandbox=""></iframe>
+      <canvas id="ink"></canvas>
+      <div id="penTools" hidden>
+        <button type="button" class="penColor on" data-color="#e63946" style="--c:#e63946" title="Red"></button>
+        <button type="button" class="penColor" data-color="#1d3557" style="--c:#1d3557" title="Dark blue"></button>
+        <button type="button" class="penColor" data-color="#2a9d8f" style="--c:#2a9d8f" title="Green"></button>
+        <button type="button" class="penColor" data-color="#f4a261" style="--c:#f4a261" title="Orange"></button>
+        <button type="button" id="penErase" title="Eraser">🧽</button>
+        <button type="button" id="penUndo" title="Undo">↶</button>
+        <button type="button" id="penClear" title="Clear my drawing on this paper">🗑</button>
+      </div>
       <div id="paperEmpty">The tutor's drawings appear here, live, while they are being written. Drag, slide and answer on them: the tutor sees what you do.</div>
       <pre id="code" hidden></pre>
     </div>

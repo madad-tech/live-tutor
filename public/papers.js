@@ -14,6 +14,8 @@ export const getActive = () => active;
 let boardCapture = null;
 export function setBoardCapture(fn) { boardCapture = fn; }
 export function onPapersChange(fn) { onChange = fn; }
+// A paper the student made (the blank notebook): added without the tutor's checks.
+export function addPaper(path, content) { setFile(normPath(path), content); }
 export function setActive(p) {
   if (files.has(p)) { active = p; onChange(); }
 }
