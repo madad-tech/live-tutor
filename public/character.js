@@ -10,7 +10,7 @@
 // Action scripts (from the choreographer):
 //   {"steps": [{"sentence": 1, "at": 0, "path": "M 120 80 C ...", "duration": 2.4, "pose": "walk", "look": "#vertex"},
 //              {"sentence": 2, "at": 0.5, "as": "surprised"}]}
-// Without one it follows the app: floats when idle, thinks, listens, writes beside the part being
+// Without one it follows the app: stays where it is and floats when idle, thinks, listens, writes beside the part being
 // drawn, and goes to the target of each point. Positions are in board units (1000 x 600).
 
 const NS = "http://www.w3.org/2000/svg";
@@ -200,8 +200,8 @@ export function createCharacter(layer) {
     pose: null, poseUntil: 0, as: null, asUntil: 0, wantAs: null, look: null, lookUntil: 0,
     talk: 0, gestures: [], timers: [],
     prop: null, propOn: "hand", planProp: false,
-    boxes: { els: [], texts: [], hot: [] }, home: [925, 520], avoid: null,
-    scale: 0.95, blinkAt: 0, settledAt: 0, idleSince: performance.now(), writing: null, pointSide: 1, popAt: 0,
+    boxes: { els: [], texts: [], hot: [] }, avoid: null,
+    scale: 0.95, blinkAt: 0, settledAt: 0, writing: null, pointSide: 1, popAt: 0,
   };
   // This lesson's drawings: versions of the character ("base" is the normal one) and objects.
   const looks = new Map(); // name -> { src, def }
@@ -224,11 +224,7 @@ export function createCharacter(layer) {
     if (a) c += overlap(cb, a) * 20;
     return c;
   }
-  function chooseHome() {
-    const cands = [[925, 520], [75, 520], [925, 95], [75, 95], [500, 540], [925, 300], [75, 300]];
-    st.home = cands.map((p) => [p, spotCost(p) + Math.hypot(p[0] - st.home[0], p[1] - st.home[1]) * 0.5]).sort((a, b) => a[1] - b[1])[0][0];
-  }
-  function goTo(p) { st.goal = inBounds(p); st.idleSince = now(); }
+  function goTo(p) { st.goal = inBounds(p); }
 
   // Follows an SVG path (board units), bent around text and the student's area, smoothed, speed-capped.
   function startPath(d, seconds, pose) {
@@ -377,7 +373,6 @@ export function createCharacter(layer) {
       [st.x, st.y] = pathAt(ease(p));
       if (p >= 1) st.path = null;
     } else {
-      if (!st.goal && st.mood === "idle" && t - st.idleSince > 2500 && Math.hypot(st.x - st.home[0], st.y - st.home[1]) > 30) st.goal = st.home;
       const a = avoidBox();
       if (a && overlap(charBox(st.x, st.y, st.scale), a) > 0) st.goal = inBounds(pushOut([st.x, st.y], a, 60));
       if (st.goal) {
@@ -509,7 +504,6 @@ export function createCharacter(layer) {
       if (m === st.mood) return;
       st.mood = m;
       if (m !== "writing") st.writing = null;
-      if (m === "idle") st.idleSince = now();
       autoProp();
     },
     // 0..1, how open the mouth is while talking.
@@ -517,7 +511,7 @@ export function createCharacter(layer) {
     // On a phone the board is small: the character grows a little so it stays readable.
     setScreenScale(s) { st.scale = clamp(0.55 / (s || 1), 0.95, 1.6); },
     // The elements of the paper on the board ({id, x, y, w, h}) and its text boxes, to stand beside things.
-    setBoxes(b) { st.boxes = { els: b?.els ?? [], texts: b?.texts ?? [], hot: b?.hot ?? [] }; chooseHome(); },
+    setBoxes(b) { st.boxes = { els: b?.els ?? [], texts: b?.texts ?? [], hot: b?.hot ?? [] }; },
     // Where the student is dragging or sliding: the character keeps clear for a moment.
     avoid(x, y) {
       st.avoid = { x: x - 70, y: y - 70, w: 140, h: 140, until: now() + 2500 };

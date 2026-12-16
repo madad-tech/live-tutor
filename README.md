@@ -52,7 +52,7 @@ The tutor is a small character that lives on the board, on a layer above the pap
 Every drawing follows one contract, so the app can animate whatever is drawn: an SVG with `viewBox="-50 -60 100 110"` (centre at 0,0, standing on y 45) and parts with fixed ids: `eye-l`/`eye-r` (blink), `pupil-l`/`pupil-r` (look around), `mouth` and `mouth-open` (talking), `arm-l`/`arm-r` with `data-pivot` at the shoulder and `data-hand` where it holds objects, `data-head` for hats. Drawings are cleaned before use (shapes, gradients and short text only: no scripts, links, styles, events or network loads). The app adds a light rim so it reads on dark papers. It works on phones (it grows a little on small boards).
 
 **On its own** it follows the app:
-- it floats gently in a free corner when idle;
+- when idle it stays where it last was (next to what was explained last) and floats gently; it only steps off text or controls it would cover;
 - it shows a thought bubble while the tutor thinks;
 - it stops at once and turns to the student when they talk or type (barge-in);
 - it holds a pen beside the part being written (from the page's layout plan);
