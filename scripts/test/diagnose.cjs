@@ -30,7 +30,7 @@ const shot = (name) => path.join(OUT, name);
 async function run(browser, name, turns) {
   const p = await browser.newPage({ viewport: { width: 1400, height: 800 } });
   const errs = [];
-  p.on("pageerror", (e) => errs.push(e.message));
+  p.on("pageerror", (e) => errs.push(e.message + " @ " + String(e.stack ?? "").split("\n").slice(1, 3).map((l) => l.trim()).join(" < ")));
   await p.goto(`http://localhost:${PORT}/`);
   if (!VOICE) await p.uncheck("#voiceOut");
   else if (VOICE !== "app") await p.selectOption("#voice", VOICE);
@@ -100,7 +100,7 @@ async function run(browser, name, turns) {
     for (const st of r.steps) for (const m of st.input ?? []) if (m.role === "tool") results.set(m.id, m.content);
     r.steps.forEach((st, i) => {
       const u = st.usage ?? {};
-      console.log(`  step ${i + 1}: in ${(u.hit ?? 0) + (u.miss ?? 0)} (cached ${u.hit ?? 0}) out ${u.out ?? 0} ${st.finish ?? ""}${st.interrupted ? " INTERRUPTED" : ""}${st.error ? " ERROR " + st.error : ""}`);
+      console.log(`  step ${i + 1}${st.kind ? ` [${st.kind}]` : ""}: in ${(u.hit ?? 0) + (u.miss ?? 0)} (cached ${u.hit ?? 0}) out ${u.out ?? 0} ${st.finish ?? ""}${st.interrupted ? " INTERRUPTED" : ""}${st.error ? " ERROR " + st.error : ""}`);
       for (const c of st.output?.tool_calls ?? []) {
         let a = {};
         try { a = JSON.parse(c.arguments); } catch {}

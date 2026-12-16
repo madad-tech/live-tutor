@@ -19,22 +19,23 @@ main { display: flex; height: 100vh; gap: 12px; padding: 12px; }
 #paperEmpty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #adb5bd; font-size: 15px; padding: 20px; text-align: center; }
 #paperEmpty[hidden], #code[hidden] { display: none; }
 #paperEmpty { z-index: 2; }
-#code { z-index: 3; position: absolute; inset: 0; margin: 0; overflow: auto; background: #1e1e2e; color: #cdd6f4; font: 12px/1.45 ui-monospace, Menlo, Consolas, monospace; padding: 12px; white-space: pre-wrap; word-break: break-all; }
+#code { z-index: 4; position: absolute; inset: 0; margin: 0; overflow: auto; background: #1e1e2e; color: #cdd6f4; font: 12px/1.45 ui-monospace, Menlo, Consolas, monospace; padding: 12px; white-space: pre-wrap; word-break: break-all; }
 
 #side { width: 340px; display: flex; flex-direction: column; gap: 10px; }
-#avatarBox { background: #fff; border-radius: 14px; padding: 10px; text-align: center; box-shadow: 0 2px 14px #0002; }
-#avatar { width: 170px; height: 170px; }
-#halo { fill: none; stroke: transparent; stroke-width: 6; transition: stroke .2s; }
-[data-state="listening"] #halo { stroke: #2a9d8f; animation: pulse 1.2s infinite; }
-[data-state="thinking"] #halo { stroke: #f4a261; stroke-dasharray: 30 20; animation: spin 1s linear infinite; transform-origin: 100px 100px; }
-[data-state="speaking"] #halo { stroke: #457b9d; }
-.eye { fill: #1d3557; transform-box: fill-box; transform-origin: center; }
-.blink .eye { transform: scaleY(.1); }
-[data-state="thinking"] #eyes { transform: translate(6px, -6px); }
-#eyes { transition: transform .25s; }
-#status { font-size: 14px; opacity: .75; margin-top: 2px; }
-@keyframes pulse { 50% { stroke-opacity: .3; } }
-@keyframes spin { to { transform: rotate(360deg); } }
+/* The tutor's state, in one line (the tutor itself is the character on the board). */
+#avatarBox { background: #fff; border-radius: 14px; padding: 8px 12px; box-shadow: 0 2px 14px #0002; display: flex; align-items: center; gap: 8px; }
+#stateDot { width: 10px; height: 10px; border-radius: 50%; background: #adb5bd; flex: none; transition: background .2s; }
+[data-state="listening"] #stateDot { background: #2a9d8f; animation: pulse 1.2s infinite; }
+[data-state="thinking"] #stateDot { background: #f4a261; animation: pulse .8s infinite; }
+[data-state="speaking"] #stateDot { background: #457b9d; }
+#status { font-size: 14px; opacity: .8; }
+@keyframes pulse { 50% { opacity: .3; } }
+
+/* The character: a layer above the papers, in board units like them. Clicks pass through it. */
+#stage { position: absolute; left: 0; top: 0; width: 1000px; height: 600px; transform-origin: 0 0; transform: translate(var(--x), var(--y)) scale(var(--s));
+  pointer-events: none; z-index: 3; }
+#stage svg { position: absolute; inset: 0; overflow: visible; }
+#stage * { pointer-events: none; }
 
 #log { flex: 1; overflow-y: auto; background: #fff; border-radius: 14px; padding: 10px; box-shadow: 0 2px 14px #0002; font-size: 14px; }
 .msg { margin: 6px 0; padding: 6px 10px; border-radius: 10px; white-space: pre-wrap; }
@@ -61,8 +62,7 @@ main { display: flex; height: 100vh; gap: 12px; padding: 12px; }
   #boardWrap { flex: none; }
   #paperArea { flex: none; aspect-ratio: 5 / 3; }
   #side { width: 100%; }
-  #avatarBox { display: flex; align-items: center; gap: 10px; padding: 6px 10px; text-align: left; }
-  #avatar { width: 64px; height: 64px; }
+  #avatarBox { padding: 6px 10px; }
   #log { min-height: 160px; max-height: 40vh; }
   #text { font-size: 16px; } /* no zoom-in on focus in iOS */
 }

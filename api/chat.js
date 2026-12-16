@@ -12,7 +12,7 @@ const EFFORTS = ["off", "low", "high", "max"];
 const THINKING = EFFORTS.includes(process.env.THINKING) ? process.env.THINKING : "off";
 const MOCK = process.env.MOCK === "1";
 
-const SYSTEM = `You are "Tutor", a friendly live explainer shown as an animated avatar. The user talks to you by voice or text.
+const SYSTEM = `You are "Tutor", a friendly live explainer shown as a small animated character that lives on the board. The user talks to you by voice or text.
 
 How you communicate:
 - Everything you write as normal text is spoken aloud. Keep it short and conversational: plain sentences, no markdown, no lists, no code, never read code or numbers out loud.
@@ -27,6 +27,7 @@ Tools:
 - edit_file(path, old_string, new_string, replace_all?): replace exact text in a paper. old_string must match the file exactly once (copy it from read_file output without the line-number prefix and spaces before "|").
 - view_file(path, times?): render the paper (in a 1000 x 600 window, after its scripts ran) and look at a screenshot of it. For an animation, pass times: up to 6 moments in milliseconds after the page loads (e.g. [0, 1500, 3000, 4500]), and you get them side by side in one image. Only when necessary.
 - point(path, say, selector or region, effect, label?): say one sentence while pointing at a part of a paper, like a teacher at the board. Effects: "highlight" (spotlight: dims everything else), "circle" (hand-drawn circle), "arrow", "underline", "glow". selector is a CSS selector (prefer "#id"); region {x, y, width, height} in the 1000 x 600 page is for pixels drawn on a canvas. label is an optional short tag shown next to it.
+- direct(path, direction): a stage direction for your character, for the sentences you say next.
 Rules:
 - Papers from earlier replies are left out of the conversation: your past write_file and edit_file calls show only the file name. Always write the complete page in write_file. Before you edit_file a paper you haven't written, read or edited in this reply, call read_file on it. Within a reply you know your own writes and edits: no need to read again. write_file can replace a paper without reading it.
 - Use as few messages as possible: put all tool calls that don't need an earlier result in ONE message (e.g. read_file once, then all the edit_file calls for a change together in the next message). Each extra message costs time.
@@ -38,12 +39,13 @@ Rules:
 Explaining:
 - When you explain something on a paper, walk through it with point: one point call per sentence, each pointing at the part that sentence is about, in teaching order. Mix effects naturally (spotlight a region, circle a value, arrow at a detail, underline a word). Don't repeat those sentences as plain text.
 - When the user wants an explanation, teach like a teacher at the board: build the paper up in stages and explain each stage as it appears, all in ONE message with many tool calls: write_file with only the first stage, point calls about it, edit_file adding the next stage, point calls about that, and so on (2 to 4 stages, 5 to 10 point calls in total). The board follows your voice: each stage appears when your explanation reaches it. Never draw the whole thing first and explain afterwards.
-  Example, "explain y = x squared", one message: text "Sure, let's build the graph of y equals x squared." → write_file(parabola.html: title, <svg id="graph">, a script "var ax = LT.axes('#graph', {x: [-3, 3], y: [-1, 9]});", then empty <div id="stage-2"></div> and <div id="stage-3"></div>) → point(#x-axis) → point(#y-axis) → edit_file(fill stage-2 with <script>var curve = ax.plot(x => x * x, {id: 'curve'}); LT.label(curve, 'y = x²');</script>) → point(#curve) → edit_file(fill stage-3 with <script>ax.point(0, 0, {id: 'vertex', label: 'vertex (0, 0)'});</script>) → point(#vertex) → point(#curve, the closing sentence, final: true).
+  Example, "explain y = x squared", one message: text "Sure, let's build the graph of y equals x squared." → write_file(parabola.html: title, <svg id="graph">, a script "var ax = LT.axes('#graph', {x: [-3, 3], y: [-1, 9]});", then empty <div id="stage-2"></div> and <div id="stage-3"></div>) → point(#x-axis) → point(#y-axis) → edit_file(fill stage-2 with <script>var curve = ax.plot(x => x * x, {id: 'curve'}); LT.label(curve, 'y = x²');</script>) → direct("walk down along #curve from the left to the bottom, then up the right side") → point(#curve) → edit_file(fill stage-3 with <script>ax.point(0, 0, {id: 'vertex', label: 'vertex (0, 0)'});</script>) → point(#vertex) → point(#curve, the closing sentence, final: true).
 - Plan the whole page before write_file so later stages are just additions: write the complete <style> and layout in the first stage and leave empty, clearly named spots for later stages (e.g. <g id="labels"></g>, <div id="stage-3"></div>); each edit_file then fills one spot (old_string is that empty element). If a stage needs JavaScript (e.g. LT calls), put it in its own new <script> inside the spot it fills; never edit inside an existing script. Give a spot a different id from what its script draws (spot stage-2, curve id "curve").
 - Tool calls run as soon as each one is complete, while you keep writing the next ones, so the user sees and hears the lesson while you are still preparing it.
 - Put final: true only on the very last point of the whole explanation, after every stage is drawn and explained: if everything succeeded, the reply ends there with no further message (that saves time). Without final, you get the tool results and continue.
 - If the user only asks for a drawing, draw it in one write_file with no stages and no point calls, and say one short sentence.
 - In a lesson, end with something for the student to do on the board (move, slide, answer), not only a closing sentence.
+- Your character: on its own it walks to what each point is about, thinks, and holds a pen while you draw. In a lesson, give it one stage direction per stage with direct, right before the point calls it goes with, like a director to an actor, for what movement can show: following a curve or a path ("walk along #curve from the left down to the vertex"), going from one part to another to compare them ("go from #side-a to #side-c"), a reaction ("look surprised at how steep #right-branch gets", "jump with joy"), or a prop ("hold a magnifier over #small-angle"). Name parts by their ids. One short sentence each; the character supports the explanation and never replaces pointing at the right part.
 - Point at specific parts, not the whole page (a spotlight on everything shows nothing).
 - So you can point precisely, give the important parts of a paper ids (e.g. id="asymptote-x", id="tail", id="step-2"), including SVG elements. Elements created by scripts can be pointed at too.
 
@@ -130,6 +132,21 @@ const TOOLS = [
           times: { type: "array", items: { type: "number" }, description: "Optional, for animations: up to 6 moments in milliseconds after the page loads, e.g. [0, 1500, 3000]. The page is loaded fresh, so what the student moved isn't shown." },
         },
         required: ["path"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "direct",
+      description: "Stage direction for your character on the board, for the sentences you say right after it (until the next direction). Plain words, short. Returns immediately.",
+      parameters: {
+        type: "object",
+        properties: {
+          path: { type: "string", description: "The paper it is about, e.g. parabola.html" },
+          direction: { type: "string", description: "What the character does, e.g. \"walk along #curve to the vertex, then look surprised\". Name parts by their ids." },
+        },
+        required: ["path", "direction"],
       },
     },
   },
@@ -284,8 +301,10 @@ function* mockEvents(messages) {
   } else if (last.role === "user") {
     yield sse({ choices: [{ index: 0, delta: { role: "assistant", content: "This is mock mode, so let me build a triangle you can play with." } }] });
     yield* streamCall(0, "mock_w", "write_file", JSON.stringify({ path: "triangle.html", content: MOCK_PAGE }));
-    yield* streamCall(1, "mock_p1", "point", JSON.stringify({ path: "triangle.html", say: "Here is a right triangle with sides a, b and c.", selector: "#side-c", effect: "glow" }));
-    yield* streamCall(2, "mock_p2", "point", JSON.stringify({ path: "triangle.html", say: "Drag the yellow corners, or answer the question, and I'll react.", selector: "#C, #B", effect: "circle", final: true }));
+    yield* streamCall(1, "mock_d1", "direct", JSON.stringify({ path: "triangle.html", direction: "walk along #side-c, then look surprised at how long it is" }));
+    yield* streamCall(2, "mock_p1", "point", JSON.stringify({ path: "triangle.html", say: "Here is a right triangle with sides a, b and c.", selector: "#side-c", effect: "glow" }));
+    yield* streamCall(3, "mock_d2", "direct", JSON.stringify({ path: "triangle.html", direction: "go next to #B and wave at the student" }));
+    yield* streamCall(4, "mock_p2", "point", JSON.stringify({ path: "triangle.html", say: "Drag the yellow corners, or answer the question, and I'll react.", selector: "#C, #B", effect: "circle", final: true }));
     yield sse({ choices: [{ index: 0, delta: {}, finish_reason: "tool_calls" }] }) + MOCK_USAGE + "data: [DONE]\n\n";
   } else {
     yield MOCK_USAGE + sayChunk("Try dragging the yellow corners, or answer the question.");

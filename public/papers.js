@@ -42,7 +42,7 @@ let tryingControls=false;const report=m=>{errs.push(m);if(!tryingControls)try{pa
 addEventListener("error",e=>{if(e.message)report((tryingControls?"When a control was used: ":"")+e.message+(e.lineno?" (line "+e.lineno+")":""))});
 addEventListener("unhandledrejection",e=>report("Unhandled promise rejection: "+((e.reason&&e.reason.message)||e.reason)));
 addEventListener("securitypolicyviolation",e=>errs.push("Blocked: "+(e.blockedURI||e.violatedDirective)+" (papers can't load anything from the network)"));
-const NS="http://www.w3.org/2000/svg";let ov=null;
+const NS="http://www.w3.org/2000/svg";let ov=null,lastBox=null;
 const mk=(n,a)=>{const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);return e};
 const clr=()=>{if(ov){ov.remove();ov=null}document.querySelectorAll("[data-lt-glow]").forEach(e=>{e.style.filter=e.dataset.ltGlow;delete e.dataset.ltGlow})};
 const find=d=>{if(d.region){const r=d.region,sx=innerWidth/1000,sy=innerHeight/600;return{els:[],rs:[{left:r.x*sx,top:r.y*sy,width:r.width*sx,height:r.height*sy}]}}
@@ -54,11 +54,11 @@ return{els,rs,ps}};
 const spread=rs=>{if(rs.length<2||rs.length>8)return false;const l=Math.min(...rs.map(r=>r.left)),t=Math.min(...rs.map(r=>r.top)),R=Math.max(...rs.map(r=>r.left+r.width)),B=Math.max(...rs.map(r=>r.top+r.height));
 return rs.reduce((s,r)=>s+r.width*r.height,0)<0.25*(R-l)*(B-t)};
 const draw=(el,ms)=>{const L=el.getTotalLength?el.getTotalLength():0;if(!L)return;el.style.strokeDasharray=L;el.style.strokeDashoffset=L;el.animate([{strokeDashoffset:L},{strokeDashoffset:0}],{duration:ms,fill:"forwards",easing:"ease-out"})};
-const point=d=>{clr();const{els,rs,ps}=find(d);if(!rs.length)return 0;const each=ps||rs;
+const point=d=>{clr();lastBox=null;const{els,rs,ps}=find(d);if(!rs.length)return 0;const each=ps||rs;
 const W=innerWidth,H=innerHeight,p=10,c=d.color||"#e63946",fx=d.effect||"highlight";
-const U={left:Math.min(...rs.map(r=>r.left)),top:Math.min(...rs.map(r=>r.top))};U.right=Math.max(...rs.map(r=>r.left+r.width));U.bottom=Math.max(...rs.map(r=>r.top+r.height));U.width=U.right-U.left;U.height=U.bottom-U.top;
+const U={left:Math.min(...rs.map(r=>r.left)),top:Math.min(...rs.map(r=>r.top))};U.right=Math.max(...rs.map(r=>r.left+r.width));U.bottom=Math.max(...rs.map(r=>r.top+r.height));U.width=U.right-U.left;U.height=U.bottom-U.top;lastBox={x:U.left,y:U.top,w:U.width,h:U.height};
 ov=document.createElement("div");ov.id="lt-ov";ov.style.cssText="position:fixed;inset:0;pointer-events:none;z-index:2147483647";
-const svg=mk("svg",{width:W,height:H,viewBox:"0 0 "+W+" "+H});svg.style.cssText="position:absolute;inset:0;overflow:visible";ov.append(svg);document.documentElement.append(ov);
+const svg=mk("svg",{width:W,height:H,viewBox:"0 0 "+W+" "+H});/* pinned: the page's own svg rules (e.g. svg{width:620px}) would shrink and shift the effects */svg.style.cssText="position:absolute!important;left:0!important;top:0!important;width:"+W+"px!important;height:"+H+"px!important;margin:0!important;transform:none!important;overflow:visible!important";ov.append(svg);document.documentElement.append(ov);
 const line=(dd,w)=>{const e=mk("path",{d:dd,fill:"none",stroke:c,"stroke-width":w||5,"stroke-linecap":"round","stroke-linejoin":"round"});svg.append(e);return e};
 const inside=r=>{const l=Math.max(r.left,p+2),t=Math.max(r.top,p+2),R=Math.min(r.left+r.width,W-p-2),B=Math.min(r.top+r.height,H-p-2);return{left:l,top:t,width:Math.max(0,R-l),height:Math.max(0,B-t)}};
 if(fx==="highlight"){const m=mk("mask",{id:"lt-mask"});each.splice(0,each.length,...each.map(inside));m.append(mk("rect",{width:W,height:H,fill:"#fff"}));
@@ -119,8 +119,16 @@ const hits=new Set();for(let i=1;i<6;i++)for(let j=1;j<4;j++){const st=document.
 for(const u of st.slice(k+1)){if(!(u instanceof SVGGraphicsElement)||/^(svg|g|defs|text|tspan)$/i.test(u.tagName)||z.contains(u))continue;const sv=u.ownerSVGElement,ur=u.getBoundingClientRect(),sr=sv?sv.getBoundingClientRect():{width:W,height:H};if(ur.width*ur.height>0.15*sr.width*sr.height)continue;if(paints(u)||cs(u).stroke!=="none"){hits.add(u);break}}}
 if(hits.size>=2){const l=[...hits].slice(0,3).map(desc).join(", ");if(![...P].some(m=>m.includes(desc(z))))add("the box "+desc(z)+" is on top of part of the drawing ("+l+"): move it beside the drawing")}}
 return{E,P:P.slice(0,8),B:T.filter(b=>!b.e.closest("button,input,select,textarea,label")&&!(b.e instanceof SVGElement&&/^stroke/.test(cs(b.e).paintOrder)&&cs(b.e).stroke!=="none"&&parseFloat(cs(b.e).strokeWidth)>=3)&&![b.e,b.e.parentElement].some(x=>x&&/text/.test(cs(x).backgroundClip+cs(x).webkitBackgroundClip))).slice(0,150).map(b=>({x:b.r.left,y:b.r.top,w:b.r.width,h:b.r.height,n:name(b.e,b.t),c:b.e instanceof SVGElement?cs(b.e).fill:cs(b.e).color}))}};
+/* what is where on the page, for the character: elements with ids (and short text), and text boxes to keep clear of */
+const boxes=()=>{const els=[],texts=[],R=e=>{const r=e.getBoundingClientRect();return{x:Math.round(r.left),y:Math.round(r.top),w:Math.round(r.width),h:Math.round(r.height)}};
+for(const e of document.querySelectorAll("[id]")){if(els.length>=120)break;if(/^(defs|stop|lineargradient|radialgradient|clippath|mask|filter|marker|pattern|symbol|title|desc|style|script|metadata|tspan)$/i.test(e.tagName)||e.closest("defs,#lt-ov")||e===document.body||e===document.documentElement)continue;const b=R(e);if(b.w+b.h<6||b.x>1000||b.y>600||b.x+b.w<0||b.y+b.h<0)continue;const t=(e.textContent||"").replace(/\\s+/g," ").trim();if(e.childElementCount<4&&t&&t.length<=40)b.t=t;b.id=e.id;
+/* lines and curves: 9 points along them, so the character can walk along exactly */if(e instanceof SVGGeometryElement&&(b.w>60||b.h>60)&&els.filter(x=>x.p).length<25){try{const L=e.getTotalLength(),m=e.getScreenCTM();if(L>0&&m){b.p=[];for(let i=0;i<=8;i++){const q=e.getPointAtLength(L*i/8);b.p.push([Math.round(m.a*q.x+m.c*q.y+m.e),Math.round(m.b*q.x+m.d*q.y+m.f)])}}}catch(_){}}els.push(b)}
+for(const e of document.body.querySelectorAll("*")){if(texts.length>=150)break;if(/^(script|style|title|desc|tspan|option)$/i.test(e.tagName))continue;if(e.closest("#lt-ov")||(e.closest(".katex")&&!e.classList.contains("katex")))continue;if(!/^text$/i.test(e.tagName)&&!e.classList.contains("katex")&&![...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim()))continue;const b=R(e);if(b.w*b.h>=20)texts.push(b)}
+/* what the student uses: handles, controls, answer boxes */const hot=[...document.querySelectorAll("[data-lt-drag],[data-lt-click],[data-lt-answer],input,button,select,textarea")].slice(0,40).map(R).filter(b=>b.w*b.h>0);
+return{els,texts,hot}};
 addEventListener("message",async e=>{const d=e.data;if(!d||!/^lt-/.test(d.type))return;
-if(d.type==="lt-point")return parent.postMessage({type:"lt-result",id:d.id,count:point(d)},"*");
+if(d.type==="lt-point")return parent.postMessage({type:"lt-result",id:d.id,count:point(d),box:lastBox},"*");
+if(d.type==="lt-boxes"&&!d.snap)return parent.postMessage({type:"lt-result",id:d.id,...boxes()},"*");
 if(d.type==="lt-patch"){/* a new stage fills an empty spot: add it to the running page instead of reloading it */let ok=false;try{const el=document.getElementById(d.target);if(el&&!el.innerHTML.trim()){const t=document.createElement("template");const svg=el instanceof SVGElement&&!(el instanceof SVGForeignObjectElement);t.innerHTML=svg?"<svg>"+d.html+"</svg>":d.html;const nodes=svg?[...t.content.firstChild.childNodes]:[...t.content.childNodes];el.replaceChildren(...nodes);for(const s of [...el.querySelectorAll("script")]){const n=document.createElement("script");for(const a of s.attributes)n.setAttribute(a.name,a.value);n.textContent=s.textContent;s.replaceWith(n)}if(window.LT&&LT.place)try{LT.place()}catch(_){}ok=true}}catch(_){}return parent.postMessage({type:"lt-result",id:d.id,ok},"*")}
 if(d.type==="lt-clear")return clr();
 await new Promise(r=>setTimeout(r,50));
@@ -152,6 +160,7 @@ for(const b of [...document.querySelectorAll("button")].slice(0,12)){try{b.click
 await new Promise(r=>setTimeout(r,300));tryingControls=false}
 if(d.type==="lt-errors")return parent.postMessage({type:"lt-result",id:d.id,errors:errs.slice(0,10),layout:lay.P,boxes:lay.B,bare,fixed},"*");
 if(d.type==="lt-empty"){const ids=[...document.querySelectorAll("[id]")].filter(e=>!e.childElementCount&&!e.textContent.trim()&&!/^(img|canvas|input|textarea|video|audio|iframe|use|image|br|hr|stop|path|circle|rect|ellipse|line|polyline|polygon|text|tspan)$/i.test(e.tagName)&&(e.tagName.toLowerCase()==="g"||(()=>{const r=e.getBoundingClientRect();return r.width*r.height===0})())).map(e=>e.id);return parent.postMessage({type:"lt-result",id:d.id,ids},"*")}
+if(d.type==="lt-boxes")return parent.postMessage({type:"lt-result",id:d.id,errors:errs.slice(0,10),...boxes(),...snap()},"*");
 if(d.type==="lt-count"){let n=-1;try{n=document.querySelectorAll(d.selector).length}catch(_){}return parent.postMessage({type:"lt-result",id:d.id,count:n},"*")}
 if(d.type==="lt-snaps"){const caps=[];/* moments are counted from the start of the page */for(const t of d.times){const w=t-performance.now();if(w>0)await new Promise(r=>setTimeout(r,w));caps.push({...snap(),at:Math.round(performance.now())})}return parent.postMessage({type:"lt-result",id:d.id,errors:errs.slice(0,10),caps},"*")}
 parent.postMessage({type:"lt-result",id:d.id,errors:errs.slice(0,10),...snap()},"*")})})()<\/script>`.replace(/\n/g, ""); // one line, so error line numbers match the paper
@@ -182,13 +191,15 @@ const isSvg=e=>e instanceof SVGElement&&e.ownerSVGElement;
 const getPos=e=>{if(isSvg(e)){const t=e.tagName.toLowerCase();if(t==="circle"||t==="ellipse")return[+e.getAttribute("cx")||0,+e.getAttribute("cy")||0,"c"];if(e.hasAttribute("x")&&t!=="g"&&t!=="svg")return[+e.getAttribute("x")||0,+e.getAttribute("y")||0,"xy"]}return[+(e.dataset.ltX||0),+(e.dataset.ltY||0),"t"]};
 const setPos=(e,x,y,k)=>{if(k==="c"){e.setAttribute("cx",x);e.setAttribute("cy",y)}else if(k==="xy"){e.setAttribute("x",x);e.setAttribute("y",y)}else{e.dataset.ltX=x;e.dataset.ltY=y;if(isSvg(e))e.setAttribute("transform","translate("+x+" "+y+")");else e.style.translate=x+"px "+y+"px"}};
 const toUser=(e,cx,cy)=>{if(!isSvg(e))return[cx,cy];const s=e.ownerSVGElement,m=s.getScreenCTM();if(!m)return[cx,cy];const p=s.createSVGPoint();p.x=cx;p.y=cy;const q=p.matrixTransform(m.inverse());return[q.x,q.y]};
-let drag=null;
+let drag=null,busyAt=0;
+/* where the student is working, so the character keeps clear */const busy=(x,y)=>{const t=Date.now();if(t-busyAt<150)return;busyAt=t;try{parent.postMessage({type:"lt-busy",x:Math.round(x),y:Math.round(y)},"*")}catch(_){}};
+addEventListener("input",ev=>{const f=ev.target;if(f&&f.getBoundingClientRect&&/^(INPUT|SELECT|TEXTAREA)$/.test(f.tagName)){const r=f.getBoundingClientRect();busy(r.left+r.width/2,r.top+r.height/2)}});
 addEventListener("pointerdown",ev=>{const e=ev.target.closest&&ev.target.closest("[data-lt-drag]");if(!e)return;ev.preventDefault();
-const[x,y,k]=getPos(e),[ux,uy]=toUser(e,ev.clientX,ev.clientY);drag={e,x,y,k,ux,uy,moved:false,ax:e.getAttribute("data-lt-drag")};try{e.setPointerCapture(ev.pointerId)}catch(_){}},true);
+const[x,y,k]=getPos(e),[ux,uy]=toUser(e,ev.clientX,ev.clientY);drag={e,x,y,k,ux,uy,moved:false,ax:e.getAttribute("data-lt-drag")};busy(ev.clientX,ev.clientY);try{e.setPointerCapture(ev.pointerId)}catch(_){}},true);
 addEventListener("pointermove",ev=>{if(!drag)return;const d=drag,e=d.e,[ux,uy]=toUser(e,ev.clientX,ev.clientY);let x=d.x+(d.ax==="y"?0:ux-d.ux),y=d.y+(d.ax==="x"?0:uy-d.uy);
 const sn=num(e,"data-lt-snap");if(sn){x=Math.round(x/sn)*sn;y=Math.round(y/sn)*sn}
 const lo=(v,a,b)=>{const m=num(e,a),M=num(e,b);if(m!=null)v=Math.max(m,v);if(M!=null)v=Math.min(M,v);return v};x=lo(x,"data-lt-min-x","data-lt-max-x");y=lo(y,"data-lt-min-y","data-lt-max-y");
-d.moved=true;setPos(e,x,y,d.k);d.nx=x;d.ny=y;e.dispatchEvent(new CustomEvent("lt-move",{bubbles:true,detail:{x,y}}))});
+d.moved=true;busy(ev.clientX,ev.clientY);setPos(e,x,y,d.k);d.nx=x;d.ny=y;e.dispatchEvent(new CustomEvent("lt-move",{bubbles:true,detail:{x,y}}))});
 const up=()=>{if(!drag)return;const d=drag;drag=null;if(!d.moved)return;d.e.dispatchEvent(new CustomEvent("lt-drop",{bubbles:true,detail:{x:d.nx,y:d.ny}}));setTimeout(()=>send({type:"drag",target:nm(d.e),x:r2(d.nx),y:r2(d.ny)}),0)};
 addEventListener("pointerup",up);addEventListener("pointercancel",up);
 const same=(a,want,tol)=>{const n=Number(String(a).replace(",",".")),w=Number(want);if(String(a).trim()!==""&&!isNaN(n)&&!isNaN(w))return Math.abs(n-w)<=(tol==null?Math.max(1e-9,Math.abs(w)*1e-6):tol);return String(a).trim().toLowerCase()===String(want).trim().toLowerCase()};
@@ -511,6 +522,20 @@ export async function paperImage(path) {
   const content = files.get(path);
   if (content == null) throw new Error("no such paper");
   return captureToJpeg(await inspectPage(content, "lt-snap"), "image/png", 2);
+}
+
+// What the character's choreographer sees of a paper: a small picture (500 x 300, enough to follow a
+// curve, and few tokens) and the boxes of its elements with ids and of its text. Kept per version, so
+// the same picture is sent again for the same page (DeepSeek bills a repeated start at the cached price).
+const views = new Map();
+export function paperView(content) {
+  if (!views.has(content)) {
+    const p = inspectPage(content, "lt-boxes", { snap: true }).then(async (r) => ({ els: r.els ?? [], texts: r.texts ?? [], image: await captureToJpeg(r, "image/jpeg", 0.5) }));
+    views.set(content, p);
+    p.catch(() => views.delete(content));
+    if (views.size > 12) views.delete(views.keys().next().value);
+  }
+  return views.get(content);
 }
 
 // Empty placeholders left in a paper (an empty <g id="..."> or an empty, zero-size element with

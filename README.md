@@ -1,6 +1,6 @@
 # Live Tutor
 
-An always-on avatar you can **talk to or type to**. It listens, explains with its voice, and **draws on paper while it talks**: it writes HTML pages you watch appear live, then looks at them and fixes them. You can **interrupt it at any moment**: start talking, start typing, press ✋ or hit `Esc`.
+An always-on tutor you can **talk to or type to**, shown as a small character that lives on the board. It listens, explains with its voice, and **draws on paper while it talks**: it writes HTML pages you watch appear live, then looks at them and fixes them. You can **interrupt it at any moment**: start talking, start typing, press ✋ or hit `Esc`.
 
 **The board is shared.** The student doesn't only watch: they play with what the tutor draws. They can drag a point, move a slider or type an answer on the page, and the tutor sees exactly what they did and reacts by voice ("You made *a* bigger, and look, *c* grew too, but less."). Other tutors show you a drawing. Here you play with the lesson, and the tutor watches what you do.
 
@@ -16,6 +16,7 @@ The tutor draws like a coding agent writing files. Each drawing is a **paper**: 
 | `read_file(path)` | Read a paper with line numbers |
 | `edit_file(path, old_string, new_string, replace_all?)` | Replace exact text in a paper |
 | `view_file(path, times?)` | Render the paper (1000×600, after its scripts ran) and look at a screenshot. For an animation, `times` (up to 6 moments in ms) gives one image with the moments side by side |
+| `direct(path, direction)` | A stage direction for the character, in plain words ("walk along #curve down to the vertex, then look surprised"), for the sentences that follow. Returns at once |
 | `point(path, say, selector or region, effect, label?, final?)` | Explain one part: say a sentence while that part is highlighted. Effects: `highlight` (spotlight), `circle`, `arrow`, `underline`, `glow`. `final` marks the last point of the reply |
 
 **Lessons build up on the board.** When you ask for an explanation, the AI teaches like a teacher at a board, in stages. It writes the first stage (for example the axes) and explains it with `point` calls, one per sentence. Then it adds the next stage with `edit_file` (the curve), explains that, and so on. Tool calls run as soon as each one is complete, while the AI is still writing the next ones, so the lesson starts within seconds. The board follows the voice: each stage appears when the explanation reaches it.
@@ -44,6 +45,37 @@ The student's actions appear in the chat (✋, in purple). They are sent to the 
 
 The tutor's lessons end with something to do on the board ("drag C up and watch side c"), and then it waits. `view_file` shows the paper as it is on the board, with what the student moved or typed. Editing a paper reloads it and resets what the student moved, so the tutor is told to react by talking and pointing rather than redrawing.
 
+### The character
+
+The tutor is a small round mascot that lives on the board, on a layer above the papers. Clicks pass through it, so drags, sliders and answer boxes work as before. It is drawn once as a puppet with named parts (body, eyes, brows, mouth, arms, hands, a prop slot in the hand and one on the head), and every pose and expression is a setting on those parts, animated smoothly. It works on phones (it grows a little on small boards) and reads on light and dark papers (white rim, dark outline).
+
+**On its own** it follows the app:
+- it floats gently in a free corner when idle;
+- it shows a thought bubble while the tutor thinks;
+- it stops at once and turns to the student when they talk or type (barge-in);
+- it holds a pen beside the part being written (from the page's layout plan);
+- it walks to the target of each `point`, stands beside it rather than on it, looks at it and points.
+
+It keeps off text, drag handles and controls, steps aside while the student drags or slides something, and never moves faster than 520 board units per second.
+
+**Stage directions → the choreographer.** For moments where movement helps, the tutor calls `direct` with a short direction. The app groups the directions of a stage with the sentences that follow them, and sends each group once to `/api/choreo` (`api/choreo.js`). That is a second, small DeepSeek-flash request (thinking off, JSON output) that sees:
+- the board picture (500×300);
+- the boxes of the page's elements with ids, with 9 points along each line and curve;
+- the sentences, the character's position and the student's area.
+
+It returns an **action script**:
+
+```json
+{"steps": [{"sentence": 1, "at": 0, "path": "M 120 80 C 160 300, 240 520, 330 585", "duration": 2.4, "pose": "walk", "look": "#vertex"},
+           {"sentence": 2, "at": 0.5, "emote": "surprised", "gesture": "jump"}]}
+```
+
+The browser checks every step (`checkPlan` in `public/character.js`) and drops anything malformed. Paths are kept inside the board, bent around text and the student's area, smoothed and speed-capped. Steps play when their sentence starts, at `at` × the sentence's estimated length. Until a plan arrives (about 1–2 s, normally while the first sentence plays) the character uses its default moves, then switches smoothly.
+
+Measured on 11 real lessons (32 calls): $0.00045 per call on average ($0.00015–0.0011), $0.0007–0.0037 per lesson. Calls are counted in the cost line, on the admin page (marked "character choreographer") and in the daily limit.
+
+**Props.** Built in: pen, pointer stick, magnifying glass. When a direction asks for another object, the choreographer draws it as a small SVG. It is cleaned (shapes only: no scripts, links, styles, events or network loads), kept for the lesson (saved with it) and reused.
+
 ### Drawing library, maths and the automatic fixer
 
 Every paper also gets **LT**, a small drawing library (`public/lt-draw.js`), so the tutor computes positions instead of guessing them:
@@ -71,6 +103,8 @@ A moved label stays on the same background shape, and every move is undone if th
 - `public/app.js`: the conversation loop. It streams each AI step, shows the paper live while `write_file` is still being generated, runs the tools, sends the results back, and repeats until the AI is done (at most 20 steps per reply). The AI's text is spoken aloud while it works, and speech never stops the work: the tutor keeps drawing while it talks, and keeps talking (and pointing) after the work is done. Talking, typing, ✋ or `Esc` interrupt it at any moment.
 - `public/lt-draw.js`: the LT drawing library and the label fixer, inlined into every paper. `public/vendor/katex-inline.js`: KaTeX for `LT.math` (generated).
 - `public/papers.js`: the papers, the four tools and the shared-board library. Papers live in the browser and are shown in a sandboxed frame with a security policy that blocks all network access. While a paper is still being written its scripts are off; once it's complete they run. For `view_file`, a helper inside the frame copies the page (canvas drawings included) into an image. Tabs switch between papers, and `</>` shows the code.
+- `public/character.js`: the character: the puppet, the animation engine, default behaviours, action-script checks, props.
+- `api/choreo.js`: the choreographer (a Vercel Function): stage directions + board picture + element boxes → action script.
 - `api/chat.js`: a Vercel Function that adds the instructions and tool definitions, sends one step to DeepSeek and streams the answer back. Your API key stays on the server.
 - `scripts/dev-server.mjs`: a small local server (not deployed) that runs the same function.
 
@@ -92,7 +126,7 @@ A staged lesson costs about $0.003 and a drawing about $0.002.
 
 Voice in uses the browser's Web Speech API (🎤, hands-free; Chrome, Edge and Safari).
 
-Voice out uses **the browser's voice** by default: instant and free, but more robotic. Under the menu you can pick which of your system's voices it uses (★ marks the better "natural"/online ones, e.g. Edge's "Online (Natural)" or Chrome's "Google" voices), its speed and pitch, and hear a sample with ▶; the choice is saved in the browser. The menu also offers **OpenAI voices** (Coral, Nova, Sage, Ash, Verse; `gpt-4o-mini-tts`, needs `OPENAI_API_KEY`, about $0.015 per minute of speech) and **DeepSeek voices** (Stella, Tide). Both go through `api/tts.js`, so your keys stay on the server. Each sentence's audio is requested as soon as the sentence is ready, and the next ones are fetched while one plays. The first sentence starts about 1.5 s after its text, and later sentences follow with no gap. The avatar's mouth follows the loudness of the audio. If a voice fails for a sentence, the browser's voice reads it; a voice whose key isn't set is skipped for the rest of the session.
+Voice out uses **the browser's voice** by default: instant and free, but more robotic. Under the menu you can pick which of your system's voices it uses (★ marks the better "natural"/online ones, e.g. Edge's "Online (Natural)" or Chrome's "Google" voices), its speed and pitch, and hear a sample with ▶; the choice is saved in the browser. The menu also offers **OpenAI voices** (Coral, Nova, Sage, Ash, Verse; `gpt-4o-mini-tts`, needs `OPENAI_API_KEY`, about $0.015 per minute of speech) and **DeepSeek voices** (Stella, Tide). Both go through `api/tts.js`, so your keys stay on the server. Each sentence's audio is requested as soon as the sentence is ready, and the next ones are fetched while one plays. The first sentence starts about 1.5 s after its text, and later sentences follow with no gap. The character's mouth follows the loudness of the audio (with the browser's voice, which gives no audio level, it moves with a simulated talking motion). If a voice fails for a sentence, the browser's voice reads it; a voice whose key isn't set is skipped for the rest of the session.
 
 DeepSeek's voice supports English, Chinese, Cantonese, Japanese, Korean, Malay, Arabic, Indonesian, Thai and Vietnamese. For other languages (French, Spanish, German, …) pick the browser's voice. The voice costs $0.225 per 10,000 characters (limited-time price; list price $0.45), about $0.02–0.03 for a spoken lesson. That is roughly 10 times the cost of the AI itself. The cost panel shows the two costs separately.
 

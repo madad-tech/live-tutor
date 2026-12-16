@@ -2,12 +2,12 @@
 // The AI talks (its text is spoken) and draws by writing HTML "papers" with tools,
 // like a coding agent: write_file, read_file, edit_file, view_file. The tools run here,
 // in the browser, and you watch each paper being written live.
-import { runTool, listFiles, getFile, getActive, setActive, onPapersChange, paperDoc, partialJsonString, filledSpot, countMatches, forgetReads, exportPapers, importPapers, paperImage, emptySpots, setBoardCapture, usesMath, mathLoaded, loadMath } from "./papers.js";
+import { runTool, listFiles, getFile, getActive, setActive, onPapersChange, paperDoc, partialJsonString, filledSpot, countMatches, forgetReads, exportPapers, importPapers, paperImage, emptySpots, setBoardCapture, usesMath, mathLoaded, loadMath, paperView } from "./papers.js";
+import { createCharacter, checkPlan } from "./character.js";
 
 const $ = (id) => document.getElementById(id);
 const avatarBox = $("avatarBox");
 const statusEl = $("status");
-const mouth = $("mouth");
 const logEl = $("log");
 const textEl = $("text");
 const micBtn = $("mic");
@@ -44,6 +44,7 @@ function setState(state, label) {
   statusEl.textContent = label ?? { idle: "Ready", listening: "Listening…", thinking: "Thinking…", speaking: "Explaining…" }[state];
 }
 function updateStatus() {
+  character.mood(chMood());
   activityEl.textContent = turn?.activity ?? "";
   if (paused) return setState("idle", "Paused");
   if (replay) return setState("speaking", "Replaying…");
@@ -73,7 +74,7 @@ function addUsage(t, u) {
   saveCost();
 }
 function addCost(t, usd) {
-  t.usage.usd += usd;
+  if (t) t.usage.usd += usd;
   costTotal.usd += usd;
   saveCost();
 }
@@ -169,6 +170,7 @@ function mon(cls, kind, sum, detail = "") {
 monTab.addEventListener("click", () => (monTab.textContent = "Agent ▸"));
 const monArgs = (name, a, raw) => {
   if (!a) return { sum: `(arguments not valid JSON, ${raw.length} chars)`, detail: raw };
+  if (name === "direct") return { sum: `${a.path ?? ""} — “${a.direction ?? ""}”`, detail: JSON.stringify(a, null, 2) };
   if (name === "point") return { sum: `${a.effect ?? ""} ${a.selector ?? JSON.stringify(a.region ?? "")}${a.final ? " · final" : ""} — “${a.say ?? ""}”`, detail: JSON.stringify(a, null, 2) };
   if (name === "write_file") return { sum: `${a.path} · ${String(a.content ?? "").split("\n").length} lines`, detail: a.content ?? "" };
   if (name === "edit_file") return { sum: `${a.path} · “${String(a.old_string ?? "").slice(0, 50)}”`, detail: `[replace]\n${a.old_string}\n[with]\n${a.new_string}` };
@@ -239,6 +241,7 @@ function patchPaper(content, key, spot) {
     if (!ok) return loadFrame(content, false, key); // couldn't patch: reload as before
     shownKey = key;
     trace("board", { live: false, patch: true });
+    refreshBoxes();
     frameReady();
   };
   const timer = setTimeout(() => done(false), 1500);
@@ -259,6 +262,7 @@ function loadFrame(content, live, key) {
     shownKey = key;
     trace("board", { live });
     paperEmpty.hidden = true;
+    if (!live) refreshBoxes();
     frameReady();
   };
   back.srcdoc = paperDoc(content, { live });
@@ -273,6 +277,7 @@ new ResizeObserver(() => {
   paperArea.style.setProperty("--s", s);
   paperArea.style.setProperty("--x", (w - 1000 * s) / 2 + "px");
   paperArea.style.setProperty("--y", (h - 600 * s) / 2 + "px");
+  character.setScreenScale(s);
 }).observe(paperArea);
 
 // While the tutor is explaining with the pointer, the board follows its voice: changes the AI
@@ -332,7 +337,11 @@ function scheduleLive() {
   liveTimer = setTimeout(() => {
     liveTimer = null;
     // A page being redone to fix problems isn't redrawn live: the fixed page appears in one go.
-    if (liveWrite && !replay && !boardBusy() && !fixingSince.has(liveWrite.path)) showPaper(liveWrite.content, { live: true });
+    if (liveWrite && !replay && !boardBusy() && !fixingSince.has(liveWrite.path)) {
+      showPaper(liveWrite.content, { live: true });
+      character.writingAt(liveRegion(liveWrite.content));
+      updateStatus();
+    }
   }, 120);
 }
 
@@ -343,16 +352,145 @@ codeToggle.addEventListener("click", () => {
   codeEl.hidden = !showCode;
   codeEl.textContent = codeText;
 });
-// ---------- avatar ----------
-(function blinkLoop() {
-  setTimeout(() => {
-    avatarBox.classList.add("blink");
-    setTimeout(() => avatarBox.classList.remove("blink"), 130);
-    blinkLoop();
-  }, 2500 + Math.random() * 3000);
-})();
+// ---------- the character ----------
+// A small mascot on a layer above the board (public/character.js). Clicks pass through it. It follows
+// the app on its own (thinks, listens, writes beside the part being drawn, goes to each point's
+// target), and plays the choreographer's plans for the tutor's stage directions (the direct tool).
+const character = createCharacter($("stage"));
 
-let mouthOpen = 0;
+function chMood() {
+  if (paused) return "idle";
+  if (liveWrite && !replay && !boardBusy()) return "writing";
+  if (replay || speaking || speechBusy) return "speaking";
+  if (turn) return "thinking";
+  return micOn ? "listening" : "idle";
+}
+
+// The part of a page being written, from the layout plan the tutor puts at its top
+// (<!-- layout: title 20,10 960x50 | drawing 20,70 600x510 | panel 640,70 340x510 -->): the region whose
+// name was written last.
+function liveRegion(content) {
+  const m = /<!--\s*layout:([\s\S]*?)-->/i.exec(content);
+  const regs = [];
+  if (m) for (const r of m[1].matchAll(/([A-Za-z][\w -]*?)\s+(\d+)\s*,\s*(\d+)\s+(\d+)\s*[x×]\s*(\d+)/g)) regs.push({ name: r[1].trim().toLowerCase(), x: +r[2], y: +r[3], w: +r[4], h: +r[5] });
+  if (!regs.length) return { x: 120, y: 90, w: 560, h: 420 };
+  const body = content.slice(m.index + m[0].length).toLowerCase();
+  let best = null, at = -1;
+  for (const r of regs) {
+    const i = body.lastIndexOf(r.name.split(/\s+/)[0]);
+    if (i > at) { at = i; best = r; }
+  }
+  return best ?? regs.reduce((a, b) => (a.w * a.h >= b.w * b.h ? a : b));
+}
+
+// Where things are on the paper on the board, so the character stands beside them, not on them.
+function refreshBoxes() {
+  const win = frameWindow();
+  if (!win) return;
+  const id = "bx" + Math.random().toString(36).slice(2);
+  const onMsg = (e) => {
+    if (e.source !== win || e.data?.type !== "lt-result" || e.data.id !== id) return;
+    removeEventListener("message", onMsg);
+    character.setBoxes(e.data);
+  };
+  addEventListener("message", onMsg);
+  setTimeout(() => removeEventListener("message", onMsg), 3000);
+  setTimeout(() => win.postMessage({ type: "lt-boxes", id }, "*"), 300); // let the page's scripts draw first
+}
+
+// ---- stage directions → the choreographer ----
+// The tutor's directions are grouped per stage with the sentences that follow them; each group is
+// sent to /api/choreo once (at the next stage, the end of the step, or when the voice reaches it),
+// and the plan's steps play with their sentences. A late or invalid plan: simple moves meanwhile.
+let chOpen = null; // the group being collected
+let chSeq = 0;
+
+function directTool(t, args) {
+  const { path, direction } = args ?? {};
+  if (typeof direction !== "string" || !direction.trim()) return { text: "Error: direction is required: a short stage direction in plain words." };
+  if (turn !== t) return { text: "Not run: the user interrupted." };
+  const p = typeof path === "string" && getFile(path) != null ? path : (boardPath ?? getActive());
+  if (!(chOpen && chOpen.t === t && chOpen.status === "open" && chOpen.path === p)) {
+    chClose();
+    chOpen = { id: ++chSeq, t, path: p, content: null, dirs: [], sentences: [], status: "open", steps: [] };
+  }
+  chOpen.dirs.push({ text: direction.trim().slice(0, 300), from: chOpen.sentences.length + 1 });
+  return { text: "Queued.", ok: true };
+}
+
+// A spoken sentence joins the open group.
+function chAttach(t, item) {
+  const g = chOpen;
+  if (!g || g.t !== t || g.status !== "open" || !item.text) return;
+  g.content = item.point?.path === g.path ? item.point.content : getFile(g.path) ?? ""; // the page as its last sentence shows it (all drawn so far)
+  item.ch = { g, k: g.sentences.push(item.text) };
+  if (g.sentences.length >= 10) chSend(g);
+}
+// Sends the open group; one with no sentences yet stays open (the model may give a direction in one
+// step and its sentences in the next, or after the next stage), unless the reply is over.
+function chClose(final = false) {
+  if (!chOpen || (!final && !chOpen.sentences.length)) return;
+  const g = chOpen;
+  chOpen = null;
+  chSend(g);
+}
+
+async function chSend(g) {
+  if (g.status !== "open") return;
+  if (chOpen === g) chOpen = null;
+  // Directions given after the last sentence go with the next sentences.
+  const later = g.dirs.filter((d) => d.from > g.sentences.length);
+  if (later.length && turn === g.t && !chOpen) chOpen = { id: ++chSeq, t: g.t, path: g.path, content: null, dirs: later.map((d) => ({ ...d, from: 1 })), sentences: [], status: "open", steps: [] };
+  g.dirs = g.dirs.filter((d) => d.from <= g.sentences.length);
+  if (!g.dirs.length) return void (g.status = "dead");
+  g.status = "asking";
+  const m = mon("tool", "choreo", `⏳ ${g.dirs.map((d) => `“${d.text}”`).join(" ")} · ${g.sentences.length} sentences`);
+  try {
+    const view = await paperView(g.content ?? getFile(g.path) ?? "").catch(() => null);
+    if (g.status !== "asking") return;
+    const res = await api("/api/choreo", {
+      paper: g.path, image: view?.image, elements: view?.els ?? [], sentences: g.sentences, directions: g.dirs,
+      pos: character.pos(), avoid: character.avoidArea(), props: character.propNames(),
+    });
+    const data = await res.json().catch(() => null);
+    if (data?.cost) addCost(turn === g.t ? g.t : null, data.cost);
+    if (!res.ok || !data?.plan) throw new Error(data?.error ?? `server said ${res.status}`);
+    const drawn = (Array.isArray(data.plan.props) ? data.plan.props : []).slice(0, 3).filter((p) => character.addProp(p?.name, p?.svg)).map((p) => p.name);
+    g.steps = checkPlan(data.plan, g.sentences.length);
+    g.status = g.steps.length ? "ready" : "failed";
+    m.set({ cls: "tool " + (g.steps.length ? "ok" : "bad"), sum: `${g.steps.length ? "✓" : "✗"} ${g.steps.length} steps${drawn.length ? ` · drew ${drawn.join(", ")}` : ""} · $${(data.cost ?? 0).toFixed(5)} · ${g.dirs.map((d) => `“${d.text}”`).join(" ")}`,
+      ms: performance.now() - m.t, detail: `DIRECTIONS:\n${g.dirs.map((d) => `from ${d.from}: ${d.text}`).join("\n")}\n\nSENTENCES:\n${g.sentences.map((x, i) => `${i + 1}. ${x}`).join("\n")}\n\nPLAN:\n${JSON.stringify(data.plan, null, 1)}` });
+    trace("choreo", { ms: Math.round(performance.now() - m.t), steps: g.steps.length });
+    // The plan came while its sentence plays: run what is left of it.
+    const pl = g.playing;
+    if (g.status === "ready" && pl && performance.now() - pl.t0 < pl.dur) character.sentence({ steps: g.steps.filter((s) => s.sentence === pl.k), dur: pl.dur, elapsed: performance.now() - pl.t0 });
+  } catch (e) {
+    g.status = "failed";
+    m.set({ cls: "tool bad", sum: `✗ ${e.message}`, ms: performance.now() - m.t });
+  }
+}
+
+// About how long a sentence takes to say.
+const sentenceMs = (text) => Math.max(1200, text.length * (deepseekVoice() ? 62 : voiceOut.checked ? 66 / (bset.rate || 1) : 55));
+
+// A sentence starts: the plan's steps for it, or the default move to what it points at.
+function chSentence(item, box, { replaying = false } = {}) {
+  const dur = sentenceMs(item.text);
+  const c = item.ch;
+  let steps = [];
+  if (c) {
+    const g = c.g;
+    if (!replaying) {
+      if (g.status === "open") chSend(g);
+      g.playing = { k: c.k, t0: performance.now(), dur };
+    }
+    if (g.status === "ready") steps = g.steps.filter((s) => s.sentence === c.k);
+  }
+  character.sentence({ steps, dur, pointBox: box });
+}
+
+// The mouth follows the voice: its loudness with the audio voices; with the browser's voice (no audio
+// level) a simulated talking motion, nudged at each word.
 let mouthKick = 0;
 const level = new Uint8Array(512);
 function audioLevel() {
@@ -361,13 +499,11 @@ function audioLevel() {
   for (const v of level) sum += (v - 128) ** 2;
   return Math.sqrt(sum / level.length) / 128;
 }
-(function mouthLoop(t) {
-  const target = speaking && playingAudio ? 3 + Math.min(13, audioLevel() * 70) : speaking ? 4 + Math.abs(Math.sin(t / 70)) * 7 + Math.random() * 4 + mouthKick : avatarBox.dataset.state === "listening" ? 2 : 3;
+(function talkLoop(t) {
+  const v = speaking && playingAudio ? Math.min(1, audioLevel() * 4.5) : speaking && !paused ? 0.15 + Math.abs(Math.sin(t / 70)) * 0.4 + Math.random() * 0.2 + mouthKick / 14 : 0;
   mouthKick *= 0.85;
-  mouthOpen += (target - mouthOpen) * 0.35;
-  mouth.setAttribute("ry", mouthOpen.toFixed(2));
-  mouth.setAttribute("rx", (16 - Math.min(mouthOpen, 12) * 0.35).toFixed(2));
-  requestAnimationFrame(mouthLoop);
+  character.talk(v);
+  requestAnimationFrame(talkLoop);
 })(0);
 
 // ---------- speech out ----------
@@ -559,6 +695,7 @@ function stopSpeech() {
   speaking = false;
   pointing = false;
   clearPoint();
+  character.stop();
   setSubtitle("");
   if (wasReplay) showActive();
   updatePlayer();
@@ -567,7 +704,9 @@ function stopSpeech() {
 function sayLater(t, text, point = null) {
   text = text.replace(/[*_`#>]+/g, "").trim();
   if (!text && !point) return;
-  speechQueue.push({ text, point });
+  const item = { text, point };
+  chAttach(t, item);
+  speechQueue.push(item);
   prefetchVoices();
   updatePlayer();
   runSpeech();
@@ -594,7 +733,9 @@ function runSpeech() {
       signal.addEventListener("abort", stop, { once: true });
       currentLive = { item, ctl };
       pointing = !!item.point;
-      if (item.point) await showPoint(item.point);
+      const box = item.point ? await showPoint(item.point) : null;
+      if (!ctl.signal.aborted && !signal.aborted) chSentence(item, box);
+      updateStatus();
       if (!ctl.signal.aborted) await speak(item, ctl.signal, item.point ? Math.max(1800, item.text.length * 55) : 0);
       signal.removeEventListener("abort", stop);
       currentLive = null;
@@ -668,7 +809,8 @@ async function playScene(sc, signal) {
   setSubtitle(it.text, true);
   if (it.point) {
     pointing = true;
-    await showPoint(it.point);
+    const box = await showPoint(it.point);
+    if (!signal.aborted) chSentence(it, box, { replaying: true });
   } else {
     clearPoint();
     if (sc.board?.content != null) {
@@ -757,7 +899,17 @@ async function showPoint(pt) {
   renderTabs();
   if (shownKey !== key) showPaper(pt.content);
   for (let i = 0; i < 60 && (loading || shownKey !== key); i++) await new Promise((r) => setTimeout(r, 50));
-  frameWindow()?.postMessage({ type: "lt-point", id: "p", selector: pt.selector, region: pt.region, effect: pt.effect, label: pt.label }, "*");
+  // The helper answers with the box of what it points at, where the character goes.
+  const win = frameWindow();
+  if (!win) return null;
+  const id = "p" + Math.random().toString(36).slice(2);
+  return new Promise((resolve) => {
+    const done = (v) => { clearTimeout(timer); removeEventListener("message", onMsg); resolve(v); };
+    const timer = setTimeout(() => done(null), 500);
+    const onMsg = (e) => { if (e.source === win && e.data?.type === "lt-result" && e.data.id === id) done(e.data.box ?? null); };
+    addEventListener("message", onMsg);
+    win.postMessage({ type: "lt-point", id, selector: pt.selector, region: pt.region, effect: pt.effect, label: pt.label }, "*");
+  });
 }
 function clearPoint() {
   frameWindow()?.postMessage({ type: "lt-clear" }, "*");
@@ -831,7 +983,9 @@ function onStudentEvent(raw) {
 }
 
 addEventListener("message", (e) => {
-  if (e.data?.type === "lt-event" && e.source === frameWindow() && !loading) onStudentEvent(e.data.event);
+  if (e.data?.type === "lt-event" && e.source === frameWindow() && !loading) { onStudentEvent(e.data.event); if (e.data.event?.type === "drag") refreshBoxes(); }
+  // The student is dragging or sliding there: the character keeps clear.
+  if (e.data?.type === "lt-busy" && e.source === frameWindow() && Number.isFinite(e.data.x)) character.avoid(e.data.x, e.data.y);
   // A script error on the board (e.g. when the student used a slider): the tutor hears about it with the next message.
   if (e.data?.type === "lt-error" && e.source === frameWindow() && boardPath && !loading) {
     const line = `- ${boardPath}: ${String(e.data.message).slice(0, 200)}`;
@@ -906,7 +1060,7 @@ function feedSpeech(t, delta, flush = false) {
 }
 
 // ---------- one model step: stream the reply, show writing live ----------
-const ACTIVITY = { write_file: "Drawing", edit_file: "Editing", read_file: "Reading", view_file: "Looking at", point: "Explaining" };
+const ACTIVITY = { write_file: "Drawing", edit_file: "Editing", read_file: "Reading", view_file: "Looking at", point: "Explaining", direct: "Directing" };
 
 const SILENT = "[silent]";
 
@@ -1003,6 +1157,7 @@ async function streamStep(t) {
   msg.tool_calls.forEach((c, i) => (c.id ||= `call_${Date.now()}_${i}`));
   msg.tool_calls.forEach((c) => dispatch(t, c));
   await t.exec;
+  if (turn === t) chClose(); // this step's sentences are all queued
   return msg;
 }
 
@@ -1024,13 +1179,15 @@ async function runCall(t, call) {
   if (name === "point" && args?.final === true) call.final = true;
   if ((name === "write_file" || name === "edit_file") && args?.path) t.touched.add(args.path);
   const page = (name === "write_file" || name === "edit_file") && typeof args?.path === "string" ? args.path : null;
-  if (page) checking.add(page);
+  if (page) { checking.add(page); chClose(); } // a new stage: the directions so far go to the choreographer
   const m = mon("tool", name, "", "").set({ ...monArgs(name, args, call.function.arguments || ""), sum: "⏳ " + monArgs(name, args, call.function.arguments || "").sum });
   call.result = !args
     ? { text: "Error: the tool arguments were not valid JSON (the output may have been cut off). Try again; split very large drawings into a smaller write_file plus edit_file calls." }
     : name === "point"
       ? await pointTool(t, args)
-      : await runTool(name, args);
+      : name === "direct"
+        ? directTool(t, args)
+        : await runTool(name, args);
   {
     const r = call.result?.text ?? "";
     const bad = /^(Error|Not run|Problem)|\n(Layout problems|The page has errors)/.test(r);
@@ -1102,7 +1259,7 @@ function saveLesson() {
   compactHistory();
   const log = [...logEl.children].filter((e) => !e.classList.contains("interim")).map((e) => [e.className.replace(/^msg ?/, ""), e.textContent]);
   try {
-    localStorage.setItem("lt-lesson", JSON.stringify({ id: lessonId, history, papers: exportPapers(), log }));
+    localStorage.setItem("lt-lesson", JSON.stringify({ id: lessonId, history, papers: exportPapers(), log, props: character.exportProps() }));
   } catch (e) {
     console.warn("Could not save the lesson:", e);
   }
@@ -1121,6 +1278,7 @@ function loadLesson() {
   compactHistory(); // also converts lessons saved in the older format
   for (const [cls, text] of saved.log ?? []) addMsg(cls, text);
   importPapers(saved.papers);
+  character.importProps(saved.props);
 }
 
 $("newLesson").addEventListener("click", () => {
@@ -1132,6 +1290,7 @@ $("newLesson").addEventListener("click", () => {
   updatePlayer();
   lessonId = crypto.randomUUID();
   importPapers({ files: [] });
+  character.importProps({});
   studentEvents.length = 0;
   autoStreak = 0;
   logEl.replaceChildren();
@@ -1286,6 +1445,7 @@ async function ask(userText, { auto = false } = {}) {
   if (turn === t) {
     mon("done", "done", `${t.usage.steps} requests · ${t.usage.hit + t.usage.miss} in (${t.usage.hit} cached) · ${t.usage.out} out · AI $${t.usage.usd.toFixed(4)}`).set({ ms: performance.now() - t.t0 });
     trace("done");
+    chClose(true);
     releaseFixes();
     showCost(t);
     turn = null;
@@ -1303,6 +1463,7 @@ function interrupt() {
   if (!t) return updateStatus();
   turn = null;
   t.controller.abort();
+  chOpen = null;
   mon("err", "interrupted", `after ${t.usage.steps} requests · $${t.usage.usd.toFixed(4)}`).set({ ms: performance.now() - t.t0 });
   releaseFixes();
   showCost(t);
@@ -1351,7 +1512,7 @@ textEl.addEventListener("keydown", (e) => {
   }
 });
 // Starting to type also cuts the tutor off.
-textEl.addEventListener("input", () => { if ((turn || speechPending()) && textEl.value.trim()) interrupt(); });
+textEl.addEventListener("input", () => { if ((turn || speechPending()) && textEl.value.trim()) { interrupt(); character.turnToStudent(); } });
 $("stop").addEventListener("click", interrupt);
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") interrupt(); });
 
@@ -1392,7 +1553,7 @@ function startRecognition() {
     }
     const heard = (pending + " " + interim).trim();
     // Barge-in: once the user clearly starts talking, the tutor stops.
-    if ((turn || speechPending()) && bargeIn.checked && heard.split(/\s+/).length >= 2) interrupt();
+    if ((turn || speechPending()) && bargeIn.checked && heard.split(/\s+/).length >= 2) { interrupt(); character.turnToStudent(); }
     if (heard) {
       interimEl ??= addMsg("user interim");
       interimEl.textContent = heard;
