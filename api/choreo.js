@@ -50,7 +50,9 @@ const DRAW_SYSTEM = `You draw a small animated character for a teaching board, a
 Style: a friendly mascot that suits the lesson, flat colours, bold dark outlines (#1d3557, 2 to 3 wide), readable on white and on dark boards, simple shapes. Only svg, g, path, circle, ellipse, rect, line, polyline, polygon, defs, linearGradient, radialGradient, stop, text. No style attributes or elements, no scripts, images or links. Answer with the SVG only, no explanation.`;
 
 const drawAsk = (c) =>
-  c.kind === "prop"
+  c.kind === "page"
+    ? `The current character was made for: "${c.made || c.about}". The lesson now has a new page: "${c.what}". Each page may have its own character. If this page is about another subject than the character was made for, draw a new character that suits this page, following all the rules above. If the page continues the same subject, answer only KEEP.`
+    : c.kind === "prop"
     ? `Draw an object for this character to hold: ${c.name}: ${c.what}. Same style as the character. Answer one <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" data-grip="x y">, the object filling the box, data-grip where the hand holds it. Simple: about 10 shapes.`
     : `Draw the same character again, ${c.name}: ${c.what}. Same size, position, ids and data attributes; change only what this needs (face, eyebrows, colours, arms, small extras around it like question marks, sweat drops, steam or a hat).`;
 
@@ -132,15 +134,16 @@ function mockPlan(c) {
 const MOCK_CHARACTER = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-50 -60 100 110" data-head="0 -44"><g id="arm-l" data-pivot="-26 0"><path d="M-26 0 L-36 24" stroke="#1d3557" stroke-width="6" stroke-linecap="round"/></g><g id="arm-r" data-pivot="26 0" data-hand="36 25"><path d="M26 0 L36 24" stroke="#1d3557" stroke-width="6" stroke-linecap="round"/></g><rect x="-30" y="-42" width="60" height="80" rx="24" fill="#b388eb" stroke="#1d3557" stroke-width="3"/><g id="eye-l"><circle cx="-11" cy="-12" r="6" fill="#fff" stroke="#1d3557" stroke-width="2"/><circle id="pupil-l" cx="-11" cy="-12" r="3" fill="#1d3557"/></g><g id="eye-r"><circle cx="11" cy="-12" r="6" fill="#fff" stroke="#1d3557" stroke-width="2"/><circle id="pupil-r" cx="11" cy="-12" r="3" fill="#1d3557"/></g><path id="mouth" d="M-8 8 Q0 14 8 8" stroke="#1d3557" stroke-width="2.5" fill="none" stroke-linecap="round"/><path id="mouth-open" d="M-7 7 Q0 8 7 7 Q0 20 -7 7 Z" fill="#7a2e3a" stroke="#1d3557" stroke-width="1.5"/><line x1="-10" y1="45" x2="-10" y2="38" stroke="#1d3557" stroke-width="5"/><line x1="10" y1="45" x2="10" y2="38" stroke="#1d3557" stroke-width="5"/></svg>`;
 function mockDrawing(d) {
   if (d.kind === "character") return MOCK_CHARACTER;
-  if (d.kind === "prop") return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" data-grip="20 34"><rect x="12" y="4" width="16" height="30" rx="4" fill="#ffd166" stroke="#1d3557" stroke-width="2.5"/><text x="20" y="24" font-size="12" text-anchor="middle" fill="#1d3557">${d.name.slice(0, 2)}</text></svg>`;
+  if (d.kind === "page") return MOCK_CHARACTER.replace("#b388eb", "#ffb703"); // a new character for each page, to see the switch
+  if (d.kind === "prop") return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" data-grip="20 34"><rect x="12" y="4" width="16" height="30" rx="4" fill="#ffd166" stroke="#1d3557" stroke-width="2.5"/><text x="20" y="24" font-size="12" text-anchor="middle" fill="#1d3557">${d.name.slice(0, 2).replace(/[<&]/g, "")}</text></svg>`;
   return (d.base || MOCK_CHARACTER).replace(/<\/svg>\s*$/, `<text x="30" y="-40" font-size="20" font-weight="bold" fill="#e63946">?!</text><text x="0" y="56" font-size="9" text-anchor="middle" fill="#e63946">${d.name.replace(/[<&]/g, "")}</text></svg>`);
 }
 
 function cleanDraw(body) {
-  const kind = ["character", "look", "prop"].includes(body?.kind) ? body.kind : null;
+  const kind = ["character", "look", "prop", "page"].includes(body?.kind) ? body.kind : null;
   const base = typeof body?.base === "string" && body.base.length < 20000 && /^<svg\b/.test(body.base.trim()) ? body.base.trim() : null;
-  const name = String(body?.name ?? "").trim().toLowerCase().slice(0, 40);
-  return { kind, base, name, about: String(body?.about ?? "").trim().slice(0, 300), what: String(body?.what ?? "").trim().slice(0, 200) || name };
+  const name = String(body?.name ?? "").trim().slice(0, 80);
+  return { kind, base, name, about: String(body?.about ?? "").trim().slice(0, 300), made: String(body?.made ?? "").trim().slice(0, 300), what: String(body?.what ?? "").trim().slice(0, 200) || name };
 }
 
 async function draw(request, body) {
@@ -150,7 +153,7 @@ async function draw(request, body) {
   const country = request.headers.get("x-vercel-ip-country") || "";
   const started = Date.now();
   const first = `Draw the character for this lesson. The student asked: "${d.about || "(nothing yet)"}"`;
-  const label = d.kind === "character" ? "the character" : `${d.kind === "prop" ? "an object" : "a version"}: ${d.name}: ${d.what}`;
+  const label = d.kind === "character" ? "the character" : d.kind === "page" ? `a new page (keep or change the character): ${d.name}: ${d.what}` : `${d.kind === "prop" ? "an object" : "a version"}: ${d.name}: ${d.what}`;
   const input = [{ role: "user", content: `[Character drawing request: ${label}]` }];
   const record = (step) => recordStep(session, { t: started, ms: Date.now() - started, model: MODEL, kind: "choreo", input, ...step }, country).catch((e) => console.error("record:", e.message));
   if (await overLimit()) {
@@ -162,7 +165,7 @@ async function draw(request, body) {
     const usage = { prompt_tokens: 1500, completion_tokens: 1200, prompt_cache_hit_tokens: 1200, prompt_cache_miss_tokens: 300 };
     const cost = tokenCost("deepseek-flash", usage);
     await record({ model: "deepseek-flash", usage: { hit: cost.hit, miss: cost.miss, out: cost.out }, cost: cost.usd, output: { content: svg, tool_calls: [] } });
-    return Response.json({ svg, cost: cost.usd, ms: Date.now() - started });
+    return Response.json({ svg, keep: false, cost: cost.usd, ms: Date.now() - started });
   }
   const messages = [{ role: "system", content: DRAW_SYSTEM }, { role: "user", content: first }];
   if (d.kind !== "character") messages.push({ role: "assistant", content: d.base }, { role: "user", content: drawAsk(d) });
@@ -187,8 +190,9 @@ async function draw(request, body) {
   const cost = tokenCost(model, data.usage);
   const text = data.choices?.[0]?.message?.content ?? "";
   const svg = /<svg\b[\s\S]*<\/svg>/i.exec(text)?.[0] ?? null;
-  await record({ model, usage: { hit: cost.hit, miss: cost.miss, out: cost.out }, cost: cost.usd, finish: data.choices?.[0]?.finish_reason, output: { content: text.slice(0, 20000), tool_calls: [] }, ...(svg ? {} : { error: "no SVG in the answer" }) });
-  return Response.json({ svg, cost: cost.usd, ms: Date.now() - started, usage: { hit: cost.hit, miss: cost.miss, out: cost.out } });
+  const keep = d.kind === "page" && !svg && /\bKEEP\b/i.test(text);
+  await record({ model, usage: { hit: cost.hit, miss: cost.miss, out: cost.out }, cost: cost.usd, finish: data.choices?.[0]?.finish_reason, output: { content: text.slice(0, 20000), tool_calls: [] }, ...(svg || keep ? {} : { error: "no SVG in the answer" }) });
+  return Response.json({ svg, keep, cost: cost.usd, ms: Date.now() - started, usage: { hit: cost.hit, miss: cost.miss, out: cost.out } });
 }
 
 export async function POST(request) {

@@ -201,6 +201,7 @@ let queued = null;
 // updates don't flash. While a paper is still being written its scripts stay off.
 function showPaper(content, { live = false } = {}) {
   codeText = content ?? "";
+  if (content) character.setPage(live && liveWrite ? liveWrite.path : boardPath); // each page may have its own character
   if (showCode) {
     const atBottom = codeEl.scrollTop + codeEl.clientHeight >= codeEl.scrollHeight - 30;
     codeEl.textContent = codeText;
@@ -361,29 +362,60 @@ const character = (window.ltCharacter = createCharacter($("stage"))); // window.
 
 // ---- the character's drawings ----
 let castAbout = ""; // the lesson's first request: what the character was drawn for (kept for the cache)
-const drawing = new Map(); // "look:name" / "prop:name" / "character" -> promise, while being drawn
+let castTurn = null; // the reply the lesson's character was drawn with
+const madeFor = new Map(); // character id -> what it was drawn for (the request, or its page's title)
+const drawing = new Map(); // "character" / "<character id>:look:name" / "prop:name" / "page:path" -> promise, while being drawn
 function drawCharacter(about) {
   if (character.hasBase() || drawing.has("character")) return drawing.get("character");
   castAbout = String(about ?? "").trim().slice(0, 300);
+  castTurn = turn;
   return drawThing({ kind: "character", name: "base", what: "" });
 }
+
+// A new page may get its own character: the choreographer keeps the current one or draws a new one
+// that suits the page (from its title, as soon as that is written). Not for the first page of the
+// reply the lesson's character was just drawn for.
+const pagesAsked = new Set();
+const pageTitle = (content) => {
+  const m = /<title>\s*([^<]{2,120}?)\s*<\/title>/i.exec(content) ?? /<h1\b[^>]*>([\s\S]{2,300}?)<\/h1>/i.exec(content);
+  return m ? m[1].replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim().slice(0, 120) : null;
+};
+function pageCharacter(path, content, done = false) {
+  if (!path || pagesAsked.has(path)) return;
+  const title = pageTitle(content);
+  if (!title && !done && content.length < 1500) return; // wait for the title
+  pagesAsked.add(path);
+  if (castTurn && castTurn === turn && pagesAsked.size === 1) return character.keepForPage(path, character.characterId());
+  drawThing({ kind: "page", name: path, what: title || path.replace(/\.html?$/, "").replace(/[-_]/g, " ") });
+}
+
 function drawThing(d) {
-  const key = d.kind === "character" ? "character" : `${d.kind}:${d.name}`;
+  const id = d.kind === "look" ? character.characterId() : undefined; // a version is drawn from the character shown now
+  const key = d.kind === "character" ? "character" : d.kind === "look" ? `${id}:look:${d.name}` : `${d.kind}:${d.name}`;
   if (drawing.has(key)) return drawing.get(key);
   const lesson = lessonId;
-  const m = mon("tool", "draw", `⏳ ${d.kind === "character" ? "the character" : `${d.name} (${d.kind === "look" ? "version" : "object"}): ${d.what}`}`);
+  const m = mon("tool", "draw", `⏳ ${d.kind === "character" ? "the character" : d.kind === "page" ? `new page ${d.name}: keep or change the character (“${d.what}”)` : `${d.name} (${d.kind === "look" ? "version" : "object"}): ${d.what}`}`);
   const job = (async () => {
     try {
       if (d.kind !== "character" && !character.hasBase()) await (drawing.get("character") ?? drawCharacter(castAbout));
       if (lessonId !== lesson) return false;
-      const res = await api("/api/choreo", { mode: "draw", kind: d.kind, name: d.name, what: d.what, about: castAbout, base: d.kind === "character" ? undefined : character.baseSvg() ?? undefined });
+      const from = d.kind === "page" ? character.characterId() : id; // the character a page decision is about
+      const base = d.kind === "character" ? null : character.baseSvg(from);
+      if (d.kind !== "character" && !base) throw new Error("no character drawn yet");
+      const res = await api("/api/choreo", { mode: "draw", kind: d.kind, name: d.name, what: d.what, about: castAbout, made: d.kind === "page" ? madeFor.get(from) ?? castAbout : undefined, base: base ?? undefined });
       const data = await res.json().catch(() => null);
       if (data?.cost) addCost(turn, data.cost);
       if (lessonId !== lesson) return false;
+      if (d.kind === "page" && res.ok && data?.keep) {
+        character.keepForPage(d.name, from);
+        m.set({ cls: "tool ok", sum: `✓ ${d.name}: keeps the character · $${(data.cost ?? 0).toFixed(5)}`, ms: performance.now() - m.t });
+        return true;
+      }
       if (!res.ok || !data?.svg) throw new Error(data?.error ?? `server said ${res.status}`);
-      const ok = d.kind === "prop" ? character.addProp(d.name, data.svg) : character.addLook(d.name, data.svg);
+      const ok = d.kind === "prop" ? character.addProp(d.name, data.svg) : d.kind === "page" ? character.newForPage(d.name, data.svg) : character.addLook(d.name, data.svg, id);
       if (!ok) throw new Error("the drawing could not be used");
-      m.set({ cls: "tool ok", sum: `✓ ${d.kind === "character" ? "the character" : d.name} · $${(data.cost ?? 0).toFixed(5)}`, ms: performance.now() - m.t, detail: data.svg });
+      if (d.kind === "page") madeFor.set(ok, d.what);
+      m.set({ cls: "tool ok", sum: `✓ ${d.kind === "character" ? "the character" : d.kind === "page" ? `${d.name}: a new character` : d.name} · $${(data.cost ?? 0).toFixed(5)}`, ms: performance.now() - m.t, detail: data.svg });
       trace("draw", { kind: d.kind, name: d.name, ms: Math.round(performance.now() - m.t) });
       if (!turn) saveLesson();
       return true;
@@ -1182,6 +1214,7 @@ async function streamStep(t) {
           if (content != null) {
             liveWrite = { path, content };
             scheduleLive();
+            if (getFile(path) == null) pageCharacter(path, content);
           }
         }
         updateStatus();
@@ -1223,6 +1256,7 @@ async function runCall(t, call) {
   t.activity = ACTIVITY[name] ? `${ACTIVITY[name]} ${args?.path ?? ""}`.trim() : name;
   updateStatus();
   if (name === "write_file" && liveWrite?.path === args?.path) liveWrite = null;
+  if (name === "write_file" && typeof args?.path === "string" && getFile(args.path) == null) pageCharacter(args.path, String(args.content ?? ""), true);
   if (name === "point" && args?.final === true) call.final = true;
   if ((name === "write_file" || name === "edit_file") && args?.path) t.touched.add(args.path);
   const page = (name === "write_file" || name === "edit_file") && typeof args?.path === "string" ? args.path : null;
@@ -1340,7 +1374,10 @@ $("newLesson").addEventListener("click", () => {
   importPapers({ files: [] });
   character.importCast({});
   castAbout = "";
+  castTurn = null;
+  madeFor.clear();
   drawing.clear();
+  pagesAsked.clear();
   studentEvents.length = 0;
   autoStreak = 0;
   logEl.replaceChildren();
@@ -1383,11 +1420,11 @@ async function ask(userText, { auto = false } = {}) {
   if (board) mon("board", "board", board.split("\n").slice(1, 2).join(" ") || "student actions", board);
   mon(auto ? "note" : "user", auto ? "auto" : "you", auto ? "the student acted on the board without speaking" : userText);
   if (!auto) addMsg("user", userText);
-  if (!auto && !character.hasBase()) drawCharacter(userText); // the choreographer draws this lesson's character, alongside the reply
 
   const t = { auto, controller: new AbortController(), bubble: null, activity: null, speechBuf: "", partial: null, usage: newUsage(), exec: Promise.resolve(), touched: new Set(), nagged: false, stalls: 0, seen: 0, t0: performance.now() };
   t.seen = history.length;
   turn = t;
+  if (!auto && !character.hasBase()) drawCharacter(userText); // the choreographer draws this lesson's character, alongside the reply
   updateStatus();
 
   try {

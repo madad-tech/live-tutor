@@ -203,9 +203,21 @@ export function createCharacter(layer) {
     boxes: { els: [], texts: [], hot: [] }, avoid: null,
     scale: 0.95, blinkAt: 0, settledAt: 0, writing: null, pointSide: 1, popAt: 0,
   };
-  // This lesson's drawings: versions of the character ("base" is the normal one) and objects.
-  const looks = new Map(); // name -> { src, def }
+  // This lesson's drawings. A character is a set of versions ("base" is the normal one, others are
+  // feelings or looks); each page of the lesson may have its own character, shown while that page is
+  // on the board. Objects are shared by all.
+  let setSeq = 0;
+  const newSet = () => ({ id: ++setSeq, looks: new Map() }); // looks: name -> { src, def }
+  const sets = [newSet()];
+  const pageSet = new Map(); // page path -> its character's set
+  let active = sets[0], looks = active.looks;
   const props = new Map();
+  const setById = (id) => sets.find((x) => x.id === id) ?? null;
+  function activate(x) {
+    if (x === active) return;
+    active = x; looks = x.looks;
+    st.as = st.wantAs = null; // a version belongs to its character
+  }
   let shown = null; // the version on screen: { name, parts }
   const cur = { open: 0, eyeOpen: 1, armL: 22, armR: 22, tilt: 0, pupX: 0, pupY: 0, think: 0, bob: 0 };
 
@@ -293,7 +305,7 @@ export function createCharacter(layer) {
     const hand = arm?.hand ?? (arm?.bb ? [arm.bb.x + arm.bb.width / 2, arm.bb.y + arm.bb.height] : [30, 26]);
     const slot = document.createElementNS(NS, "g");
     (arm?.e ?? el.look.firstElementChild).append(slot);
-    shown = { name: entry ? (looks.has(name) ? name : "base") : "default", parts, head: def.head ?? [0, -52], hand, slot };
+    shown = { set: active.id, name: entry ? (looks.has(name) ? name : "base") : "default", parts, head: def.head ?? [0, -52], hand, slot };
     el.look.setAttribute("data-look", shown.name); // which version is on screen (for tests)
     el.think.setAttribute("transform", `translate(0 ${(shown.head[1] + 52).toFixed(1)})`);
     renderProp();
@@ -405,7 +417,7 @@ export function createCharacter(layer) {
     // Which drawing it shows.
     if (st.asUntil < t) st.as = null;
     const want = wantedName();
-    if (!shown || shown.name !== want) { mount(want); st.popAt = t; }
+    if (!shown || shown.name !== want || shown.set !== active.id) { mount(want); st.popAt = t; }
 
     // How it moves.
     if (st.poseUntil < t) st.pose = null;
@@ -575,15 +587,37 @@ export function createCharacter(layer) {
     gesture,
     // This lesson's drawings, from the choreographer.
     hasBase: () => looks.has("base"),
-    baseSvg: () => looks.get("base")?.src ?? null,
+    // The character shown now (its id), and the base drawing of a character.
+    characterId: () => active.id,
+    baseSvg: (id) => (setById(id) ?? active).looks.get("base")?.src ?? null,
+    // The page on the board: its own character shows, if it has one (otherwise the current one stays).
+    setPage(path) {
+      st.page = path ?? null;
+      const x = path != null && pageSet.get(path);
+      if (x) activate(x);
+    },
+    // A new page keeps the character it was decided against, or gets a new one.
+    keepForPage(path, id) { pageSet.set(path, setById(id) ?? active); if (st.page === path) activate(pageSet.get(path)); },
+    newForPage(path, src) {
+      const x = newSet();
+      if (!store(x.looks, "base", src)) return false;
+      sets.push(x);
+      if (sets.length > 10) { const old = sets.splice(1, 1)[0]; for (const [k, v] of pageSet) if (v === old) pageSet.set(k, x); if (active === old) activate(x); }
+      pageSet.set(path, x);
+      if (st.page === path) activate(x);
+      return x.id;
+    },
     hasLook: (name) => name === "base" || looks.has(name),
     lookNames: () => [...looks.keys()].filter((n) => n !== "base"),
     hasProp: (name) => !!propDef(name),
     propNames: () => [...Object.keys(BUILTIN), ...props.keys()],
-    addLook(name, src) {
+    // A version of a character (of the one shown now, or of character id).
+    addLook(name, src, id) {
       name = normName(name);
-      if (!NAME.test(name) || !store(looks, name, src)) return false;
-      if (looks.size > 16) looks.delete([...looks.keys()].find((n) => n !== "base"));
+      const x = setById(id) ?? active;
+      if (!NAME.test(name) || !store(x.looks, name, src)) return false;
+      if (x.looks.size > 16) x.looks.delete([...x.looks.keys()].find((n) => n !== "base"));
+      if (x !== active) return true;
       if (shown?.name === name || (name === "base" && shown?.name === "default")) shown = null; // remount
       const w = st.wantAs;
       if (w && w.name === name && now() < w.until) { st.wantAs = null; setAs(name, w.ms - (now() - w.t0)); }
@@ -596,15 +630,28 @@ export function createCharacter(layer) {
       if (w && w.name === name && now() < w.until) { st.wantProp = null; setProp(name, w.on, true); }
       return true;
     },
-    exportCast: () => ({ looks: Object.fromEntries([...looks].map(([k, v]) => [k, v.src])), props: Object.fromEntries([...props].map(([k, v]) => [k, v.src])) }),
+    exportCast: () => ({
+      sets: sets.map((x) => Object.fromEntries([...x.looks].map(([k, v]) => [k, v.src]))),
+      pages: Object.fromEntries([...pageSet].map(([k, v]) => [k, sets.indexOf(v)])),
+      active: sets.indexOf(active),
+      props: Object.fromEntries([...props].map(([k, v]) => [k, v.src])),
+    }),
     importCast(o) {
-      looks.clear(); props.clear();
-      for (const [k, v] of Object.entries(o?.looks ?? {})) if (typeof v === "string" && NAME.test(k)) store(looks, k, v);
+      props.clear(); pageSet.clear();
+      const list = Array.isArray(o?.sets) ? o.sets.slice(0, 10) : [o?.looks ?? {}]; // older lessons: one character
+      sets.length = 0;
+      for (const l of list) {
+        const x = newSet();
+        for (const [k, v] of Object.entries(l ?? {})) if (typeof v === "string" && NAME.test(k)) store(x.looks, k, v);
+        sets.push(x);
+      }
+      for (const [k, i] of Object.entries(o?.pages ?? {})) if (sets[i]) pageSet.set(k, sets[i]);
       for (const [k, v] of Object.entries(o?.props ?? {})) if (typeof v === "string" && NAME.test(k) && !BUILTIN[k]) store(props, k, v);
+      active = sets[o?.active] ?? sets[0]; looks = active.looks;
       st.as = st.wantAs = st.wantProp = null;
       shown = null;
       setProp(null);
     },
-    debug: () => ({ ...st, boxes: undefined, timers: st.timers.length, path: !!st.path, shown: shown?.name, looks: [...looks.keys()], props: [...props.keys()] }),
+    debug: () => ({ ...st, boxes: undefined, timers: st.timers.length, path: !!st.path, shown: shown?.name, character: active.id, characters: sets.length, pages: Object.fromEntries([...pageSet].map(([k, v]) => [k, v.id])), looks: [...looks.keys()], props: [...props.keys()] }),
   };
 }
