@@ -22,6 +22,7 @@ const codeToggle = $("codeToggle");
 
 const MAX_STEPS = 20; // tool rounds per reply
 const WRAP_UP_AT = 12; // after this many, the AI is asked to finish
+const CLOSING_STEPS = 3; // requests allowed for fixes once the explanation was said to the end
 const KEEP_IMAGES = 4; // renders kept within one reply (removing one changes the conversation, so DeepSeek's cache stops working after it)
 const STALL_MS = 15000; // a stream silent this long is given up on (normal streams never pause more than a second or two)
 
@@ -780,9 +781,36 @@ function stopSpeech() {
   updatePlayer();
 }
 
+// The words that carry meaning in a sentence, to tell when the tutor is about to say again what
+// it said a moment ago (it did after fixing a page it had already explained).
+const STOP_WORDS = new Set("a an the and or but so of to in on at by for with from into onto as is are was were be been being it its this that these those there here then than we you your our us they them their he she his her i me my will would can could do does did has have had just now let lets see look".split(" "));
+const meaningWords = (s) => new Set((String(s).toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).filter((w) => !STOP_WORDS.has(w)));
+// Words that make a sentence say something else even when the rest is the same ("ray two ...").
+const CONTRAST_WORD = /^(\d+|[a-z]|zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|hundred|thousand|million|billion|half|quarter|first|second|third|fourth|fifth|last|left|right|up|down|top|bottom|north|south|east|west|plus|minus|positive|negative|january|february|march|april|may|june|july|august|september|october|november|december|spring|summer|autumn|fall|winter)$/;
+// The sentence of this reply that already says all of `text` (a short sentence) or most of it
+// (8 words or more: 3/4), or null. "Drag C up" then "Drag C down" is not a repeat, nor "ray two"
+// after "ray one". Checked on the sentences of about 60 recorded lessons: every one it caught was
+// a real repeat.
+function saidBefore(t, text) {
+  const w = meaningWords(text);
+  if (w.size < 3) return null;
+  for (const old of t?.said ?? []) {
+    let n = 0, contrast = false;
+    for (const x of w) {
+      if (old.words.has(x)) n++;
+      else if (CONTRAST_WORD.test(x)) contrast = true;
+    }
+    if (!contrast && (w.size < 8 ? n === w.size : n / w.size >= 0.75)) return old.text;
+  }
+  return null;
+}
+
 function sayLater(t, text, point = null) {
   text = text.replace(/[*_`#>]+/g, "").trim();
   if (!text && !point) return;
+  if (t && !point && saidBefore(t, text)) return; // said a moment ago: not again
+  if (t?.closing && !point) return; // after the closing sentence: talk about fixes isn't for the student
+  if (t && text) (t.said ??= []).push({ text, words: meaningWords(text) });
   const item = { text, point };
   chAttach(t, item);
   speechQueue.push(item);
@@ -805,6 +833,7 @@ function runSpeech() {
       prefetchVoices();
       if (item.scene == null) { item.scene = scenes.length; scenes.push({ item, board: boardSnapshot() }); }
       cursor = item.scene;
+      trace("item", { text: item.text.slice(0, 200) }); // what the student hears, for tests
       setSubtitle(item.text);
       updatePlayer();
       const ctl = new AbortController();
@@ -1116,10 +1145,13 @@ async function pointTool(t, args) {
     target = { selector };
   } else return { text: "Error: give a CSS selector, or a region {x, y, width, height} in the 1000 x 600 page." };
   if (turn !== t) return { text: "Not run: the user interrupted." };
+  const again = saidBefore(t, say);
+  if (again) return { text: `Not said: the student heard this a moment ago ("${again.slice(0, 90)}"). Never say the same thing twice: say only what's new, or nothing.`, ok: true };
   t.bubble ??= addMsg("tutor");
   t.bubble.textContent += (t.bubble.textContent ? " " : "") + say.trim();
   logEl.scrollTop = logEl.scrollHeight;
   sayLater(t, say, { path, content: getFile(path), effect, label: typeof label === "string" ? label.slice(0, 60) : undefined, ...target });
+  t.pointed.add(path);
   return { text: "Queued.", ok: true };
 }
 
@@ -1405,6 +1437,25 @@ $("download").addEventListener("click", async () => {
   a.click();
 });
 
+const EDITS = new Set(["write_file", "edit_file"]);
+const argsOf = (call) => { try { return JSON.parse(call.function.arguments); } catch { return null; } };
+
+// How many elements of a paper have this id (models sometimes give two elements the same id).
+const idCount = (path, id) => (getFile(path) ?? "").split(new RegExp(`\\sid=["']${id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}["']`)).length - 1;
+
+// Stage spots still empty in the papers written or edited in this reply: [{path, id}], each once.
+async function emptyStageSpots(t) {
+  const out = [], seen = new Set();
+  for (const path of t.touched) {
+    for (const id of await emptySpots(path)) {
+      if (seen.has(`${path}#${id}`)) continue;
+      seen.add(`${path}#${id}`);
+      out.push({ path, id });
+    }
+  }
+  return out;
+}
+
 // ---------- one tutor reply: talk + tool loop ----------
 async function ask(userText, { auto = false } = {}) {
   interrupt();
@@ -1421,7 +1472,7 @@ async function ask(userText, { auto = false } = {}) {
   mon(auto ? "note" : "user", auto ? "auto" : "you", auto ? "the student acted on the board without speaking" : userText);
   if (!auto) addMsg("user", userText);
 
-  const t = { auto, controller: new AbortController(), bubble: null, activity: null, speechBuf: "", partial: null, usage: newUsage(), exec: Promise.resolve(), touched: new Set(), nagged: false, stalls: 0, seen: 0, t0: performance.now() };
+  const t = { auto, controller: new AbortController(), bubble: null, activity: null, speechBuf: "", partial: null, usage: newUsage(), exec: Promise.resolve(), touched: new Set(), nagged: false, closing: false, closingSteps: 0, spotsNamed: [], said: [], pointed: new Set(), stalls: 0, seen: 0, t0: performance.now() };
   t.seen = history.length;
   turn = t;
   if (!auto && !character.hasBase()) drawCharacter(userText); // the choreographer draws this lesson's character, alongside the reply
@@ -1429,13 +1480,16 @@ async function ask(userText, { auto = false } = {}) {
 
   try {
     for (let step = 0; ; step++) {
+      // The explanation was said to the end: a few rounds of fixes at most (each one reloads the
+      // page the student is now trying), then stop.
+      if (t.closing && (step >= WRAP_UP_AT || t.closingSteps++ >= CLOSING_STEPS)) break;
       if (step === MAX_STEPS) {
         addMsg("tutor note", `(Stopped after ${MAX_STEPS} steps. Ask me to continue if the drawing isn't finished.)`);
         break;
       }
       if (step === WRAP_UP_AT) {
         // Running long: ask the AI to finish instead of continuing to edit.
-        history.push({ role: "user", content: "[Automatic note, not from the user: you have used most of your steps for this reply. Stop editing now. If you were asked to explain, explain with point calls; otherwise finish with one short sentence.]" });
+        history.push({ role: "user", content: "[Automatic note, not from the user: you have used most of your steps for this reply. Stop editing now. If you were asked to explain, explain with point calls; otherwise finish with one short sentence. Don't say again anything you already said.]" });
       }
       // Automatic notes added to the conversation since the last request.
       for (; t.seen < history.length; t.seen++) {
@@ -1485,22 +1539,56 @@ async function ask(userText, { auto = false } = {}) {
       history.push(assistant);
       // The AI marked its last point as final and everything worked: the reply ends, with no extra
       // request. Unless a paper still has empty spots for stages it hasn't drawn yet: then it's told.
-      let endReply = msg.tool_calls.some((c) => c.final) && msg.tool_calls.every((c) => c.result?.ok);
-      if (endReply && !t.nagged) {
-        const spots = [];
-        for (const path of t.touched) for (const id of await emptySpots(path)) spots.push(`#${id} in ${path}`);
+      // Once a final point was said, the student has heard the whole explanation ("closing"): the AI
+      // is told not to say it again, and the reply ends as soon as its fixes work, with nothing more to say.
+      const wasClosing = t.closing;
+      const allOk = msg.tool_calls.every((c) => c.result?.ok);
+      const finalSaid = msg.tool_calls.some((c) => c.final && c.result?.ok);
+      // Points that failed weren't said; saying them now would come after the closing sentence.
+      let endReply = finalSaid && !msg.tool_calls.some((c) => !c.result?.ok && EDITS.has(c.function.name));
+      let closingNote = null, spots = null;
+      const noRoom = step + 1 >= WRAP_UP_AT; // no requests left for fixes after the closing sentence
+      if (wasClosing && !endReply && allOk && msg.tool_calls.some((c) => EDITS.has(c.function.name)) && !msg.tool_calls.some((c) => c.function.name === "point" || c.function.name === "direct")) {
+        // Fixes only, and they worked: done, unless a stage spot it was told about got filled
+        // (that needs explaining) or spots are still empty.
+        spots = await emptyStageSpots(t);
+        if (turn !== t) return;
+        const empty = new Set(spots.map(({ path, id }) => `${path}#${id}`));
+        const filled = t.spotsNamed.some(({ path, id, n }) => !empty.has(`${path}#${id}`) && idCount(path, id) >= n);
+        endReply = !filled;
+      }
+      if (endReply && !t.nagged && !noRoom) {
+        spots ??= await emptyStageSpots(t);
         if (turn !== t) return;
         if (spots.length) {
           t.nagged = true;
           endReply = false;
+          t.closing = true;
+          t.spotsNamed = spots.map((x) => ({ ...x, n: idCount(x.path, x.id) })); // a page can have the id twice
+          const text = `Not finished: these parts are still empty: ${spots.slice(0, 8).map(({ path, id }) => `#${id} in ${path}`).join(", ")}. Everything you said so far was already said aloud: don't say it again. If these parts aren't needed, remove them with edit_file and say nothing more (the reply then ends by itself). Otherwise fill them and explain only the new parts with point (final: true on the very last point).`;
           const last = msg.tool_calls.findLast((c) => c.final);
-          last.result = { text: `Not finished: these parts are still empty: ${spots.slice(0, 8).join(", ")}. Fill them with edit_file and explain them with point (final: true on the very last point), or remove them.` };
+          if (last) last.result = { text };
+          else closingNote = text;
         }
+      } else if (finalSaid && !endReply && !wasClosing && noRoom) {
+        endReply = true;
+      } else if (finalSaid && !endReply && !wasClosing) {
+        // Its last sentence was said, but an edit in the same message failed.
+        t.closing = true;
+        closingNote = "Your final point was already said aloud, so the student has heard your whole explanation. Fix only the problems the edit results above report, with small edits that keep the same ids and stages: don't rebuild the page and don't explain again. The reply ends by itself as soon as your edits work: say nothing more.";
       }
       const renders = [];
       for (const call of msg.tool_calls) {
         const result = call.result ?? { text: "Not run." };
-        history.push({ role: "tool", tool_call_id: call.id, content: result.text });
+        let text = result.text;
+        // A page it has already talked about needs fixing: it rewrote such pages and explained them
+        // all over again.
+        if (EDITS.has(call.function.name) && /\n(Layout problems|The page has errors)/.test(text)) {
+          text += t.pointed.has(argsOf(call)?.path)
+            ? "\nThe student is already hearing what you said about this page: fix it quietly with small edits that keep the same ids, and don't say any of it again."
+            : "\nFix it quietly: don't tell the student about it.";
+        }
+        history.push({ role: "tool", tool_call_id: call.id, content: text });
         if (result.image) renders.push([JSON.parse(call.function.arguments).path, result.image]);
       }
       liveWrite = null;
@@ -1518,6 +1606,7 @@ async function ask(userText, { auto = false } = {}) {
         });
       }
       if (msg.stalled) history.push({ role: "user", content: "[Automatic note, not from the user: your last message was cut off by a network problem after these tool calls. Carry on from where it stopped.]" });
+      if (closingNote && !endReply) history.push({ role: "user", content: `[Automatic note, not from the user: ${closingNote}]` });
       pruneImages();
       if (endReply && !msg.stalled) break;
     }

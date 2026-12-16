@@ -23,6 +23,12 @@ The tutor draws like a coding agent writing files. Each drawing is a **paper**: 
 
 Rules the app enforces: to edit a paper, the AI must know its current text: it wrote, read or edited it in this reply, or it calls `read_file` first. `write_file` can replace a paper without reading it. The AI is not asked to review its drawings; it uses `view_file` only when necessary (you ask it to check, or it has a concrete doubt). When you say something looks wrong, it looks before fixing and again after (two rounds at most, then it tells you what is left). If DeepSeek goes silent for 45 s mid-answer, the app keeps what came and carries on. After every `write_file` and `edit_file`, the app runs the page and reports any script errors or blocked network loads in the tool result, so broken pages get fixed.
 
+**No sentence twice.** Everything the tutor says is spoken at once, so it must not say it again. The app checks each sentence against what was already said in the reply. A sentence that repeats one of them is not spoken: all its meaning words for a short sentence, three quarters of them for a sentence of 8 words or more, unless it brings a new number, letter, direction or month ("ray two" after "ray one" is new). For a point, the AI gets "Not said: the student heard this a moment ago". Once the final point has been said, the reply is "closing":
+- If an edit in that message failed, the AI is told the student has heard everything. It fixes quietly with small edits, and the reply ends as soon as the fixes work, with no new sentence. At most 3 more requests are used, and plain text is no longer spoken.
+- If stage spots are still empty, it removes them (the reply then ends) or fills and explains only the new part.
+- If only points failed, the reply ends: their sentences would come after the closing one.
+- When an edit reports problems on a page it has already talked about, the result reminds it not to say any of it again.
+
 ### The shared board
 
 Every paper gets a small built-in library, so the tutor builds interactive pages from ready parts instead of writing drag code from scratch:

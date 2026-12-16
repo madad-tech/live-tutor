@@ -72,13 +72,33 @@ async function run(browser, name, turns) {
     }
     if (doneT && lastHush && doneT - lastHush > 1200 && !tr.some((e) => e.ev === "say" && e.t > lastHush)) gaps.push([(lastHush - t0t) / 1000, (doneT - lastHush) / 1000]);
     const boards = tr.filter((e) => e.ev === "board");
-    out.push({ firstSay: firstSay && (firstSay - t0t) / 1000, silence: gaps.reduce((a, g) => a + g[1], 0), gaps, boardSwaps: boards.filter((b) => !b.live).length, liveFrames: boards.filter((b) => b.live).length, q, firstText, workDone, total: Date.now() - t0 - 2000, cost: await p.$$eval(".msg.cost", (e) => e.at(-1)?.textContent), said: (await p.$$eval(".msg.tutor", (e) => e.at(-1).textContent)).slice(0, 300) });
+    const heard = tr.filter((e) => e.ev === "item" && e.text).map((e) => e.text);
+    out.push({ firstSay: firstSay && (firstSay - t0t) / 1000, silence: gaps.reduce((a, g) => a + g[1], 0), gaps, boardSwaps: boards.filter((b) => !b.live).length, liveFrames: boards.filter((b) => b.live).length, q, firstText, workDone, total: Date.now() - t0 - 2000, cost: await p.$$eval(".msg.cost", (e) => e.at(-1)?.textContent), said: (await p.$$eval(".msg.tutor", (e) => e.at(-1).textContent)).slice(0, 300), heard, repeats: repeatsIn(heard) });
   }
   const id = await p.evaluate(() => JSON.parse(localStorage.getItem("lt-lesson")).id);
   // What the automatic checks still find in the final papers (script errors, overlaps, cut-off text).
   const left = await p.evaluate(async () => { const m = await import("/papers.js"); const o = {}; for (const f of m.listFiles()) o[f] = await m.checkPaper(f); return o; });
   await p.close();
   return { name, id, turns: out, errs, left };
+}
+
+// Sentences the student heard twice in one reply (same test as the app's saidBefore: all the meaning
+// words of a short sentence, or 3/4 of a long one, were in one earlier sentence).
+const STOP = new Set("a an the and or but so of to in on at by for with from into onto as is are was were be been being it its this that these those there here then than we you your our us they them their he she his her i me my will would can could do does did has have had just now let lets see look".split(" "));
+const CONTRAST_WORD = /^(\d+|[a-z]|zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|hundred|thousand|million|billion|half|quarter|first|second|third|fourth|fifth|last|left|right|up|down|top|bottom|north|south|east|west|plus|minus|positive|negative|january|february|march|april|may|june|july|august|september|october|november|december|spring|summer|autumn|fall|winter)$/;
+const words = (s) => new Set((String(s).toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).filter((w) => !STOP.has(w)));
+function repeatsIn(heard) {
+  const out = [], seen = [];
+  for (const h of heard) {
+    const w = words(h);
+    if (w.size >= 3 && seen.some((o) => {
+      let n = 0, contrast = false;
+      for (const x of w) if (o.has(x)) n++; else if (CONTRAST_WORD.test(x)) contrast = true;
+      return !contrast && (w.size < 8 ? n === w.size : n / w.size >= 0.75);
+    })) out.push(h);
+    seen.push(w);
+  }
+  return out;
 }
 
 (async () => {
@@ -95,7 +115,7 @@ async function run(browser, name, turns) {
   for (const r of results) {
     console.log(`\n===== ${r.name}${r.errs.length ? "  PAGE ERRORS: " + r.errs.join(" | ") : ""}`);
     for (const [f, v] of Object.entries(r.left ?? {})) console.log(` final ${f}: ${v ? v.replace(/\n/g, " | ") : "no problems found"}`);
-    for (const t of r.turns) console.log(` Q: ${t.q}\n   first text ${s(t.firstText)} | work done ${s(t.workDone)} | all spoken ${s(t.total)} | ${t.cost}\n   heard: first audio ${t.firstSay != null ? t.firstSay.toFixed(1) + "s" : "-"} | silent gaps ${t.silence.toFixed(1)}s${t.gaps.length ? " (" + t.gaps.map((g) => g[1].toFixed(1) + "s at " + g[0].toFixed(0) + "s").join(", ") + ")" : ""} | board: ${t.boardSwaps} changes, ${t.liveFrames} live frames\n   said: ${t.said.slice(0, 200)}`);
+    for (const t of r.turns) console.log(` Q: ${t.q}\n   first text ${s(t.firstText)} | work done ${s(t.workDone)} | all spoken ${s(t.total)} | ${t.cost}\n   heard: first audio ${t.firstSay != null ? t.firstSay.toFixed(1) + "s" : "-"} | silent gaps ${t.silence.toFixed(1)}s${t.gaps.length ? " (" + t.gaps.map((g) => g[1].toFixed(1) + "s at " + g[0].toFixed(0) + "s").join(", ") + ")" : ""} | board: ${t.boardSwaps} changes, ${t.liveFrames} live frames\n   said: ${t.said.slice(0, 200)}${t.repeats?.length ? `\n   ⚠ heard twice: ${t.repeats.map((x) => `"${x.slice(0, 70)}"`).join(", ")}` : ""}`);
     const results = new Map();
     for (const st of r.steps) for (const m of st.input ?? []) if (m.role === "tool") results.set(m.id, m.content);
     r.steps.forEach((st, i) => {

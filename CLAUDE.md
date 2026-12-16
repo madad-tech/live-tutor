@@ -58,6 +58,22 @@ An always-on AI tutor (a small character on the board) you talk to or type to. I
 - **Drawing library / maths / fixer (2026-12-15, LIV-2/4/5/7/8).** Papers get `LT` (`public/lt-draw.js`, joined into one line, so block comments and semicolons only) and, only when they call `LT.math`, KaTeX (`public/vendor/katex-inline.js`, rebuild with `scripts/build-katex.mjs`). In real runs the model used `LT.axes`/`LT.label`/`LT.math` but not `LT.triangle`. It once put the stage spots above the setup script (`ax is not defined` on reload); the prompt now says setup first. A stage edit that only fills an empty spot is patched into the running frame (`lt-patch`, `filledSpot`), no reload. The page check runs `LT._fix` first: it moves flagged hand-placed SVG `<text>` and writes the moves back (`applyFixes`: x/y in the tag, or a `<script data-lt-fix>` for script-made labels with an id). On the saved real pages it fixed 4 of 11 problems with no regressions; it skips HTML text, transformed or animated text, and text rewritten by scripts. The layout check treats a KaTeX formula as one text block.
 - **Pen (LIV-6): removed (2026-12-15)** at the owner's request: no student drawing on the board for now (the pen, its toolbar and the 📓 notebook page are gone; old `lt-ink` data is deleted on load).
 
+- **Repeats (2026-12-16)**: the tutor often said sentences twice in one reply. In the recorded runs before the fix, 16 of 41 replies had a near-word-for-word repeat. Causes:
+  - a final point said, but an edit in the same message had layout problems: it rebuilt the page and explained it all again;
+  - a final point refused for empty spots: it removed them and said the same final point again;
+  - a page rewritten mid-reply was explained again;
+  - the wrap-up note's "finish with one short sentence" made it ask its question again.
+
+  Fixes:
+  - app.js `saidBefore` drops a sentence already said in the reply (all meaning words of a short one, 3/4 of one of 8+ words, unless it adds a number, letter, direction or month); checked on about 60 recorded lessons with no wrong drops.
+  - The "closing" state after a final point (ends when quiet fixes work, at most `CLOSING_STEPS` 3 more requests, plain text not spoken; only failed points → end).
+  - `idCount`: pages sometimes have the same id twice, so a removed empty spot is told apart from a filled one.
+  - A reminder appended to edit results with problems on a page it already talked about.
+  - A prompt line.
+
+  Measured (real DeepSeek, `heard` = trace `item` events, diagnose prints "⚠ heard twice"): after the fix, 48 replies (559 sentences heard): 2 reworded repeats got through with the first 80% rule (now 3/4), none in the 18 replies with the final code. A/B on the same 8 lessons: old 3/8 replies with repeats, new 0/8; 83 vs 88 requests, $0.048 vs $0.057.
+
+  Not fixed: the model sometimes fixes its first page for many requests before explaining (seen 2-3 of 8 lessons with old and new code alike, e.g. seasons/galaxies/moon), and talks out loud about its repairs ("The hypotenuse square went the wrong way") despite the prompt.
 - **Character (2026-12-16, 11 real lessons)**: with "only when it helps" in the prompt the model never called `direct` (0 in 4 lessons); "one direction per stage" plus a `direct` in the example lesson gives 1-7 per lesson. Choreographer: 1.0-2.4 s, $0.00045 per call on average, cache hit only on the system prompt (~512 tokens). It follows curves well once it gets points along them (with only boxes it guessed). The model sometimes gives a `direct` in one step and its points in the next (handled by keeping the group open). Lesson cost and step count are the same as without the character (compared on the same 4 lessons twice: both $0.003-0.022, 3-20 steps). Drawn character (6 real sessions): DeepSeek draws a whole contract-following character in 2.9-4.8 s ($0.0006-0.0014, 1-2.2k output tokens, ~370 tokens/s), every drawing kept the part ids; plans 0.9-1.3 s, $0.0002. With "use feelings in any reply" the tutor directs "look confused" when it doesn't understand the student (2 of 3 tries) and "delighted" when they're right. A version in the first reply shows ~3.5 s after its sentence starts (the base must be drawn first). The model sometimes mixes Chinese into a reply after a failed tool call (seen once, unrelated to the character). Page decisions (2 lessons): same subject (x² then x³) → KEEP (2 output tokens, 0.7-1.1 s, $0.00004); new subjects (plants, moon after x²) → new characters (3.0-3.4 s, $0.0008-0.001).
 
 ## Browser gotchas (checked)
