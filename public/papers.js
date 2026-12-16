@@ -11,6 +11,12 @@ export const LEGACY_SIZE = { w: 1000, h: 600 };
 let board = { ...LEGACY_SIZE };
 export const getBoardSize = () => board;
 export function setBoardSize(size) { board = { w: size.w, h: size.h }; }
+// The size the AI was told in the conversation ("[Board size: ...]"). New papers get this one, not the
+// size measured right now: the board area can change during a reply (the subtitle grows a line), and a
+// page written for 600 x 750 but shown on a 600 x 700 board is cut off at the bottom.
+let told = null;
+export function setToldSize(size) { told = size ? { w: size.w, h: size.h } : null; }
+export const getWriteSize = () => told ?? board;
 export const paperSize = (p) => sizes.get(p) ?? LEGACY_SIZE;
 const sizeText = (z) => `${z.w} x ${z.h}`;
 let active = null;
@@ -600,10 +606,11 @@ export const tools = {
     if (!/\.html?$/.test(path)) return { text: "Error: papers are HTML pages; use a path ending in .html." };
     if (content.trim().length < 80 || !/<[a-z!]/i.test(content)) return { text: "Error: content must be the complete HTML page, written out in full. (Pages from earlier replies are not shown in the conversation to save space; that doesn't mean they can be referred to.) Nothing was written." };
     if (content.length > 400_000) return { text: "Error: file too large (max 400 KB)." };
-    sizes.set(path, { ...board }); // written for the board as it is now
+    const size = { ...getWriteSize() }; // written for the board the AI was told about
+    sizes.set(path, size);
     setFile(path, content);
     readAt.set(path, version.get(path)); // it knows exactly what it just wrote
-    const problems = await pageProblems(content, { fix: fixer(path), size: board });
+    const problems = await pageProblems(content, { fix: fixer(path), size });
     return { text: `Wrote ${path} (${content.split("\n").length} lines).${problems}`, ok: !problems };
   },
 
@@ -614,8 +621,8 @@ export const tools = {
     active = path;
     onChange();
     // A paper written for another board size keeps it (it is scaled to fit): say so, so edits match it.
-    const z = paperSize(path), other = z.w !== board.w || z.h !== board.h;
-    return { text: (other ? `(This paper was made for a ${sizeText(z)} board and keeps that size; the board is now ${sizeText(board)}.)\n` : "") + withLineNumbers(files.get(path)) };
+    const z = paperSize(path), now = getWriteSize(), other = z.w !== now.w || z.h !== now.h;
+    return { text: (other ? `(This paper was made for a ${sizeText(z)} board and keeps that size; the board is now ${sizeText(now)}.)\n` : "") + withLineNumbers(files.get(path)) };
   },
 
   async edit_file({ path, old_string, new_string, replace_all }) {

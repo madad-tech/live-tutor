@@ -31,7 +31,8 @@ fs.mkdirSync(OUT, { recursive: true });
 const shot = (name) => path.join(OUT, name);
 
 async function run(browser, name, turns) {
-  const dev = DEVICES[DEVICE] ?? DEVICES.laptop;
+  const vp = opt("--viewport", null)?.split("x").map(Number); // e.g. --viewport 992x849
+  const dev = vp ? { viewport: { width: vp[0], height: vp[1] } } : DEVICES[DEVICE] ?? DEVICES.laptop;
   const p = await browser.newPage(typeof dev === "string" ? require("playwright").devices[dev] : dev);
   const errs = [];
   p.on("pageerror", (e) => errs.push(e.message + " @ " + String(e.stack ?? "").split("\n").slice(1, 3).map((l) => l.trim()).join(" < ")));

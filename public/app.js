@@ -2,7 +2,7 @@
 // The AI talks (its text is spoken) and draws by writing HTML "papers" with tools,
 // like a coding agent: write_file, read_file, edit_file, view_file. The tools run here,
 // in the browser, and you watch each paper being written live.
-import { runTool, listFiles, getFile, getActive, setActive, onPapersChange, paperDoc, partialJsonString, filledSpot, countMatches, forgetReads, exportPapers, importPapers, paperImage, emptySpots, setBoardCapture, usesMath, mathLoaded, loadMath, getBoardSize, setBoardSize, paperSize, paperView } from "./papers.js";
+import { runTool, listFiles, getFile, getActive, setActive, onPapersChange, paperDoc, partialJsonString, filledSpot, countMatches, forgetReads, exportPapers, importPapers, paperImage, emptySpots, setBoardCapture, usesMath, mathLoaded, loadMath, getBoardSize, setBoardSize, paperSize, setToldSize, getWriteSize, paperView } from "./papers.js";
 import { createCharacter, checkPlan, checkDraws } from "./character.js";
 
 const $ = (id) => document.getElementById(id);
@@ -202,7 +202,7 @@ let queued = null;
 // Show a paper. The next frame loads in the background and swaps in when ready, so live
 // updates don't flash. While a paper is still being written its scripts stay off.
 // size: the board size the paper was made for (a live write is for the board as it is now).
-function showPaper(content, { live = false, size = live ? getBoardSize() : paperSize(boardPath) } = {}) {
+function showPaper(content, { live = false, size = live ? getWriteSize() : paperSize(boardPath) } = {}) {
   codeText = content ?? "";
   if (content) character.setPage(live && liveWrite ? liveWrite.path : boardPath); // each page may have its own character
   if (showCode) {
@@ -305,8 +305,15 @@ function fitFrame(f, size) {
   f.style.setProperty("--x", (w - W * s) / 2 + "px");
   f.style.setProperty("--y", (h - H * s) / 2 + "px");
 }
+// The board size changes only when the shape of the space really changes (the screen turned, the window
+// was resized a lot), not when the subtitle under the board grows a line or a scrollbar comes and goes.
+let measured = false;
 new ResizeObserver(() => {
-  if (paperArea.clientWidth > 50 && paperArea.clientHeight > 50) setBoardSize(pickBoardSize(paperArea.clientWidth, paperArea.clientHeight));
+  const w = paperArea.clientWidth, h = paperArea.clientHeight, cur = getBoardSize();
+  if (w > 50 && h > 50 && !(measured && Math.abs(Math.log((w / h) / (cur.w / cur.h))) < 0.12)) {
+    setBoardSize(pickBoardSize(w, h));
+    measured = true;
+  }
   frames.forEach((f) => fitFrame(f));
   fitStage();
 }).observe(paperArea);
@@ -1522,6 +1529,7 @@ async function ask(userText, { auto = false } = {}) {
   // The board size, at the start of the lesson and again when it changed (screen turned, window resized).
   const note = boardNote();
   if (note !== lastBoardNote()) content = note + "\n" + content;
+  setToldSize(getBoardSize()); // new papers in this reply get the size the AI was just told
   trace("ask", { auto });
   history.push({ role: "user", content });
   if (board) mon("board", "board", board.split("\n").slice(1, 2).join(" ") || "student actions", board);
