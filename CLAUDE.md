@@ -63,7 +63,7 @@ An always-on AI tutor (avatar) you talk to or type to. It answers by voice, draw
 - `requestAnimationFrame` does not fire in a hidden/off-screen iframe: the helper uses `setTimeout`. The inspection frame is therefore inside the viewport but invisible (opacity 0, z-index -1), so animations run.
 - view_file `times` (up to 6 ms moments): the helper snapshots the page at each moment, freezing CSS/Web animations (computed values inlined) and SMIL (transforms baked with `getScreenCTM`, elements removed), and the app stitches them into one labelled image.
 - The HELPER is injected as **one line** so script error line numbers match the paper.
-- Papers are always laid out at 1000x600 and scaled (CSS transform) to fit; regions for `point` are in that space.
+- **Board size (LIV-20)**: the board takes the shape of the student's screen. `pickBoardSize` (app.js) turns the board area into board pixels: 1000 wide when wide (height 350-1000), 600 wide upright (e.g. 1000x650 laptop, 600x750 iPhone upright, 1000x350 iPhone sideways). Each paper keeps the size it was written for (`sizes` in papers.js, saved with the lesson; old papers 1000x600); write_file uses the current size, edit_file keeps the paper's. Frames, view_file, checks, `point` regions and `LT.layout`/`LT.board` follow the paper's size (`window.LT_BOARD` is injected before the helper). The model gets the size as `[Board size: W x H, phone|tablet|computer, upright|landscape; text at least Npx]` at the start of the user message, again only when it changes; the system prompt stays the same for everyone (cache). Papers are scaled (CSS transform) to fit.
 - AudioContext needs a user gesture: unlocked on the first pointerdown/keydown.
 
 ## Testing

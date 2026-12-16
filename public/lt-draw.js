@@ -1,11 +1,14 @@
 /* Live Tutor drawing library: inlined (as one line) into every paper after the board library, so it
-   adds functions to window.LT. Everything is plain SVG with ids, in board pixels (1000 x 600) or the
+   adds functions to window.LT. Everything is plain SVG with ids, in board pixels (LT.board: the paper's board size) or the
    SVG's own units, so the tutor can restyle it, animate it and point at it. Only block comments and
    explicit semicolons in this file: it is joined into one line so error line numbers match the paper. */
 (function () {
   var NS = "http://www.w3.org/2000/svg";
   var LT = window.LT = window.LT || {};
   var labels = [];
+  /* The board this paper was written for (set by the app before the page's code; the frame has that size). */
+  var B = window.LT_BOARD || { w: innerWidth || 1000, h: innerHeight || 600 };
+  LT.board = { w: B.w, h: B.h, upright: B.h > B.w };
 
   function $(t) { return typeof t === "string" ? document.querySelector(t) : t; }
   function mk(name, attrs, parent) {
@@ -43,7 +46,7 @@
     var vb = svg.viewBox && svg.viewBox.baseVal;
     if (vb && vb.width) return { x: vb.x, y: vb.y, w: vb.width, h: vb.height };
     var r = svg.getBoundingClientRect();
-    return { x: 0, y: 0, w: +svg.getAttribute("width") || r.width || 1000, h: +svg.getAttribute("height") || r.height || 600 };
+    return { x: 0, y: 0, w: +svg.getAttribute("width") || r.width || LT.board.w, h: +svg.getAttribute("height") || r.height || LT.board.h };
   }
   /* matrix from an element's own units to its svg's units */
   function toSvg(el, svg) {
@@ -90,15 +93,22 @@
   }
 
   /* ---------- layout ---------- */
-  /* Boxes on the 1000 x 600 board that don't overlap: title on top, drawing left, panel right. */
+  /* Boxes on the board that don't overlap: title on top, then the drawing, and the panel beside it
+     (right) on a wide board or under it on an upright board. panel is its width, or its height when upright. */
   LT.layout = function (o) {
     o = o || {};
+    var W = LT.board.w, H = LT.board.h, up = LT.board.upright;
     var m = o.margin == null ? 20 : o.margin, gap = o.gap == null ? 20 : o.gap;
-    var th = o.title === false ? 0 : (o.title || 56), pw = o.panel === false ? 0 : (o.panel || 320);
-    var top = m + (th ? th + gap / 2 : 0), h = 600 - top - m;
-    var out = { title: th ? { x: m, y: m, w: 1000 - 2 * m, h: th } : null };
-    out.panel = pw ? { x: 1000 - m - pw, y: top, w: pw, h: h } : null;
-    out.drawing = { x: m, y: top, w: 1000 - 2 * m - (pw ? pw + gap : 0), h: h };
+    var th = o.title === false ? 0 : (o.title || 56), pw = o.panel === false ? 0 : (o.panel || (up ? Math.round(H * 0.3) : 320));
+    var top = m + (th ? th + gap / 2 : 0), h = H - top - m;
+    var out = { title: th ? { x: m, y: m, w: W - 2 * m, h: th } : null };
+    if (up) {
+      out.panel = pw ? { x: m, y: H - m - pw, w: W - 2 * m, h: pw } : null;
+      out.drawing = { x: m, y: top, w: W - 2 * m, h: h - (pw ? pw + gap : 0) };
+    } else {
+      out.panel = pw ? { x: W - m - pw, y: top, w: pw, h: h } : null;
+      out.drawing = { x: m, y: top, w: W - 2 * m - (pw ? pw + gap : 0), h: h };
+    }
     return out;
   };
   /* An <svg> placed on a box of the board; its own units are board pixels from the box's corner. */
@@ -343,7 +353,7 @@
   /* An HTML table on a box of the board. rows[0] is the header. */
   LT.table = function (rows, o) {
     o = o || {};
-    var box = o.box || { x: 600, y: 80, w: 360 }, t = document.createElement("table");
+    var box = o.box || (LT.board.upright ? { x: 20, y: LT.board.h - 300, w: LT.board.w - 40 } : { x: LT.board.w - 400, y: 80, w: 360 }), t = document.createElement("table");
     if (o.id) t.id = o.id;
     t.style.cssText = "position:absolute;left:" + box.x + "px;top:" + box.y + "px;width:" + box.w + "px;border-collapse:collapse;font:" + (o.size || 18) + "px system-ui,sans-serif;color:#1d3557;background:#fff;border-radius:10px;overflow:hidden;box-shadow:0 1px 6px rgba(0,0,0,.08)";
     rows.forEach(function (r, i) {

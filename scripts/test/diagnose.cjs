@@ -1,7 +1,7 @@
 // Run real tutoring sessions in a headless browser and report what happened in each step.
 // Needs the dev server running with ADMIN_PASSWORD set (the report is read from /api/admin).
 //
-//   node scripts/test/diagnose.cjs [sessions.json] [--port 3200] [--password adminpw] [--voice] [--out dir]
+//   node scripts/test/diagnose.cjs [sessions.json] [--port 3200] [--password adminpw] [--voice] [--out dir] [--device laptop|phone|phone-land|tablet]
 //
 // sessions.json: { "name": ["first message", "follow-up", ...], ... }. Without it, a default set runs.
 // Writes results.json and board screenshots (<name>-t<turn>-end.png, -p<n>.png while pointing) to --out.
@@ -16,6 +16,9 @@ const PASSWORD = opt("--password", "adminpw");
 const OUT = opt("--out", ".");
 // --voice: speak with the voice chosen in the app; --voice gpt-coral (or stella, browser...) picks one.
 const VOICE = args.includes("--voice") ? (args[args.indexOf("--voice") + 1]?.startsWith("--") || !args[args.indexOf("--voice") + 1] || args[args.indexOf("--voice") + 1].endsWith(".json") ? "app" : args[args.indexOf("--voice") + 1]) : null;
+// --device: the screen to test on (the board takes its shape). Names are Playwright devices except laptop.
+const DEVICE = opt("--device", "laptop");
+const DEVICES = { laptop: { viewport: { width: 1400, height: 800 } }, phone: "iPhone 13", "phone-land": "iPhone 13 landscape", tablet: "iPad (gen 7)" };
 const file = args.find((a) => a.endsWith(".json"));
 const SESSIONS = file ? JSON.parse(fs.readFileSync(file, "utf8")) : {
   math: ["explain how to solve 2x + 3 = 11 step by step", "now try 5x - 4 = 2x + 8"],
@@ -28,7 +31,8 @@ fs.mkdirSync(OUT, { recursive: true });
 const shot = (name) => path.join(OUT, name);
 
 async function run(browser, name, turns) {
-  const p = await browser.newPage({ viewport: { width: 1400, height: 800 } });
+  const dev = DEVICES[DEVICE] ?? DEVICES.laptop;
+  const p = await browser.newPage(typeof dev === "string" ? require("playwright").devices[dev] : dev);
   const errs = [];
   p.on("pageerror", (e) => errs.push(e.message));
   await p.goto(`http://localhost:${PORT}/`);
@@ -77,8 +81,9 @@ async function run(browser, name, turns) {
   const id = await p.evaluate(() => JSON.parse(localStorage.getItem("lt-lesson")).id);
   // What the automatic checks still find in the final papers (script errors, overlaps, cut-off text).
   const left = await p.evaluate(async () => { const m = await import("/papers.js"); const o = {}; for (const f of m.listFiles()) o[f] = await m.checkPaper(f); return o; });
+  const board = await p.evaluate(async () => { const m = await import("/papers.js"); return m.listFiles().map((f) => f + " " + m.paperSize(f).w + "x" + m.paperSize(f).h).join(", "); });
   await p.close();
-  return { name, id, turns: out, errs, left };
+  return { name, id, turns: out, errs, left, board };
 }
 
 (async () => {
@@ -93,7 +98,7 @@ async function run(browser, name, turns) {
 
   const s = (v) => (v ? (v / 1000).toFixed(1) + "s" : "-");
   for (const r of results) {
-    console.log(`\n===== ${r.name}${r.errs.length ? "  PAGE ERRORS: " + r.errs.join(" | ") : ""}`);
+    console.log(`\n===== ${r.name} [${DEVICE}: ${r.board || "no papers"}]${r.errs.length ? "  PAGE ERRORS: " + r.errs.join(" | ") : ""}`);
     for (const [f, v] of Object.entries(r.left ?? {})) console.log(` final ${f}: ${v ? v.replace(/\n/g, " | ") : "no problems found"}`);
     for (const t of r.turns) console.log(` Q: ${t.q}\n   first text ${s(t.firstText)} | work done ${s(t.workDone)} | all spoken ${s(t.total)} | ${t.cost}\n   heard: first audio ${t.firstSay != null ? t.firstSay.toFixed(1) + "s" : "-"} | silent gaps ${t.silence.toFixed(1)}s${t.gaps.length ? " (" + t.gaps.map((g) => g[1].toFixed(1) + "s at " + g[0].toFixed(0) + "s").join(", ") + ")" : ""} | board: ${t.boardSwaps} changes, ${t.liveFrames} live frames\n   said: ${t.said.slice(0, 200)}`);
     const results = new Map();
