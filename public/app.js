@@ -3,7 +3,7 @@
 // like a coding agent: write_file, read_file, edit_file, view_file. The tools run here,
 // in the browser, and you watch each paper being written live.
 import { runTool, listFiles, getFile, getActive, setActive, onPapersChange, paperDoc, partialJsonString, filledSpot, countMatches, forgetReads, exportPapers, importPapers, paperImage, emptySpots, setBoardCapture, usesMath, mathLoaded, loadMath, paperView } from "./papers.js";
-import { createCharacter, checkPlan } from "./character.js";
+import { createCharacter, checkPlan, checkDraws } from "./character.js";
 
 const $ = (id) => document.getElementById(id);
 const avatarBox = $("avatarBox");
@@ -353,10 +353,50 @@ codeToggle.addEventListener("click", () => {
   codeEl.textContent = codeText;
 });
 // ---------- the character ----------
-// A small mascot on a layer above the board (public/character.js). Clicks pass through it. It follows
-// the app on its own (thinks, listens, writes beside the part being drawn, goes to each point's
-// target), and plays the choreographer's plans for the tutor's stage directions (the direct tool).
-const character = createCharacter($("stage"));
+// A small figure on a layer above the board (public/character.js). Clicks pass through it. The
+// choreographer (a second model, /api/choreo) draws it at the start of each lesson, draws new versions
+// of it and objects for it when the tutor's directions need them, and plans its moves. On its own it
+// thinks, listens, writes beside the part being drawn and goes to each point's target.
+const character = (window.ltCharacter = createCharacter($("stage"))); // window.ltCharacter: for tests
+
+// ---- the character's drawings ----
+let castAbout = ""; // the lesson's first request: what the character was drawn for (kept for the cache)
+const drawing = new Map(); // "look:name" / "prop:name" / "character" -> promise, while being drawn
+function drawCharacter(about) {
+  if (character.hasBase() || drawing.has("character")) return drawing.get("character");
+  castAbout = String(about ?? "").trim().slice(0, 300);
+  return drawThing({ kind: "character", name: "base", what: "" });
+}
+function drawThing(d) {
+  const key = d.kind === "character" ? "character" : `${d.kind}:${d.name}`;
+  if (drawing.has(key)) return drawing.get(key);
+  const lesson = lessonId;
+  const m = mon("tool", "draw", `⏳ ${d.kind === "character" ? "the character" : `${d.name} (${d.kind === "look" ? "version" : "object"}): ${d.what}`}`);
+  const job = (async () => {
+    try {
+      if (d.kind !== "character" && !character.hasBase()) await (drawing.get("character") ?? drawCharacter(castAbout));
+      if (lessonId !== lesson) return false;
+      const res = await api("/api/choreo", { mode: "draw", kind: d.kind, name: d.name, what: d.what, about: castAbout, base: d.kind === "character" ? undefined : character.baseSvg() ?? undefined });
+      const data = await res.json().catch(() => null);
+      if (data?.cost) addCost(turn, data.cost);
+      if (lessonId !== lesson) return false;
+      if (!res.ok || !data?.svg) throw new Error(data?.error ?? `server said ${res.status}`);
+      const ok = d.kind === "prop" ? character.addProp(d.name, data.svg) : character.addLook(d.name, data.svg);
+      if (!ok) throw new Error("the drawing could not be used");
+      m.set({ cls: "tool ok", sum: `✓ ${d.kind === "character" ? "the character" : d.name} · $${(data.cost ?? 0).toFixed(5)}`, ms: performance.now() - m.t, detail: data.svg });
+      trace("draw", { kind: d.kind, name: d.name, ms: Math.round(performance.now() - m.t) });
+      if (!turn) saveLesson();
+      return true;
+    } catch (e) {
+      m.set({ cls: "tool bad", sum: `✗ ${e.message}`, ms: performance.now() - m.t });
+      return false;
+    } finally {
+      drawing.delete(key);
+    }
+  })();
+  drawing.set(key, job);
+  return job;
+}
 
 function chMood() {
   if (paused) return "idle";
@@ -450,15 +490,22 @@ async function chSend(g) {
     if (g.status !== "asking") return;
     const res = await api("/api/choreo", {
       paper: g.path, image: view?.image, elements: view?.els ?? [], sentences: g.sentences, directions: g.dirs,
-      pos: character.pos(), avoid: character.avoidArea(), props: character.propNames(),
+      pos: character.pos(), avoid: character.avoidArea(), props: character.propNames(), looks: character.lookNames(),
     });
     const data = await res.json().catch(() => null);
     if (data?.cost) addCost(turn === g.t ? g.t : null, data.cost);
     if (!res.ok || !data?.plan) throw new Error(data?.error ?? `server said ${res.status}`);
-    const drawn = (Array.isArray(data.plan.props) ? data.plan.props : []).slice(0, 3).filter((p) => character.addProp(p?.name, p?.svg)).map((p) => p.name);
     g.steps = checkPlan(data.plan, g.sentences.length);
+    // Versions and objects the plan uses that aren't drawn yet (it may forget to list one).
+    const asks = checkDraws(data.plan);
+    for (const s of g.steps) {
+      if (s.as && !character.hasLook(s.as) && !asks.some((d) => d.name === s.as)) asks.push({ name: s.as, kind: "look", what: s.as });
+      if (s.prop && !character.hasProp(s.prop) && !asks.some((d) => d.name === s.prop)) asks.push({ name: s.prop, kind: "prop", what: s.prop });
+    }
+    const drawn = asks.filter((d) => !(d.kind === "look" ? character.hasLook(d.name) : character.hasProp(d.name))).slice(0, 3);
+    for (const d of drawn) drawThing(d);
     g.status = g.steps.length ? "ready" : "failed";
-    m.set({ cls: "tool " + (g.steps.length ? "ok" : "bad"), sum: `${g.steps.length ? "✓" : "✗"} ${g.steps.length} steps${drawn.length ? ` · drew ${drawn.join(", ")}` : ""} · $${(data.cost ?? 0).toFixed(5)} · ${g.dirs.map((d) => `“${d.text}”`).join(" ")}`,
+    m.set({ cls: "tool " + (g.steps.length ? "ok" : "bad"), sum: `${g.steps.length ? "✓" : "✗"} ${g.steps.length} steps${drawn.length ? ` · drawing ${drawn.map((d) => d.name).join(", ")}` : ""} · $${(data.cost ?? 0).toFixed(5)} · ${g.dirs.map((d) => `“${d.text}”`).join(" ")}`,
       ms: performance.now() - m.t, detail: `DIRECTIONS:\n${g.dirs.map((d) => `from ${d.from}: ${d.text}`).join("\n")}\n\nSENTENCES:\n${g.sentences.map((x, i) => `${i + 1}. ${x}`).join("\n")}\n\nPLAN:\n${JSON.stringify(data.plan, null, 1)}` });
     trace("choreo", { ms: Math.round(performance.now() - m.t), steps: g.steps.length });
     // The plan came while its sentence plays: run what is left of it.
@@ -1259,7 +1306,7 @@ function saveLesson() {
   compactHistory();
   const log = [...logEl.children].filter((e) => !e.classList.contains("interim")).map((e) => [e.className.replace(/^msg ?/, ""), e.textContent]);
   try {
-    localStorage.setItem("lt-lesson", JSON.stringify({ id: lessonId, history, papers: exportPapers(), log, props: character.exportProps() }));
+    localStorage.setItem("lt-lesson", JSON.stringify({ id: lessonId, history, papers: exportPapers(), log, cast: { ...character.exportCast(), about: castAbout } }));
   } catch (e) {
     console.warn("Could not save the lesson:", e);
   }
@@ -1278,7 +1325,8 @@ function loadLesson() {
   compactHistory(); // also converts lessons saved in the older format
   for (const [cls, text] of saved.log ?? []) addMsg(cls, text);
   importPapers(saved.papers);
-  character.importProps(saved.props);
+  character.importCast(saved.cast);
+  castAbout = saved.cast?.about ?? "";
 }
 
 $("newLesson").addEventListener("click", () => {
@@ -1290,7 +1338,9 @@ $("newLesson").addEventListener("click", () => {
   updatePlayer();
   lessonId = crypto.randomUUID();
   importPapers({ files: [] });
-  character.importProps({});
+  character.importCast({});
+  castAbout = "";
+  drawing.clear();
   studentEvents.length = 0;
   autoStreak = 0;
   logEl.replaceChildren();
@@ -1333,6 +1383,7 @@ async function ask(userText, { auto = false } = {}) {
   if (board) mon("board", "board", board.split("\n").slice(1, 2).join(" ") || "student actions", board);
   mon(auto ? "note" : "user", auto ? "auto" : "you", auto ? "the student acted on the board without speaking" : userText);
   if (!auto) addMsg("user", userText);
+  if (!auto && !character.hasBase()) drawCharacter(userText); // the choreographer draws this lesson's character, alongside the reply
 
   const t = { auto, controller: new AbortController(), bubble: null, activity: null, speechBuf: "", partial: null, usage: newUsage(), exec: Promise.resolve(), touched: new Set(), nagged: false, stalls: 0, seen: 0, t0: performance.now() };
   t.seen = history.length;

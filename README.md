@@ -16,7 +16,7 @@ The tutor draws like a coding agent writing files. Each drawing is a **paper**: 
 | `read_file(path)` | Read a paper with line numbers |
 | `edit_file(path, old_string, new_string, replace_all?)` | Replace exact text in a paper |
 | `view_file(path, times?)` | Render the paper (1000×600, after its scripts ran) and look at a screenshot. For an animation, `times` (up to 6 moments in ms) gives one image with the moments side by side |
-| `direct(path, direction)` | A stage direction for the character, in plain words ("walk along #curve down to the vertex, then look surprised"), for the sentences that follow. Returns at once |
+| `direct(path, direction)` | A stage direction for the character, in plain words ("walk along #curve down to the vertex, then look surprised", "look confused, scratching your head"), for the sentences that follow. Returns at once |
 | `point(path, say, selector or region, effect, label?, final?)` | Explain one part: say a sentence while that part is highlighted. Effects: `highlight` (spotlight), `circle`, `arrow`, `underline`, `glow`. `final` marks the last point of the reply |
 
 **Lessons build up on the board.** When you ask for an explanation, the AI teaches like a teacher at a board, in stages. It writes the first stage (for example the axes) and explains it with `point` calls, one per sentence. Then it adds the next stage with `edit_file` (the curve), explains that, and so on. Tool calls run as soon as each one is complete, while the AI is still writing the next ones, so the lesson starts within seconds. The board follows the voice: each stage appears when the explanation reaches it.
@@ -47,7 +47,9 @@ The tutor's lessons end with something to do on the board ("drag C up and watch 
 
 ### The character
 
-The tutor is a small round mascot that lives on the board, on a layer above the papers. Clicks pass through it, so drags, sliders and answer boxes work as before. It is drawn once as a puppet with named parts (body, eyes, brows, mouth, arms, hands, a prop slot in the hand and one on the head), and every pose and expression is a setting on those parts, animated smoothly. It works on phones (it grows a little on small boards) and reads on light and dark papers (white rim, dark outline).
+The tutor is a small character that lives on the board, on a layer above the papers. Clicks pass through it, so drags, sliders and answer boxes work as before. **It is drawn by a second model, the choreographer** (`api/choreo.js`, DeepSeek flash): at the start of each lesson it draws a character that suits the subject (a scientist for a parabola, a leaf for photosynthesis), and later it draws new versions of it and objects for it when the tutor's directions need them. Until the first drawing arrives (about 3–4 s, while the tutor starts talking) a built-in mascot stands in.
+
+Every drawing follows one contract, so the app can animate whatever is drawn: an SVG with `viewBox="-50 -60 100 110"` (centre at 0,0, standing on y 45) and parts with fixed ids: `eye-l`/`eye-r` (blink), `pupil-l`/`pupil-r` (look around), `mouth` and `mouth-open` (talking), `arm-l`/`arm-r` with `data-pivot` at the shoulder and `data-hand` where it holds objects, `data-head` for hats. Drawings are cleaned before use (shapes, gradients and short text only: no scripts, links, styles, events or network loads). The app adds a light rim so it reads on dark papers. It works on phones (it grows a little on small boards).
 
 **On its own** it follows the app:
 - it floats gently in a free corner when idle;
@@ -58,23 +60,22 @@ The tutor is a small round mascot that lives on the board, on a layer above the 
 
 It keeps off text, drag handles and controls, steps aside while the student drags or slides something, and never moves faster than 520 board units per second.
 
-**Stage directions → the choreographer.** For moments where movement helps, the tutor calls `direct` with a short direction. The app groups the directions of a stage with the sentences that follow them, and sends each group once to `/api/choreo` (`api/choreo.js`). That is a second, small DeepSeek-flash request (thinking off, JSON output) that sees:
+**Stage directions → the choreographer.** The tutor calls `direct` with a short direction, about movement ("walk along #curve down to the vertex"), a feeling or look ("look confused, scratching your head: I didn't understand what the student meant", "be delighted", "put on a lab coat") or an object ("hold a watering can"). The app groups the directions of a stage with the sentences that follow them, and sends each group once to `/api/choreo`. The choreographer sees:
 - the board picture (500×300);
 - the boxes of the page's elements with ids, with 9 points along each line and curve;
-- the sentences, the character's position and the student's area.
+- the sentences, the character's position, the student's area, and the versions and objects drawn so far.
 
-It returns an **action script**:
+It returns an **action script**, plus what still needs drawing:
 
 ```json
 {"steps": [{"sentence": 1, "at": 0, "path": "M 120 80 C 160 300, 240 520, 330 585", "duration": 2.4, "pose": "walk", "look": "#vertex"},
-           {"sentence": 2, "at": 0.5, "emote": "surprised", "gesture": "jump"}]}
+           {"sentence": 2, "at": 0.5, "as": "surprised", "gesture": "jump"}],
+ "draw": [{"name": "surprised", "kind": "look", "what": "wide eyes, raised eyebrows, hands lifted"}]}
 ```
 
-The browser checks every step (`checkPlan` in `public/character.js`) and drops anything malformed. Paths are kept inside the board, bent around text and the student's area, smoothed and speed-capped. Steps play when their sentence starts, at `at` × the sentence's estimated length. Until a plan arrives (about 1–2 s, normally while the first sentence plays) the character uses its default moves, then switches smoothly.
+`as` names a version of the character ("base" is the normal one). Each version or object in `draw` is drawn by a separate request (`mode: "draw"`) from the base character, so it matches; it shows as soon as it arrives if its sentence is still playing (at least 3 s), and is kept for the lesson (saved with it) and reused. The browser checks every step (`checkPlan`, `checkDraws` in `public/character.js`) and drops anything malformed. Paths are kept inside the board, bent around text and the student's area, smoothed and speed-capped. Until a plan arrives (about 1 s) the character uses its default moves, then switches smoothly. Built-in objects: pen, pointer stick, magnifying glass.
 
-Measured on 11 real lessons (32 calls): $0.00045 per call on average ($0.00015–0.0011), $0.0007–0.0037 per lesson. Calls are counted in the cost line, on the admin page (marked "character choreographer") and in the daily limit.
-
-**Props.** Built in: pen, pointer stick, magnifying glass. When a direction asks for another object, the choreographer draws it as a small SVG. It is cleaned (shapes only: no scripts, links, styles, events or network loads), kept for the lesson (saved with it) and reused.
+Measured on 6 real sessions (2026-12-16): plan 0.9–1.3 s, $0.0002 per call; drawing the character or a version 2.9–4.8 s, $0.0006–0.0014 (about 1,000–2,200 output tokens; the base drawing is cached in the input); an object 1.7 s, $0.0003. A lesson's character costs about $0.001–0.004 in all. A version needed in the first reply appears about 3.5 s after its sentence starts (the character has to be drawn first); later ones about 4.5 s after the direction, and at once once drawn. Calls are counted in the cost line, on the admin page (marked "character choreographer") and in the daily limit.
 
 ### Drawing library, maths and the automatic fixer
 
@@ -103,8 +104,8 @@ A moved label stays on the same background shape, and every move is undone if th
 - `public/app.js`: the conversation loop. It streams each AI step, shows the paper live while `write_file` is still being generated, runs the tools, sends the results back, and repeats until the AI is done (at most 20 steps per reply). The AI's text is spoken aloud while it works, and speech never stops the work: the tutor keeps drawing while it talks, and keeps talking (and pointing) after the work is done. Talking, typing, ✋ or `Esc` interrupt it at any moment.
 - `public/lt-draw.js`: the LT drawing library and the label fixer, inlined into every paper. `public/vendor/katex-inline.js`: KaTeX for `LT.math` (generated).
 - `public/papers.js`: the papers, the four tools and the shared-board library. Papers live in the browser and are shown in a sandboxed frame with a security policy that blocks all network access. While a paper is still being written its scripts are off; once it's complete they run. For `view_file`, a helper inside the frame copies the page (canvas drawings included) into an image. Tabs switch between papers, and `</>` shows the code.
-- `public/character.js`: the character: the puppet, the animation engine, default behaviours, action-script checks, props.
-- `api/choreo.js`: the choreographer (a Vercel Function): stage directions + board picture + element boxes → action script.
+- `public/character.js`: the character: plays the choreographer's drawings (parts contract, cleaning), the animation engine, default behaviours, action-script checks, objects.
+- `api/choreo.js`: the choreographer (a Vercel Function): draws the character, its versions and objects; stage directions + board picture + element boxes → action script.
 - `api/chat.js`: a Vercel Function that adds the instructions and tool definitions, sends one step to DeepSeek and streams the answer back. Your API key stays on the server.
 - `scripts/dev-server.mjs`: a small local server (not deployed) that runs the same function.
 

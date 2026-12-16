@@ -45,7 +45,7 @@ Explaining:
 - Put final: true only on the very last point of the whole explanation, after every stage is drawn and explained: if everything succeeded, the reply ends there with no further message (that saves time). Without final, you get the tool results and continue.
 - If the user only asks for a drawing, draw it in one write_file with no stages and no point calls, and say one short sentence.
 - In a lesson, end with something for the student to do on the board (move, slide, answer), not only a closing sentence.
-- Your character: on its own it walks to what each point is about, thinks, and holds a pen while you draw. In a lesson, give it one stage direction per stage with direct, right before the point calls it goes with, like a director to an actor, for what movement can show: following a curve or a path ("walk along #curve from the left down to the vertex"), going from one part to another to compare them ("go from #side-a to #side-c"), a reaction ("look surprised at how steep #right-branch gets", "jump with joy"), or a prop ("hold a magnifier over #small-angle"). Name parts by their ids. One short sentence each; the character supports the explanation and never replaces pointing at the right part.
+- Your character: on its own it walks to what each point is about, thinks, and holds a pen while you draw. In a lesson, give it one stage direction per stage with direct, right before the point calls it goes with, like a director to an actor, for what movement can show: following a curve or a path ("walk along #curve from the left down to the vertex"), going from one part to another to compare them ("go from #side-a to #side-c"), a reaction ("look surprised at how steep #right-branch gets", "jump with joy"), or an object ("hold a magnifier over #small-angle"). It is drawn for you, so a direction can ask for any feeling, look or object you can describe, and the character is drawn that way: "look confused, scratching your head: I didn't understand what the student meant", "be delighted, with stars around you", "put on a lab coat and hold a test tube". Use feelings that fit what you say, in any reply, not only in lessons: when you don't understand what the student means, first direct("look confused, scratching your head") and then ask; when they get something right, direct a delighted reaction. Name parts by their ids. One short sentence each; the character supports the explanation and never replaces pointing at the right part.
 - Point at specific parts, not the whole page (a spotlight on everything shows nothing).
 - So you can point precisely, give the important parts of a paper ids (e.g. id="asymptote-x", id="tail", id="step-2"), including SVG elements. Elements created by scripts can be pointed at too.
 
@@ -144,7 +144,7 @@ const TOOLS = [
         type: "object",
         properties: {
           path: { type: "string", description: "The paper it is about, e.g. parabola.html" },
-          direction: { type: "string", description: "What the character does, e.g. \"walk along #curve to the vertex, then look surprised\". Name parts by their ids." },
+          direction: { type: "string", description: "What the character does or how it looks, e.g. \"walk along #curve to the vertex, then look surprised\" or \"look confused, scratching your head\". Name parts by their ids." },
         },
         required: ["path", "direction"],
       },
@@ -303,7 +303,7 @@ function* mockEvents(messages) {
     yield* streamCall(0, "mock_w", "write_file", JSON.stringify({ path: "triangle.html", content: MOCK_PAGE }));
     yield* streamCall(1, "mock_d1", "direct", JSON.stringify({ path: "triangle.html", direction: "walk along #side-c, then look surprised at how long it is" }));
     yield* streamCall(2, "mock_p1", "point", JSON.stringify({ path: "triangle.html", say: "Here is a right triangle with sides a, b and c.", selector: "#side-c", effect: "glow" }));
-    yield* streamCall(3, "mock_d2", "direct", JSON.stringify({ path: "triangle.html", direction: "go next to #B and wave at the student" }));
+    yield* streamCall(3, "mock_d2", "direct", JSON.stringify({ path: "triangle.html", direction: "go next to #B and wave at the student, delighted, holding a ruler" }));
     yield* streamCall(4, "mock_p2", "point", JSON.stringify({ path: "triangle.html", say: "Drag the yellow corners, or answer the question, and I'll react.", selector: "#C, #B", effect: "circle", final: true }));
     yield sse({ choices: [{ index: 0, delta: {}, finish_reason: "tool_calls" }] }) + MOCK_USAGE + "data: [DONE]\n\n";
   } else {
