@@ -2,7 +2,7 @@
 // The AI talks (its text is spoken) and draws by writing HTML "papers" with tools,
 // like a coding agent: write_file, read_file, edit_file, view_file. The tools run here,
 // in the browser, and you watch each paper being written live.
-import { runTool, listFiles, getFile, getActive, setActive, onPapersChange, paperDoc, partialJsonString, filledSpot, countMatches, forgetReads, exportPapers, importPapers, paperImage, emptySpots, setBoardCapture, usesMath, mathLoaded, loadMath, paperView } from "./papers.js";
+import { runTool, listFiles, getFile, getActive, setActive, onPapersChange, paperDoc, partialJsonString, filledSpot, countMatches, forgetReads, exportPapers, importPapers, paperImage, emptySpots, setBoardCapture, usesMath, mathLoaded, loadMath, getBoardSize, setBoardSize, paperSize, paperView } from "./papers.js";
 import { createCharacter, checkPlan, checkDraws } from "./character.js";
 
 const $ = (id) => document.getElementById(id);
@@ -195,12 +195,14 @@ let showCode = false;
 let codeText = "";
 let front = 0; // which of the two frames is visible
 let shownKey = null; // what the visible frame shows
+let shownSize = null; // the board size of the paper in the visible frame
 let loading = false;
 let queued = null;
 
 // Show a paper. The next frame loads in the background and swaps in when ready, so live
 // updates don't flash. While a paper is still being written its scripts stay off.
-function showPaper(content, { live = false } = {}) {
+// size: the board size the paper was made for (a live write is for the board as it is now).
+function showPaper(content, { live = false, size = live ? getBoardSize() : paperSize(boardPath) } = {}) {
   codeText = content ?? "";
   if (content) character.setPage(live && liveWrite ? liveWrite.path : boardPath); // each page may have its own character
   if (showCode) {
@@ -215,13 +217,14 @@ function showPaper(content, { live = false } = {}) {
     return;
   }
   const key = (live ? "live:" : "final:") + content;
-  if (key === shownKey) return;
-  if (loading) return void (queued = { content, live });
+  const sameSize = shownSize?.w === size.w && shownSize?.h === size.h;
+  if (key === shownKey && sameSize) return;
+  if (loading) return void (queued = { content, live, size });
   // A new stage that only fills an empty spot is added to the running page: no reload, so
   // animations keep going and what the student moved or typed stays.
-  const spot = !live && shownKey?.startsWith("final:") ? filledSpot(shownKey.slice(6), content) : null;
+  const spot = !live && sameSize && shownKey?.startsWith("final:") ? filledSpot(shownKey.slice(6), content) : null;
   if (spot) return void patchPaper(content, key, spot);
-  loadFrame(content, live, key);
+  loadFrame(content, live, key, size);
 }
 
 function frameReady() {
@@ -240,7 +243,7 @@ function patchPaper(content, key, spot) {
   const done = (ok) => {
     clearTimeout(timer);
     removeEventListener("message", onMsg);
-    if (!ok) return loadFrame(content, false, key); // couldn't patch: reload as before
+    if (!ok) return loadFrame(content, false, key, shownSize); // couldn't patch: reload as before
     shownKey = key;
     trace("board", { live: false, patch: true });
     refreshBoxes();
@@ -252,35 +255,84 @@ function patchPaper(content, key, spot) {
   win.postMessage({ type: "lt-patch", id, target: spot.target, html: spot.html }, "*");
 }
 
-function loadFrame(content, live, key) {
+function loadFrame(content, live, key, size) {
   loading = true;
   const back = frames[1 - front];
   back.setAttribute("sandbox", live ? "" : "allow-scripts");
+  fitFrame(back, size);
   back.onload = () => {
     back.onload = null;
     back.classList.add("show");
     frames[front].classList.remove("show");
     front = 1 - front;
     shownKey = key;
+    shownSize = size;
+    fitStage();
     trace("board", { live });
     paperEmpty.hidden = true;
     if (!live) refreshBoxes();
     frameReady();
   };
-  back.srcdoc = paperDoc(content, { live });
+  back.srcdoc = paperDoc(content, { live, size });
   // A maths paper shown before KaTeX arrived has plain-text maths: show it again once it's here.
-  if (!live && usesMath(content) && !mathLoaded()) loadMath().then((k) => { if (k && shownKey === key) loadFrame(content, live, key); });
+  if (!live && usesMath(content) && !mathLoaded()) loadMath().then((k) => { if (k && shownKey === key) loadFrame(content, live, key, size); });
 }
 
-// Papers are always laid out at 1000 x 600 (what the AI sees with view_file) and scaled to fit.
+// ---------- the board size ----------
+// The board takes the shape of the space it has on the student's screen. A paper is laid out at the
+// board size it was written for (what the AI sees with view_file) and scaled to fit. When the
+// screen turns or the window is resized, papers keep their size (scaled as needed) and new papers
+// use the new one. The AI is told the size in the conversation (boardNote), not in the system
+// prompt, which stays the same for everyone so DeepSeek's cache keeps working.
 const paperArea = $("paperArea");
+// Board pixels with the same shape as the space: 1000 wide on a wide screen, 600 wide upright.
+function pickBoardSize(w, h) {
+  const a = Math.min(3, Math.max(0.5, w / h)), r50 = (v) => Math.round(v / 50) * 50;
+  return a >= 1 ? { w: 1000, h: Math.min(1000, Math.max(350, r50(1000 / a))) } : { w: 600, h: Math.min(1200, r50(600 / a)) };
+}
+function screenKind() {
+  const short = Math.min(screen.width || innerWidth, screen.height || innerHeight);
+  return short < 600 ? "phone" : matchMedia("(pointer: coarse)").matches && short < 1100 ? "tablet" : "computer";
+}
+const scaleOf = (size) => Math.min(paperArea.clientWidth / size.w, paperArea.clientHeight / size.h) || 1;
+function fitFrame(f, size) {
+  if (size) f.dataset.size = size.w + "x" + size.h;
+  const [W, H] = (f.dataset.size || "1000x600").split("x").map(Number);
+  const w = paperArea.clientWidth, h = paperArea.clientHeight, s = Math.min(w / W, h / H) || 1;
+  f.style.width = W + "px";
+  f.style.height = H + "px";
+  f.style.setProperty("--s", s);
+  f.style.setProperty("--x", (w - W * s) / 2 + "px");
+  f.style.setProperty("--y", (h - H * s) / 2 + "px");
+}
 new ResizeObserver(() => {
-  const w = paperArea.clientWidth, h = paperArea.clientHeight, s = Math.min(w / 1000, h / 600);
-  paperArea.style.setProperty("--s", s);
-  paperArea.style.setProperty("--x", (w - 1000 * s) / 2 + "px");
-  paperArea.style.setProperty("--y", (h - 600 * s) / 2 + "px");
-  character.setScreenScale(s);
+  if (paperArea.clientWidth > 50 && paperArea.clientHeight > 50) setBoardSize(pickBoardSize(paperArea.clientWidth, paperArea.clientHeight));
+  frames.forEach((f) => fitFrame(f));
+  fitStage();
 }).observe(paperArea);
+// The character's layer covers the paper shown, in the same board units.
+function fitStage() {
+  const size = shownSize ?? getBoardSize();
+  fitFrame($("stage"), size);
+  character.setBoard(size);
+  character.setScreenScale(scaleOf(size));
+}
+// "[Board size: 600 x 900, phone, upright; text at least 26px]": the smallest text that shows at about
+// 16 screen pixels (labels and other text should be bigger), in even numbers so small resizes don't change it.
+function boardNote() {
+  const z = getBoardSize(), s = scaleOf(z);
+  const minText = Math.max(16, 2 * Math.ceil(8 / s));
+  return `[Board size: ${z.w} x ${z.h}, ${screenKind()}, ${z.h > z.w ? "upright" : "landscape"}; text at least ${minText}px]`;
+}
+// The last board note in the conversation (compaction keeps user messages with text).
+const lastBoardNote = () => {
+  for (let i = history.length - 1; i >= 0; i--) {
+    const c = history[i].role === "user" && typeof history[i].content === "string" ? history[i].content : "";
+    const m = c.match(/\[Board size: [^\]]*\]/);
+    if (m) return m[0];
+  }
+  return null;
+};
 
 // While the tutor is explaining with the pointer, the board follows its voice: changes the AI
 // makes meanwhile appear when the explanation reaches them, not when they are written.
@@ -519,10 +571,11 @@ async function chSend(g) {
   g.status = "asking";
   const m = mon("tool", "choreo", `⏳ ${g.dirs.map((d) => `“${d.text}”`).join(" ")} · ${g.sentences.length} sentences`);
   try {
-    const view = await paperView(g.content ?? getFile(g.path) ?? "").catch(() => null);
+    const size = paperSize(g.path);
+    const view = await paperView(g.content ?? getFile(g.path) ?? "", size).catch(() => null);
     if (g.status !== "asking") return;
     const res = await api("/api/choreo", {
-      paper: g.path, image: view?.image, elements: view?.els ?? [], sentences: g.sentences, directions: g.dirs,
+      paper: g.path, board: size, image: view?.image, elements: view?.els ?? [], sentences: g.sentences, directions: g.dirs,
       pos: character.pos(), avoid: character.avoidArea(), props: character.propNames(), looks: character.lookNames(),
     });
     const data = await res.json().catch(() => null);
@@ -886,7 +939,7 @@ function setSubtitle(text, past = false) {
 function boardSnapshot() {
   if (!shownKey) return null;
   const live = shownKey.startsWith("live:");
-  return { path: boardPath, content: shownKey.slice(live ? 5 : 6), live };
+  return { path: boardPath, content: shownKey.slice(live ? 5 : 6), live, size: shownSize };
 }
 function setPaused(p) {
   paused = p;
@@ -923,7 +976,7 @@ async function playScene(sc, signal) {
     clearPoint();
     if (sc.board?.content != null) {
       boardPath = sc.board.path;
-      showPaper(sc.board.content, { live: sc.board.live });
+      showPaper(sc.board.content, { live: sc.board.live, size: sc.board.size ?? paperSize(sc.board.path) });
       renderTabs();
     }
   }
@@ -1005,7 +1058,7 @@ async function showPoint(pt) {
   const key = "final:" + pt.content;
   boardPath = pt.path;
   renderTabs();
-  if (shownKey !== key) showPaper(pt.content);
+  if (shownKey !== key) showPaper(pt.content, { size: pt.size });
   for (let i = 0; i < 60 && (loading || shownKey !== key); i++) await new Promise((r) => setTimeout(r, 50));
   // The helper answers with the box of what it points at, where the character goes.
   const win = frameWindow();
@@ -1143,14 +1196,14 @@ async function pointTool(t, args) {
     if (n < 0) return { text: `Error: "${selector}" is not a valid CSS selector.` };
     if (n === 0) return { text: `Error: nothing in ${path} matches "${selector}". Give the part an id (read_file + edit_file) and point at "#that-id", or use region for pixels on a canvas.` };
     target = { selector };
-  } else return { text: "Error: give a CSS selector, or a region {x, y, width, height} in the 1000 x 600 page." };
+  } else return { text: "Error: give a CSS selector, or a region {x, y, width, height} in the ${paperSize(path).w} x ${paperSize(path).h} page." };
   if (turn !== t) return { text: "Not run: the user interrupted." };
   const again = saidBefore(t, say);
   if (again) return { text: `Not said: the student heard this a moment ago ("${again.slice(0, 90)}"). Never say the same thing twice: say only what's new, or nothing.`, ok: true };
   t.bubble ??= addMsg("tutor");
   t.bubble.textContent += (t.bubble.textContent ? " " : "") + say.trim();
   logEl.scrollTop = logEl.scrollHeight;
-  sayLater(t, say, { path, content: getFile(path), effect, label: typeof label === "string" ? label.slice(0, 60) : undefined, ...target });
+  sayLater(t, say, { path, content: getFile(path), size: paperSize(path), effect, label: typeof label === "string" ? label.slice(0, 60) : undefined, ...target });
   t.pointed.add(path);
   return { text: "Queued.", ok: true };
 }
@@ -1462,10 +1515,13 @@ async function ask(userText, { auto = false } = {}) {
   forgetReads(); // older paper contents are no longer in the conversation
   if (!auto) autoStreak = 0;
   const board = takeStudentEvents();
-  const content = auto
+  let content = auto
     ? board + "\n[Automatic: the student said nothing. React to what they did if it helps them learn; otherwise reply with exactly [silent].]"
     : board ? `${board}\n\nThe student says: ${userText}` : userText;
   if (!content.trim()) return;
+  // The board size, at the start of the lesson and again when it changed (screen turned, window resized).
+  const note = boardNote();
+  if (note !== lastBoardNote()) content = note + "\n" + content;
   trace("ask", { auto });
   history.push({ role: "user", content });
   if (board) mon("board", "board", board.split("\n").slice(1, 2).join(" ") || "student actions", board);

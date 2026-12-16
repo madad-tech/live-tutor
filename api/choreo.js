@@ -18,7 +18,7 @@ const MOCK = process.env.MOCK === "1";
 const IMAGE_URL = /^data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+$/;
 
 // Kept first and unchanged, so it is billed at the cached price after the first call.
-const SYSTEM = `You are the choreographer of a small animated character on a teaching board. The board is 1000 x 600 units (x to the right, y down). The character is about 90 wide and 105 tall; its position is its centre. A tutor is explaining what is drawn on the board, one sentence after another, and gives you short stage directions in plain words, like a director to an actor. Turn them into an action script.
+const SYSTEM = `You are the choreographer of a small animated character on a teaching board. Each request gives the board's size in units (x to the right, y down); it takes the shape of the student's screen. The character is about 90 wide and 105 tall; its position is its centre. A tutor is explaining what is drawn on the board, one sentence after another, and gives you short stage directions in plain words, like a director to an actor. Turn them into an action script.
 
 Answer with JSON only: {"steps": [...], "draw": [...]}
 Each step: {"sentence": n, "at": 0 to 1 (the moment within that sentence), and any of:
@@ -70,11 +70,14 @@ function clean(body) {
   const a = body?.avoid;
   const avoid = a && [a.x, a.y, a.w, a.h].every((v) => Number.isFinite(Number(v))) ? { x: num(a.x), y: num(a.y), w: num(a.w), h: num(a.h) } : null;
   const names = (v) => (Array.isArray(v) ? v.slice(0, 20).map((p) => String(p).slice(0, 40)) : []);
-  return { sentences, directions, els, image, pos, avoid, props: names(body?.props), looks: names(body?.looks), paper: String(body?.paper ?? "").slice(0, 80) };
+  const bw = num(body?.board?.w), bh = num(body?.board?.h);
+  const board = bw >= 300 && bw <= 2000 && bh >= 300 && bh <= 2000 ? { w: bw, h: bh } : { w: 1000, h: 600 };
+  return { board, sentences, directions, els, image, pos, avoid, props: names(body?.props), looks: names(body?.looks), paper: String(body?.paper ?? "").slice(0, 80) };
 }
 
 function userText(c) {
   return [
+    `Board: ${c.board.w} x ${c.board.h} units.`,
     `Paper on the board: ${c.paper || "(none)"}. Elements (id x,y width x height "text", and points along lines and curves):`,
     c.els.length ? c.els.map(fmtBox).join("\n") : "(none)",
     "",
@@ -95,7 +98,7 @@ function userText(c) {
 function mockPlan(c) {
   const steps = [], draw = [];
   let at = [c.pos.x, c.pos.y];
-  const inB = ([x, y]) => [Math.max(45, Math.min(955, x)), Math.max(60, Math.min(550, y))];
+  const inB = ([x, y]) => [Math.max(45, Math.min(c.board.w - 45, x)), Math.max(60, Math.min(c.board.h - 50, y))];
   for (const d of c.directions) {
     const words = d.text.toLowerCase();
     const el = c.els.find((e) => words.includes("#" + e.id.toLowerCase()) || new RegExp(`\\b${e.id.toLowerCase().replace(/[-_]/g, "[ -_]?")}\\b`).test(words)) ?? c.els.find((e) => e.t && words.includes(e.t.toLowerCase()));

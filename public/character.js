@@ -11,10 +11,12 @@
 //   {"steps": [{"sentence": 1, "at": 0, "path": "M 120 80 C ...", "duration": 2.4, "pose": "walk", "look": "#vertex"},
 //              {"sentence": 2, "at": 0.5, "as": "surprised"}]}
 // Without one it follows the app: stays where it is and floats when idle, thinks, listens, writes beside the part being
-// drawn, and goes to the target of each point. Positions are in board units (1000 x 600).
+// drawn, and goes to the target of each point. Positions are in board units (the board's size follows
+// the student's screen: 1000 x 600 on a laptop, 600 x 900 on an upright phone; see setBoard).
 
 const NS = "http://www.w3.org/2000/svg";
-const BOUNDS = { x0: 45, x1: 955, y0: 58, y1: 552 }; // where the character's centre may go
+const BOARD = { w: 1000, h: 600 }; // the size of the paper on the board
+const BOUNDS = { x0: 45, x1: 955, y0: 58, y1: 552 }; // where the character's centre may go (setBoard)
 const MAX_SPEED = 520; // board units per second: no teleporting
 const VB = "-50 -60 100 110"; // the drawings' own space
 
@@ -230,7 +232,7 @@ export function createCharacter(layer) {
     let c = 0;
     for (const t of st.boxes.texts) c += overlap(cb, t) * 3;
     for (const h of st.boxes.hot) c += overlap(cb, { x: h.x - 6, y: h.y - 6, w: h.w + 12, h: h.h + 12 }) * 8;
-    for (const e of st.boxes.els) if (e.w * e.h < 0.25 * 1000 * 600) c += overlap(cb, e) * 0.5;
+    for (const e of st.boxes.els) if (e.w * e.h < 0.25 * BOARD.w * BOARD.h) c += overlap(cb, e) * 0.5;
     if (target) c += overlap(cb, { x: target.x - 8, y: target.y - 8, w: target.w + 16, h: target.h + 16 }) * 12;
     const a = avoidBox();
     if (a) c += overlap(cb, a) * 20;
@@ -522,6 +524,18 @@ export function createCharacter(layer) {
     talk(v) { st.talk = clamp(v, 0, 1); },
     // On a phone the board is small: the character grows a little so it stays readable.
     setScreenScale(s) { st.scale = clamp(0.55 / (s || 1), 0.95, 1.6); },
+    // The board's size in board units (the paper shown): the layer and the bounds follow it.
+    setBoard({ w, h } = {}) {
+      if (!(w > 0 && h > 0) || (w === BOARD.w && h === BOARD.h)) return;
+      Object.assign(BOARD, { w, h });
+      Object.assign(BOUNDS, { x1: w - 45, y1: h - 48 });
+      svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+      svg.setAttribute("width", w);
+      svg.setAttribute("height", h);
+      [st.x, st.y] = inBounds([st.x, st.y]);
+      if (st.goal) st.goal = inBounds(st.goal);
+      st.path = null;
+    },
     // The elements of the paper on the board ({id, x, y, w, h}) and its text boxes, to stand beside things.
     setBoxes(b) { st.boxes = { els: b?.els ?? [], texts: b?.texts ?? [], hot: b?.hot ?? [] }; },
     // Where the student is dragging or sliding: the character keeps clear for a moment.

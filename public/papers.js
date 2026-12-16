@@ -4,6 +4,15 @@
 const files = new Map(); // path -> content
 const version = new Map(); // path -> change counter
 const readAt = new Map(); // path -> version the AI last read
+// Board sizes. Each paper keeps the board size it was written for ({w, h} in board pixels); new papers
+// get the current one, which the app picks from the student's screen. Papers saved before sizes existed are 1000 x 600.
+const sizes = new Map(); // path -> {w, h}
+export const LEGACY_SIZE = { w: 1000, h: 600 };
+let board = { ...LEGACY_SIZE };
+export const getBoardSize = () => board;
+export function setBoardSize(size) { board = { w: size.w, h: size.h }; }
+export const paperSize = (p) => sizes.get(p) ?? LEGACY_SIZE;
+const sizeText = (z) => `${z.w} x ${z.h}`;
 let active = null;
 let onChange = () => {};
 
@@ -45,7 +54,7 @@ addEventListener("securitypolicyviolation",e=>errs.push("Blocked: "+(e.blockedUR
 const NS="http://www.w3.org/2000/svg";let ov=null,lastBox=null;
 const mk=(n,a)=>{const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);return e};
 const clr=()=>{if(ov){ov.remove();ov=null}document.querySelectorAll("[data-lt-glow]").forEach(e=>{e.style.filter=e.dataset.ltGlow;delete e.dataset.ltGlow})};
-const find=d=>{if(d.region){const r=d.region,sx=innerWidth/1000,sy=innerHeight/600;return{els:[],rs:[{left:r.x*sx,top:r.y*sy,width:r.width*sx,height:r.height*sy}]}}
+const find=d=>{if(d.region){const r=d.region,B=window.LT_BOARD||{w:innerWidth,h:innerHeight},sx=innerWidth/B.w,sy=innerHeight/B.h;return{els:[],rs:[{left:r.x*sx,top:r.y*sy,width:r.width*sx,height:r.height*sy}]}}
 let els=[];try{els=[...document.querySelectorAll(d.selector)].slice(0,30)}catch(_){}
 const box=e=>{const r=e.getBoundingClientRect();return{left:r.left,top:r.top,width:r.width,height:r.height}},vis=r=>r.width>0||r.height>0;
 const rs=els.map(box).filter(vis);let ps=null;
@@ -104,7 +113,7 @@ const paints=z=>{if(z===document.body||z===document.documentElement||/^(svg|g|te
 if(z instanceof SVGElement)return s.fill!=="none"&&!/rgba\\(.*, 0(\\.[0-4]\\d*)?\\)$/.test(s.fill)&&+s.fillOpacity>=0.5&&+s.opacity>=0.5;
 if(/^(IMG|VIDEO|INPUT|BUTTON|SELECT|TEXTAREA)$/.test(z.tagName))return true;const m=s.backgroundColor.match(/rgba?\\(([^)]+)\\)/);if(m){const p=m[1].split(",");if(p.length<4||+p[3]>=0.5)return true}return s.backgroundImage!=="none"};
 for(const b of T){const r=b.r;
-if(r.right>W+3||r.left<-3||r.bottom>H+3||r.top<-3){add("text "+name(b.e,b.t)+" is cut off at the "+(r.right>W+3?"right":r.left<-3?"left":r.bottom>H+3?"bottom":"top")+" edge of the board (1000 x 600)",b.e);continue}
+if(r.right>W+3||r.left<-3||r.bottom>H+3||r.top<-3){add("text "+name(b.e,b.t)+" is cut off at the "+(r.right>W+3?"right":r.left<-3?"left":r.bottom>H+3?"bottom":"top")+" edge of the board ("+W+" x "+H+")",b.e);continue}
 let clip=false;for(let x=b.e instanceof SVGElement?b.e.parentElement:b.e;x&&x!==document.body&&x!==document.documentElement;x=x.parentElement){const s=cs(x);if(s.overflowX!=="visible"||s.overflowY!=="visible"){const c=x.getBoundingClientRect();if(r.right>c.right+3||r.bottom>c.bottom+3||r.left<c.left-3||r.top<c.top-3){add("text "+name(b.e,b.t)+" doesn't fit inside "+desc(x)+" and is cut off",b.e);clip=true}break}}if(clip)continue;
 let hid=0,tot=0,cov=null;for(const fx of [0.04,0.25,0.5,0.75,0.96]){const x=r.left+r.width*fx,y=r.top+r.height/2;const st=document.elementsFromPoint(x,y);const k=st.findIndex(z=>z===b.e||b.e.contains(z));if(k<0)continue;tot++;const c=st.slice(0,k).find(z=>!z.contains(b.e)&&paints(z));if(c){hid++;cov=c}}
 if(hid)add("text "+name(b.e,b.t)+" is "+(hid*2>tot?"":"partly ")+"hidden under "+desc(cov)+" (drawn on top of it)",b.e)}
@@ -121,7 +130,7 @@ if(hits.size>=2){const l=[...hits].slice(0,3).map(desc).join(", ");if(![...P].so
 return{E,P:P.slice(0,8),B:T.filter(b=>!b.e.closest("button,input,select,textarea,label")&&!(b.e instanceof SVGElement&&/^stroke/.test(cs(b.e).paintOrder)&&cs(b.e).stroke!=="none"&&parseFloat(cs(b.e).strokeWidth)>=3)&&![b.e,b.e.parentElement].some(x=>x&&/text/.test(cs(x).backgroundClip+cs(x).webkitBackgroundClip))).slice(0,150).map(b=>({x:b.r.left,y:b.r.top,w:b.r.width,h:b.r.height,n:name(b.e,b.t),c:b.e instanceof SVGElement?cs(b.e).fill:cs(b.e).color}))}};
 /* what is where on the page, for the character: elements with ids (and short text), and text boxes to keep clear of */
 const boxes=()=>{const els=[],texts=[],R=e=>{const r=e.getBoundingClientRect();return{x:Math.round(r.left),y:Math.round(r.top),w:Math.round(r.width),h:Math.round(r.height)}};
-for(const e of document.querySelectorAll("[id]")){if(els.length>=120)break;if(/^(defs|stop|lineargradient|radialgradient|clippath|mask|filter|marker|pattern|symbol|title|desc|style|script|metadata|tspan)$/i.test(e.tagName)||e.closest("defs,#lt-ov")||e===document.body||e===document.documentElement)continue;const b=R(e);if(b.w+b.h<6||b.x>1000||b.y>600||b.x+b.w<0||b.y+b.h<0)continue;const t=(e.textContent||"").replace(/\\s+/g," ").trim();if(e.childElementCount<4&&t&&t.length<=40)b.t=t;b.id=e.id;
+for(const e of document.querySelectorAll("[id]")){if(els.length>=120)break;if(/^(defs|stop|lineargradient|radialgradient|clippath|mask|filter|marker|pattern|symbol|title|desc|style|script|metadata|tspan)$/i.test(e.tagName)||e.closest("defs,#lt-ov")||e===document.body||e===document.documentElement)continue;const b=R(e);if(b.w+b.h<6||b.x>(window.LT_BOARD||{w:1e4}).w||b.y>(window.LT_BOARD||{h:1e4}).h||b.x+b.w<0||b.y+b.h<0)continue;const t=(e.textContent||"").replace(/\\s+/g," ").trim();if(e.childElementCount<4&&t&&t.length<=40)b.t=t;b.id=e.id;
 /* lines and curves: 9 points along them, so the character can walk along exactly */if(e instanceof SVGGeometryElement&&(b.w>60||b.h>60)&&els.filter(x=>x.p).length<25){try{const L=e.getTotalLength(),m=e.getScreenCTM();if(L>0&&m){b.p=[];for(let i=0;i<=8;i++){const q=e.getPointAtLength(L*i/8);b.p.push([Math.round(m.a*q.x+m.c*q.y+m.e),Math.round(m.b*q.x+m.d*q.y+m.f)])}}}catch(_){}}els.push(b)}
 for(const e of document.body.querySelectorAll("*")){if(texts.length>=150)break;if(/^(script|style|title|desc|tspan|option)$/i.test(e.tagName))continue;if(e.closest("#lt-ov")||(e.closest(".katex")&&!e.classList.contains("katex")))continue;if(!/^text$/i.test(e.tagName)&&!e.classList.contains("katex")&&![...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim()))continue;const b=R(e);if(b.w*b.h>=20)texts.push(b)}
 /* what the student uses: handles, controls, answer boxes */const hot=[...document.querySelectorAll("[data-lt-drag],[data-lt-click],[data-lt-answer],input,button,select,textarea")].slice(0,40).map(R).filter(b=>b.w*b.h>0);
@@ -132,7 +141,7 @@ if(d.type==="lt-boxes"&&!d.snap)return parent.postMessage({type:"lt-result",id:d
 if(d.type==="lt-patch"){/* a new stage fills an empty spot: add it to the running page instead of reloading it */let ok=false;try{const el=document.getElementById(d.target);if(el&&!el.innerHTML.trim()){const t=document.createElement("template");const svg=el instanceof SVGElement&&!(el instanceof SVGForeignObjectElement);t.innerHTML=svg?"<svg>"+d.html+"</svg>":d.html;const nodes=svg?[...t.content.firstChild.childNodes]:[...t.content.childNodes];el.replaceChildren(...nodes);for(const s of [...el.querySelectorAll("script")]){const n=document.createElement("script");for(const a of s.attributes)n.setAttribute(a.name,a.value);n.textContent=s.textContent;s.replaceWith(n)}if(window.LT&&LT.place)try{LT.place()}catch(_){}ok=true}}catch(_){}return parent.postMessage({type:"lt-result",id:d.id,ok},"*")}
 if(d.type==="lt-clear")return clr();
 await new Promise(r=>setTimeout(r,50));
-const snap=(css)=>{const de=document.documentElement,W=de.clientWidth||1000,H=de.clientHeight||600,clone=de.cloneNode(true);
+const snap=(css)=>{const de=document.documentElement,W=de.clientWidth||innerWidth,H=de.clientHeight||innerHeight,clone=de.cloneNode(true);
 const sa=[de,...de.querySelectorAll("*")],ca=[clone,...clone.querySelectorAll("*")],kb=p=>p.replace(/[A-Z]/g,m=>"-"+m.toLowerCase());
 try{for(const a of document.getAnimations()){const t=a.effect&&a.effect.target;if(!t||a.effect.pseudoElement)continue;const c=ca[sa.indexOf(t)];if(!c)continue;const cs=getComputedStyle(t),ps=new Set();for(const k of a.effect.getKeyframes())for(const p in k)if(!["offset","easing","composite","computedOffset"].includes(p))ps.add(p);for(const p of ps){const n=kb(p==="cssFloat"?"float":p);c.style.setProperty(n,cs.getPropertyValue(n))}}}catch(_){}
 for(const a of document.querySelectorAll("animate,animateTransform,animateMotion,set")){try{const t=a.targetElement,c=ca[sa.indexOf(t)],nm=a.getAttribute("attributeName");if(!c)continue;
@@ -264,27 +273,28 @@ const MATH_STUB = "<script>window.LT=window.LT||{};LT.math=function(t,x,o){o=o||
 export const mathLoaded = () => !!KATEX;
 export const usesMath = (content) => /\bLT\.math\s*\(/.test(content);
 
-export function paperDoc(content, { live = false } = {}) {
+export function paperDoc(content, { live = false, size = board } = {}) {
   let s = content;
   if (live) {
     const lt = s.lastIndexOf("<");
     if (lt > s.lastIndexOf(">")) s = s.slice(0, lt); // drop a half-written tag
   }
   const doctype = /^\s*<!doctype[^>]*>/i.exec(s);
-  const head = CSP + (live ? LIVE_STYLE : HELPER + LIB + DRAW + (usesMath(s) ? KATEX ?? (loadMath(), MATH_STUB) : ""));
+  const boardSize = `<script>window.LT_BOARD={w:${+size.w},h:${+size.h}}<\/script>`;
+  const head = CSP + (live ? LIVE_STYLE : boardSize + HELPER + LIB + DRAW + (usesMath(s) ? KATEX ?? (loadMath(), MATH_STUB) : ""));
   return doctype ? doctype[0] + head + s.slice(doctype[0].length) : "<!DOCTYPE html>" + head + s;
 }
 
-// Run a paper in an off-screen 1000x600 frame and ask the helper inside it for its errors
+// Run a paper in an off-screen frame of its board size and ask the helper inside it for its errors
 // ("lt-errors") or for a capture ("lt-snap").
-async function inspectPage(content, type, extra = {}) {
+async function inspectPage(content, type, extra = {}, size = board) {
   if (usesMath(content) && !KATEX) await loadMath();
   return new Promise((resolve, reject) => {
     const frame = document.createElement("iframe");
     frame.setAttribute("sandbox", "allow-scripts");
     // Inside the viewport but invisible: browsers pause animations and requestAnimationFrame in
     // frames placed off-screen, which would freeze animated papers.
-    frame.style.cssText = "position:fixed;left:0;top:0;width:1000px;height:600px;border:0;pointer-events:none;opacity:0;z-index:-1";
+    frame.style.cssText = `position:fixed;left:0;top:0;width:${+size.w}px;height:${+size.h}px;border:0;pointer-events:none;opacity:0;z-index:-1`;
     const id = Math.random().toString(36).slice(2);
     const done = (fn, v) => { clearTimeout(timer); removeEventListener("message", onMsg); frame.remove(); fn(v); };
     const timer = setTimeout(() => done(reject, new Error("the page did not finish loading in time (is a script stuck in a loop?)")), 8000 + Math.max(0, ...(extra.times ?? [])));
@@ -294,7 +304,7 @@ async function inspectPage(content, type, extra = {}) {
     addEventListener("message", onMsg);
     // Let scripts and animations settle first; a timed series starts at once (it waits for its own moments).
     frame.onload = () => setTimeout(() => frame.contentWindow?.postMessage({ type, id, ...extra }, "*"), type === "lt-snaps" ? 0 : 700);
-    frame.srcdoc = paperDoc(content);
+    frame.srcdoc = paperDoc(content, { size });
     document.body.append(frame);
   });
 }
@@ -394,7 +404,8 @@ function captureToJpeg({ svg, W, H }, type = "image/jpeg", scale = 1) {
 // Several captures of an animation, side by side in one image, each labelled with its time.
 function composeFrames(caps, times) {
   const cols = caps.length <= 2 ? caps.length : caps.length <= 4 ? 2 : 3, rows = Math.ceil(caps.length / cols);
-  const cw = 500, ch = 300, lh = 26;
+  // Each moment keeps the paper's shape: 500 px on its long side.
+  const { W = 1000, H = 600 } = caps[0] ?? {}, k = 500 / Math.max(W, H), cw = Math.round(W * k), ch = Math.round(H * k), lh = 26;
   return Promise.all(caps.map(({ svg }) => new Promise((res, rej) => {
     const img = new Image();
     img.onload = () => res(img);
@@ -455,9 +466,9 @@ const fixer = (path) => {
   return { save: (content) => { if (version.get(path) !== v) return; setFile(path, content); readAt.set(path, version.get(path)); } };
 };
 
-async function pageProblems(content, { all = false, fix = false } = {}) {
+async function pageProblems(content, { all = false, fix = false, size = board } = {}) {
   try {
-    const { errors, layout = [], boxes = [], bare, fixed = [] } = await inspectPage(content, "lt-errors", { exercise: true, layout: true, fix: !!fix, src: fix ? content : undefined });
+    const { errors, layout = [], boxes = [], bare, fixed = [] } = await inspectPage(content, "lt-errors", { exercise: true, layout: true, fix: !!fix, src: fix ? content : undefined }, size);
     let note = "";
     if (fixed.length && fix) {
       const r = applyFixes(content, fixed);
@@ -470,7 +481,7 @@ async function pageProblems(content, { all = false, fix = false } = {}) {
     if (bare) layout.push(...(await legibility(bare, boxes).catch(() => [])).filter((m) => !layout.some((l) => l.startsWith(m.split(" is ")[0]))));
     let out = note + (errors.length ? `\nThe page has errors when it runs:\n- ${errors.join("\n- ")}` : "");
     const fresh = layout.filter((m) => { const key = m.replace(/ at x \d+, y \d+| by \d+px|\(\d+% of it\)/g, ""); const n = (reported.get(key) ?? 0) + 1; reported.set(key, n); return all || n <= 2; });
-    if (fresh.length) out += `\nLayout problems (move or resize things so nothing overlaps or is cut off; positions in board pixels, 1000 x 600):\n- ${fresh.join("\n- ")}`;
+    if (fresh.length) out += `\nLayout problems (move or resize things so nothing overlaps or is cut off; positions in board pixels, ${sizeText(size)}):\n- ${fresh.join("\n- ")}`;
     return out;
   } catch (e) {
     return `\nProblem: ${e.message}.`;
@@ -481,12 +492,14 @@ async function pageProblems(content, { all = false, fix = false } = {}) {
 // Checks the file as written first, then the page after its scripts ran.
 // What the automatic checks find in a paper now ("" when nothing): script errors and layout problems.
 export async function checkPaper(path) {
-  const content = files.get(normPath(path));
-  return content == null ? "" : (await pageProblems(content, { all: true })).trim();
+  path = normPath(path);
+  const content = files.get(path);
+  return content == null ? "" : (await pageProblems(content, { all: true, size: paperSize(path) })).trim();
 }
 
 export async function countMatches(path, selector) {
-  const content = files.get(normPath(path));
+  path = normPath(path);
+  const content = files.get(path);
   if (content == null) return 0;
   let n;
   try {
@@ -496,7 +509,7 @@ export async function countMatches(path, selector) {
   }
   if (n) return n;
   try {
-    return (await inspectPage(content, "lt-count", { selector })).count;
+    return (await inspectPage(content, "lt-count", { selector }, paperSize(path))).count;
   } catch {
     return 0;
   }
@@ -510,10 +523,11 @@ export function forgetReads() { readAt.clear(); reported.clear(); }
 // How often each layout problem was reported in this reply: after two reports it's dropped, so the AI
 // doesn't spend the whole reply on one label it can't place.
 const reported = new Map();
-export const exportPapers = () => ({ files: [...files], active });
+export const exportPapers = () => ({ files: [...files], active, sizes: [...sizes] });
 export function importPapers(data) {
-  files.clear(); version.clear(); readAt.clear();
+  files.clear(); version.clear(); readAt.clear(); sizes.clear();
   for (const [p, c] of data?.files ?? []) { files.set(p, c); version.set(p, 1); }
+  for (const [p, z] of data?.sizes ?? []) if (files.has(p) && z?.w > 0 && z?.h > 0) sizes.set(p, { w: +z.w, h: +z.h });
   active = files.has(data?.active) ? data.active : (listFiles().at(-1) ?? null);
   onChange();
 }
@@ -521,30 +535,32 @@ export function importPapers(data) {
 export async function paperImage(path) {
   const content = files.get(path);
   if (content == null) throw new Error("no such paper");
-  return captureToJpeg(await inspectPage(content, "lt-snap"), "image/png", 2);
+  return captureToJpeg(await inspectPage(content, "lt-snap", {}, paperSize(path)), "image/png", 2);
 }
 
-// What the character's choreographer sees of a paper: a small picture (500 x 300, enough to follow a
+// What the character's choreographer sees of a paper: a small picture (500 on its long side, enough to follow a
 // curve, and few tokens) and the boxes of its elements with ids and of its text. Kept per version, so
 // the same picture is sent again for the same page (DeepSeek bills a repeated start at the cached price).
 const views = new Map();
-export function paperView(content) {
-  if (!views.has(content)) {
-    const p = inspectPage(content, "lt-boxes", { snap: true }).then(async (r) => ({ els: r.els ?? [], texts: r.texts ?? [], image: await captureToJpeg(r, "image/jpeg", 0.5) }));
-    views.set(content, p);
-    p.catch(() => views.delete(content));
+export function paperView(content, size = LEGACY_SIZE) {
+  const key = size.w + "x" + size.h + ":" + content;
+  if (!views.has(key)) {
+    const p = inspectPage(content, "lt-boxes", { snap: true }, size).then(async (r) => ({ size, els: r.els ?? [], texts: r.texts ?? [], image: await captureToJpeg(r, "image/jpeg", 500 / Math.max(r.W || size.w, r.H || size.h)) }));
+    views.set(key, p);
+    p.catch(() => views.delete(key));
     if (views.size > 12) views.delete(views.keys().next().value);
   }
-  return views.get(content);
+  return views.get(key);
 }
 
 // Empty placeholders left in a paper (an empty <g id="..."> or an empty, zero-size element with
 // an id, after its scripts ran): stages the AI announced but hasn't drawn.
 export async function emptySpots(path) {
-  const content = files.get(normPath(path));
+  path = normPath(path);
+  const content = files.get(path);
   if (content == null) return [];
   try {
-    return (await inspectPage(content, "lt-empty")).ids ?? [];
+    return (await inspectPage(content, "lt-empty", {}, paperSize(path))).ids ?? [];
   } catch {
     return [];
   }
@@ -584,9 +600,10 @@ export const tools = {
     if (!/\.html?$/.test(path)) return { text: "Error: papers are HTML pages; use a path ending in .html." };
     if (content.trim().length < 80 || !/<[a-z!]/i.test(content)) return { text: "Error: content must be the complete HTML page, written out in full. (Pages from earlier replies are not shown in the conversation to save space; that doesn't mean they can be referred to.) Nothing was written." };
     if (content.length > 400_000) return { text: "Error: file too large (max 400 KB)." };
+    sizes.set(path, { ...board }); // written for the board as it is now
     setFile(path, content);
     readAt.set(path, version.get(path)); // it knows exactly what it just wrote
-    const problems = await pageProblems(content, { fix: fixer(path) });
+    const problems = await pageProblems(content, { fix: fixer(path), size: board });
     return { text: `Wrote ${path} (${content.split("\n").length} lines).${problems}`, ok: !problems };
   },
 
@@ -596,7 +613,9 @@ export const tools = {
     readAt.set(path, version.get(path));
     active = path;
     onChange();
-    return { text: withLineNumbers(files.get(path)) };
+    // A paper written for another board size keeps it (it is scaled to fit): say so, so edits match it.
+    const z = paperSize(path), other = z.w !== board.w || z.h !== board.h;
+    return { text: (other ? `(This paper was made for a ${sizeText(z)} board and keeps that size; the board is now ${sizeText(board)}.)\n` : "") + withLineNumbers(files.get(path)) };
   },
 
   async edit_file({ path, old_string, new_string, replace_all }) {
@@ -619,7 +638,7 @@ export const tools = {
     const updated = replace_all ? text.split(old_string).join(new_string) : text.replace(old_string, () => new_string);
     setFile(path, updated);
     readAt.set(path, version.get(path)); // it knows its own edit
-    const problems = await pageProblems(updated, { fix: fixer(path) });
+    const problems = await pageProblems(updated, { fix: fixer(path), size: paperSize(path) });
     return { text: `Edited ${path}.${problems}`, ok: !problems };
   },
 
@@ -633,7 +652,7 @@ export const tools = {
         return { text: "Error: times must be 1 to 6 numbers of milliseconds after the page loads, each from 0 to 20000, e.g. [0, 1500, 3000]." };
       times = [...times].sort((a, b) => a - b);
       try {
-        const result = await inspectPage(files.get(path), "lt-snaps", { times });
+        const result = await inspectPage(files.get(path), "lt-snaps", { times }, paperSize(path));
         const taken = result.caps.map((c, i) => c.at ?? times[i]); // when each one was really taken
         const image = await composeFrames(result.caps, taken);
         const errors = result.errors.length ? `\nThe page has errors when it runs:\n- ${result.errors.join("\n- ")}` : "";
@@ -644,7 +663,7 @@ export const tools = {
     }
     try {
       const onBoard = await boardCapture?.(path, files.get(path)).catch(() => null);
-      const result = onBoard ?? (await inspectPage(files.get(path), "lt-snap"));
+      const result = onBoard ?? (await inspectPage(files.get(path), "lt-snap", {}, paperSize(path)));
       const image = await captureToJpeg(result);
       const errors = result.errors.length ? `\nThe page has errors when it runs:\n- ${result.errors.join("\n- ")}` : "";
       const where = onBoard ? " It shows the paper as it is on the board now, with what the student moved, typed or answered." : "";

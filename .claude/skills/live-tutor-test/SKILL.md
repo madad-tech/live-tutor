@@ -26,6 +26,7 @@ cd live-tutor && (DEEPSEEK_API_KEY="$DEEPSEEK_API_KEY" NODE_USE_ENV_PROXY=1 ADMI
 node scripts/test/diagnose.cjs --port 3200 --out /tmp/diag            # default set: math, cell (3 turns), french, chat, quiz
 node scripts/test/diagnose.cjs my-sessions.json --port 3200 --out /tmp/diag
 node scripts/test/diagnose.cjs --voice ...                            # also exercises DeepSeek TTS (costs ~10x more)
+node scripts/test/diagnose.cjs --device phone ...                     # screen: laptop (default), phone, phone-land, tablet
 ```
 
 `my-sessions.json` is `{ "name": ["first message", "follow-up", ...] }`. Sessions run in parallel; each turn waits until the tutor has finished speaking.
