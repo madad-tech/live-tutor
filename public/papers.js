@@ -103,6 +103,25 @@ t.style.cssText="position:absolute;background:"+c+";color:#fff;font:600 18px sys
 const lw=t.offsetWidth,lh=t.offsetHeight;let x,y;if(d.labelAt){x=d.labelAt.x-lw/2;y=d.labelAt.y-lh-4}else{x=U.left+U.width/2-lw/2;y=U.top-lh-2*p-8;if(y<4)y=U.bottom+2*p+8}
 t.style.left=Math.max(4,Math.min(W-lw-4,x))+"px";t.style.top=Math.max(4,Math.min(H-lh-4,y))+"px";t.animate([{opacity:0,transform:"translateY(6px)"},{opacity:1,transform:"none"}],{duration:250})}
 return rs.length};
+/* fit: a page bigger than the board is shown shrunk to fit, not cut off. Text in a box that clips it (overflow hidden) gets smaller until it fits; a page taller or wider than the board is zoomed out. Undone and done again after each change. */
+let fitted=null;const fit=()=>{const b=document.body;if(!b)return null;
+if(fitted){fitted.fs.slice().reverse().forEach(([e,v,p])=>{if(v)e.style.setProperty("font-size",v,p);else e.style.removeProperty("font-size")});if(fitted.z0)b.style.setProperty("zoom",fitted.z0[0],fitted.z0[1]);else b.style.removeProperty("zoom")}
+const W=innerWidth,H=innerHeight,cs=e=>getComputedStyle(e),fs=[];let k=1,z=1,kc=null;
+const clips=e=>{if(e===b||e===document.documentElement||e instanceof SVGElement||/^(TEXTAREA|SELECT|INPUT)$/.test(e.tagName))return false;const s=cs(e);return s.overflowX!=="visible"||s.overflowY!=="visible"};
+const over=e=>e.scrollHeight>e.clientHeight+2||e.scrollWidth>e.clientWidth+2;
+for(const c of b.querySelectorAll("*")){if(c.closest("svg,#lt-ov")||c.clientHeight<20||!clips(c)||!over(c))continue;
+const els=[c,...c.querySelectorAll("*")].filter(e=>!(e instanceof SVGElement)&&!/^(SCRIPT|STYLE|BR)$/.test(e.tagName)),f0=els.map(e=>parseFloat(cs(e).fontSize)||16);
+els.forEach(e=>fs.push([e,e.style.getPropertyValue("font-size"),e.style.getPropertyPriority("font-size")]));
+const set=q=>els.forEach((e,i)=>e.style.setProperty("font-size",(f0[i]*q).toFixed(2)+"px","important"));
+let lo=0.6,hi=1;set(lo);if(over(c)){set(1);continue}for(let i=0;i<6;i++){const m=(lo+hi)/2;set(m);if(over(c))hi=m;else lo=m}set(lo);if(lo<k){k=lo;kc=c}}
+const z0=b.style.getPropertyValue("zoom")?[b.style.getPropertyValue("zoom"),b.style.getPropertyPriority("zoom")]:null;
+const extent=()=>{let r=0,bt=0;const box=x=>{const q=x.getBoundingClientRect();if(q.width*q.height>0){r=Math.max(r,q.right);bt=Math.max(bt,q.bottom)}};
+const clipOf=e=>{for(let x=e;x&&x!==b;x=x.parentElement)if(x instanceof SVGSVGElement||clips(x))return x;return null};
+const tw=document.createTreeWalker(b,NodeFilter.SHOW_TEXT);let n;while((n=tw.nextNode())){if(!n.textContent.trim())continue;const e=n.parentElement;if(!e||/^(script|style|title|option|textarea|desc|metadata)$/i.test(e.tagName)||e.closest("#lt-ov")||!e.getClientRects().length||cs(e).visibility==="hidden")continue;const c=clipOf(e);if(c)box(c);else{const g=document.createRange();g.selectNodeContents(n);box(g)}}
+for(const e of b.querySelectorAll("*")){if(e instanceof SVGElement&&!(e instanceof SVGSVGElement)||e.ownerSVGElement||/^(SCRIPT|STYLE|BR)$/.test(e.tagName)||e.closest("#lt-ov")||!e.getClientRects().length)continue;const c=clipOf(e.parentElement);if(c){box(c);continue}const s=cs(e);/* drawings, controls and boxes that show (a background or a border): cut off, they look broken */if(/^(svg|canvas|img|video|input|button|select|textarea)$/i.test(e.tagName)||s.position!=="fixed"&&s.visibility!=="hidden"&&(!/rgba\\([^)]*, 0\\)|transparent/.test(s.backgroundColor)||s.backgroundImage!=="none"||parseFloat(s.borderTopWidth)>0||parseFloat(s.borderBottomWidth)>0))box(e)}return{r,bt}};
+for(let i=0;i<3;i++){const x=extent();if(x.r<=W+2&&x.bt<=H+2)break;z=Math.max(0.5,z*Math.min(W/Math.max(x.r,1),H/Math.max(x.bt,1)));b.style.setProperty("zoom",String(Math.floor(z*1000)/1000),"important")}
+fitted={fs,z0,font:k,box:kc,zoom:z};return fitted};
+addEventListener("load",()=>{fit();setTimeout(fit,400);setTimeout(fit,1500)});
 /* layout check: text that overlaps other text, is hidden under something, or is cut off */
 const layout=()=>{const P=[],T=[],W=innerWidth,H=innerHeight,cs=e=>getComputedStyle(e);
 const vis=e=>{for(let x=e;x&&x.nodeType===1;x=x.parentNode){const s=cs(x);if(s.display==="none"||s.visibility==="hidden"||+s.opacity<0.1)return false}return true};
@@ -144,7 +163,7 @@ return{els,texts,hot}};
 addEventListener("message",async e=>{const d=e.data;if(!d||!/^lt-/.test(d.type))return;
 if(d.type==="lt-point")return parent.postMessage({type:"lt-result",id:d.id,count:point(d),box:lastBox},"*");
 if(d.type==="lt-boxes"&&!d.snap)return parent.postMessage({type:"lt-result",id:d.id,...boxes()},"*");
-if(d.type==="lt-patch"){/* a new stage fills an empty spot: add it to the running page instead of reloading it */let ok=false;try{const el=document.getElementById(d.target);if(el&&!el.innerHTML.trim()){const t=document.createElement("template");const svg=el instanceof SVGElement&&!(el instanceof SVGForeignObjectElement);t.innerHTML=svg?"<svg>"+d.html+"</svg>":d.html;const nodes=svg?[...t.content.firstChild.childNodes]:[...t.content.childNodes];el.replaceChildren(...nodes);for(const s of [...el.querySelectorAll("script")]){const n=document.createElement("script");for(const a of s.attributes)n.setAttribute(a.name,a.value);n.textContent=s.textContent;s.replaceWith(n)}if(window.LT&&LT.place)try{LT.place()}catch(_){}ok=true}}catch(_){}return parent.postMessage({type:"lt-result",id:d.id,ok},"*")}
+if(d.type==="lt-patch"){/* a new stage fills an empty spot: add it to the running page instead of reloading it */let ok=false;try{const el=document.getElementById(d.target);if(el&&!el.innerHTML.trim()){const t=document.createElement("template");const svg=el instanceof SVGElement&&!(el instanceof SVGForeignObjectElement);t.innerHTML=svg?"<svg>"+d.html+"</svg>":d.html;const nodes=svg?[...t.content.firstChild.childNodes]:[...t.content.childNodes];el.replaceChildren(...nodes);for(const s of [...el.querySelectorAll("script")]){const n=document.createElement("script");for(const a of s.attributes)n.setAttribute(a.name,a.value);n.textContent=s.textContent;s.replaceWith(n)}if(window.LT&&LT.place)try{LT.place()}catch(_){}try{fit()}catch(_){}ok=true}}catch(_){}return parent.postMessage({type:"lt-result",id:d.id,ok},"*")}
 if(d.type==="lt-clear")return clr();
 await new Promise(r=>setTimeout(r,50));
 const snap=(css)=>{const de=document.documentElement,W=de.clientWidth||innerWidth,H=de.clientHeight||innerHeight,clone=de.cloneNode(true);
@@ -165,7 +184,9 @@ const x=new XMLSerializer().serializeToString(clone);
 return{W,H,svg:'<svg xmlns="http://www.w3.org/2000/svg" width="'+W+'" height="'+H+'" style="'+pin+'"><foreignObject x="0" y="0" width="'+W+'" height="'+H+'" style="x:0!important;y:0!important'+pin+'">'+x+'</foreignObject></svg>'}};
 if(d.type==="lt-errors"&&document.fonts)await Promise.race([document.fonts.ready,new Promise(r=>setTimeout(r,1500))]);
 let fixed=[];if(d.type==="lt-errors"&&d.fix&&window.LT&&LT._fix)try{/* move labels that sit on lines or text; only ones the app can write back: with an id, or a unique <text> in the file. Undone if the check gets worse. */const pre=layout();fixed=LT._fix(t=>{if(t.id)return true;let n=0,i=-1;while((i=d.src.indexOf(">"+t.textContent+"</text>",i+1))>=0)n++;return n===1},pre.E);if(fixed.length&&layout().P.length>pre.P.length){for(const f of fixed){f.el.setAttribute("x",f.ox);f.el.setAttribute("y",f.oy)}fixed=[]}fixed=fixed.map(({el,...f})=>f)}catch(_){fixed=[]}
+let fz=null;if(d.type==="lt-errors")try{fz=fit()}catch(_){}
 const lay=d.type==="lt-errors"&&d.layout?layout():{P:[],B:[]};
+if(fz&&d.layout){const nm=z=>z.id?"#"+z.id:z.tagName.toLowerCase()+(typeof z.className==="string"&&z.className.trim()?"."+z.className.trim().split(" ")[0]:"")+(z.closest("[id]")?" in #"+z.closest("[id]").id:"");if(fz.zoom<0.85)lay.P.push("the page is bigger than the board ("+innerWidth+" x "+innerHeight+"), so it is shown zoomed out to "+Math.round(fz.zoom*100)+"%: make the parts smaller or shorten the text so it fits");if(fz.box&&fz.font<0.8)lay.P.push("the text in "+nm(fz.box)+" doesn't fit in its box, so it is shown at "+Math.round(fz.font*100)+"% of its size: shorten it or give the box more room")}
 if(d.type==="lt-errors"&&d.layout&&(rafs>3||document.getAnimations().length||document.querySelector("animate,animateTransform,animateMotion"))){await new Promise(r=>setTimeout(r,1600));for(const m of layout().P)if(!lay.P.includes(m))lay.P.push(m+" (a moment later, while things move)")}
 /* the page with all its text hidden, to see what lies under each label */
 const bare=d.type==="lt-errors"&&d.layout&&lay.B.length?snap("text,tspan{visibility:hidden!important}body *{color:transparent!important;-webkit-text-fill-color:transparent!important;text-shadow:none!important}"):null;
@@ -602,7 +623,7 @@ export const tools = {
   async write_file({ path, content }) {
     path = normPath(path);
     if (!path) return { text: "Error: path is required." };
-    if (typeof content !== "string") return { text: "Error: content must be a string." };
+    if (typeof content !== "string") return { text: content == null ? "Error: write_file got no content. Send the path and the whole HTML page as content in the same call. Nothing was written." : "Error: content must be a string (the whole HTML page). Nothing was written." };
     if (!/\.html?$/.test(path)) return { text: "Error: papers are HTML pages; use a path ending in .html." };
     if (content.trim().length < 80 || !/<[a-z!]/i.test(content)) return { text: "Error: content must be the complete HTML page, written out in full. (Pages from earlier replies are not shown in the conversation to save space; that doesn't mean they can be referred to.) Nothing was written." };
     if (content.length > 400_000) return { text: "Error: file too large (max 400 KB)." };

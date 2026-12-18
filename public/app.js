@@ -222,7 +222,8 @@ function showPaper(content, { live = false, size = live ? getWriteSize() : paper
   if (loading) return void (queued = { content, live, size });
   // A new stage that only fills an empty spot is added to the running page: no reload, so
   // animations keep going and what the student moved or typed stays.
-  const spot = !live && sameSize && shownKey?.startsWith("final:") ? filledSpot(shownKey.slice(6), content) : null;
+  // (Not when the new stage is the first to use LT.math: the running page was loaded without KaTeX.)
+  const spot = !live && sameSize && shownKey?.startsWith("final:") && !(usesMath(content) && !usesMath(shownKey.slice(6))) ? filledSpot(shownKey.slice(6), content) : null;
   if (spot) return void patchPaper(content, key, spot);
   loadFrame(content, live, key, size);
 }
