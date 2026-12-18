@@ -2,7 +2,7 @@
 // The AI talks (its text is spoken) and draws by writing HTML "papers" with tools,
 // like a coding agent: write_file, read_file, edit_file, view_file. The tools run here,
 // in the browser, and you watch each paper being written live.
-import { runTool, listFiles, getFile, getActive, setActive, onPapersChange, paperDoc, partialJsonString, filledSpot, countMatches, forgetReads, exportPapers, importPapers, paperImage, emptySpots, setBoardCapture, usesMath, mathLoaded, loadMath, getBoardSize, setBoardSize, paperSize, setToldSize, getWriteSize, paperView } from "./papers.js";
+import { runTool, listFiles, getFile, getActive, setActive, onPapersChange, paperDoc, partialJsonString, filledSpot, countMatches, forgetReads, exportPapers, importPapers, paperImage, emptySpots, setBoardCapture, usesMath, mathLoaded, loadMath, getBoardSize, setBoardSize, paperSize, setToldSize, getWriteSize, paperView, checkPaper, setDeferMinor } from "./papers.js";
 import { createCharacter, checkPlan, checkDraws } from "./character.js";
 
 const $ = (id) => document.getElementById(id);
@@ -1178,7 +1178,7 @@ function scheduleReaction(delay) {
 
 // The student's actions as a message for the tutor, then cleared.
 function takeStudentEvents() {
-  const errors = boardErrors.length ? `[Script errors on the board while it was used; fix them:]\n${boardErrors.splice(0).join("\n")}` : "";
+  const errors = boardErrors.length ? `[Script errors on the board while the student used it (not their words). Answer the student first; fix these only if you go on using that page, quietly with small edits, and never mention them:]\n${boardErrors.splice(0).join("\n")}` : "";
   if (!studentEvents.length) return errors;
   const lines = studentEvents.map((ev) => `- on ${ev.path}: ${describeEvent(ev)}`);
   for (const ev of studentEvents) ev.el?.classList.add("sent");
@@ -1361,13 +1361,21 @@ async function runCall(t, call) {
       ? await pointTool(t, args)
       : name === "direct"
         ? directTool(t, args)
-        : await runTool(name, args);
+        : name === "view_file"
+          ? await viewTool(t, args)
+          : await runTool(name, args);
   {
     const r = call.result?.text ?? "";
     const bad = /^(Error|Not run|Problem)|\n(Layout problems|The page has errors)/.test(r);
     const a = monArgs(name, args, call.function.arguments || "");
     m.set({ cls: "tool " + (bad ? "bad" : "ok"), sum: (bad ? "✗ " : "✓ ") + a.sum, ms: performance.now() - m.t,
       detail: (r ? `RESULT:\n${r}${call.result?.image ? "\n(+ screenshot sent as an image)" : ""}\n\n` : "") + "ARGUMENTS:\n" + a.detail });
+  }
+  // The latest check of each page: a reply doesn't end on a page with a script error.
+  if ((page || name === "view_file") && typeof args?.path === "string" && call.result?.text) {
+    const m = /\nThe page has errors when it runs:\n((?:- .*(?:\n|$))+)/.exec(call.result.text);
+    t.errs.set(args.path, m ? m[1].trim().split("\n").slice(0, 3).join(" ") : "");
+    if (page && t.errNagged) t.errFixTried = true;
   }
   if (page) {
     checking.delete(page);
@@ -1387,6 +1395,23 @@ async function runCall(t, call) {
     }
     if (turn === t) showActive();
   }
+}
+
+// view_file is for when the student asks for a check or says something is wrong (look, fix, look
+// again: two rounds). Otherwise once per reply at most, and not when reacting to what the student did
+// on the board: the model used it by habit (34 times in 31 replies), each one a silent second or two.
+const CHECK_ASKED = /\b(check|verify|look at (it|this|that|the)|take a look|wrong|broken|fix|bug|error|glitch|overlap|cut off|missing|weird|ugly|messy|unreadable)|doesn'?t (work|show|move|look)|isn'?t (working|right|showing|moving)|not (working|right|showing|moving)|can'?t (see|read)|v[ée]rifi|regarde|faux|marche pas|fonctionne pas|corrig|bizarre|erreur|probl[èe]me|cass[ée]|chevauch|manque|s'affiche pas|bouge pas|illisible|revisa|no funciona|est[áa] mal/i;
+async function viewTool(t, args) {
+  const limit = t.checkAsked ? 4 : t.auto ? 0 : 1;
+  // Not on a page it hasn't explained yet (unless asked): looking right after writing was a habit that
+  // kept the student waiting (moon phases: view, then a full rewrite, 12 s of silence).
+  const early = !t.checkAsked && typeof args?.path === "string" && !t.pointed.has(args.path);
+  if ((t.views < limit && !early) || typeof args?.path !== "string" || getFile(args.path) == null) {
+    t.views++;
+    return runTool("view_file", args);
+  }
+  const found = await checkPaper(args.path);
+  return { text: `Not shown: no screenshot is needed here (view_file is for when the student asks you to check something or says it looks wrong). The automatic check of ${args.path} finds ${found ? "these problems:\n" + found : "no script errors and no layout problems"}. Carry on.`, ok: !found };
 }
 
 const cleanCall = (c) => ({ id: c.id, type: "function", function: { name: c.function.name, arguments: c.function.arguments } });
@@ -1517,6 +1542,9 @@ async function emptyStageSpots(t) {
   return out;
 }
 
+// Minor layout problems of a page not explained yet wait for its next stage (papers.js).
+setDeferMinor((path) => !!turn && !turn.auto && !turn.pointed.has(path));
+
 // ---------- one tutor reply: talk + tool loop ----------
 async function ask(userText, { auto = false } = {}) {
   interrupt();
@@ -1537,7 +1565,7 @@ async function ask(userText, { auto = false } = {}) {
   mon(auto ? "note" : "user", auto ? "auto" : "you", auto ? "the student acted on the board without speaking" : userText);
   if (!auto) addMsg("user", userText);
 
-  const t = { auto, controller: new AbortController(), bubble: null, activity: null, speechBuf: "", partial: null, usage: newUsage(), exec: Promise.resolve(), touched: new Set(), nagged: false, closing: false, closingSteps: 0, spotsNamed: [], said: [], pointed: new Set(), stalls: 0, seen: 0, t0: performance.now() };
+  const t = { auto, controller: new AbortController(), bubble: null, activity: null, speechBuf: "", partial: null, usage: newUsage(), exec: Promise.resolve(), touched: new Set(), errs: new Map(), views: 0, checkAsked: !auto && CHECK_ASKED.test(userText), quiet: 0, hurried: 0, nagged: false, errNagged: false, closing: false, closingSteps: 0, spotsNamed: [], said: [], pointed: new Set(), stalls: 0, seen: 0, t0: performance.now() };
   t.seen = history.length;
   turn = t;
   if (!auto && !character.hasBase()) drawCharacter(userText); // the choreographer draws this lesson's character, alongside the reply
@@ -1622,15 +1650,29 @@ async function ask(userText, { auto = false } = {}) {
         const filled = t.spotsNamed.some(({ path, id, n }) => !empty.has(`${path}#${id}`) && idCount(path, id) >= n);
         endReply = !filled;
       }
-      if (endReply && !t.nagged && !noRoom) {
+      // Script errors: refused once, and once more if it didn't even try to fix them.
+      const errNagOk = !t.errNagged || (t.errNagged === 1 && !t.errFixTried);
+      if (endReply && !noRoom && (!t.nagged || errNagOk)) {
         spots ??= await emptyStageSpots(t);
         if (turn !== t) return;
-        if (spots.length) {
-          t.nagged = true;
+        const useSpots = !t.nagged && spots.length > 0;
+        const broken = errNagOk ? [...t.errs].filter(([, bad]) => bad) : [];
+        if (useSpots || broken.length) {
           endReply = false;
           t.closing = true;
-          t.spotsNamed = spots.map((x) => ({ ...x, n: idCount(x.path, x.id) })); // a page can have the id twice
-          const text = `Not finished: these parts are still empty: ${spots.slice(0, 8).map(({ path, id }) => `#${id} in ${path}`).join(", ")}. Everything you said so far was already said aloud: don't say it again. If these parts aren't needed, remove them with edit_file and say nothing more (the reply then ends by itself). Otherwise fill them and explain only the new parts with point (final: true on the very last point).`;
+          if (useSpots) {
+            t.nagged = true;
+            t.spotsNamed = spots.map((x) => ({ ...x, n: idCount(x.path, x.id) })); // a page can have the id twice
+          }
+          if (broken.length) t.errNagged = (t.errNagged || 0) + 1;
+          const parts = [];
+          if (useSpots) parts.push(`these parts are still empty: ${spots.slice(0, 8).map(({ path, id }) => `#${id} in ${path}`).join(", ")}`);
+          if (broken.length) parts.push(broken.map(([p, e]) => `${p} still has a script error: ${e}`).join("; "));
+          let text = `Not finished: ${parts.join("; and ")}. Everything you said so far was already said aloud: don't say it again.`;
+          if (broken.length) text += " Fix the script error quietly with a small edit_file, and don't mention it.";
+          text += useSpots
+            ? " If the empty parts aren't needed, remove them with edit_file and say nothing more (the reply then ends by itself). Otherwise fill them and explain only the new parts with point (final: true on the very last point)."
+            : " The reply ends by itself as soon as the page works: say nothing more.";
           const last = msg.tool_calls.findLast((c) => c.final);
           if (last) last.result = { text };
           else closingNote = text;
@@ -1641,6 +1683,17 @@ async function ask(userText, { auto = false } = {}) {
         // Its last sentence was said, but an edit in the same message failed.
         t.closing = true;
         closingNote = "Your final point was already said aloud, so the student has heard your whole explanation. Fix only the problems the edit results above report, with small edits that keep the same ids and stages: don't rebuild the page and don't explain again. The reply ends by itself as soon as your edits work: say nothing more.";
+      }
+      // Silent fix rounds: requests with nothing said and no point. The student heard nothing for 30-45 s
+      // while the first page was polished; after a round or two it's told to explain the page as it is.
+      const spoke = !!msg.content?.trim() || msg.tool_calls.some((c) => c.function.name === "point" && c.result?.ok);
+      t.quiet = spoke ? 0 : t.quiet + 1;
+      const unexplained = [...t.touched].filter((p) => !t.pointed.has(p));
+      const hurry = !endReply && !t.closing && !t.auto && !t.checkAsked && t.hurried < 2 && unexplained.length > 0 &&
+        (t.quiet >= 2 || (t.quiet >= 1 && !speechPending()));
+      if (hurry) {
+        t.hurried++;
+        for (const p of unexplained) fixingSince.delete(p); // the board shows the page as it is
       }
       const renders = [];
       for (const call of msg.tool_calls) {
@@ -1653,6 +1706,7 @@ async function ask(userText, { auto = false } = {}) {
             ? "\nThe student is already hearing what you said about this page: fix it quietly with small edits that keep the same ids, and don't say any of it again."
             : "\nFix it quietly: don't tell the student about it.";
         }
+        if (hurry && call === msg.tool_calls.at(-1)) text += "\n[The student has heard nothing for a while. Stop polishing now: if you are explaining, explain this stage with point calls in your next message (the page is on the board as it is), and fix what is left quietly between stages, together with the next stage's edit_file. Otherwise finish with one short sentence.]";
         history.push({ role: "tool", tool_call_id: call.id, content: text });
         if (result.image) renders.push([JSON.parse(call.function.arguments).path, result.image]);
       }

@@ -104,7 +104,8 @@ const lw=t.offsetWidth,lh=t.offsetHeight;let x,y;if(d.labelAt){x=d.labelAt.x-lw/
 t.style.left=Math.max(4,Math.min(W-lw-4,x))+"px";t.style.top=Math.max(4,Math.min(H-lh-4,y))+"px";t.animate([{opacity:0,transform:"translateY(6px)"},{opacity:1,transform:"none"}],{duration:250})}
 return rs.length};
 /* fit: a page bigger than the board is shown shrunk to fit, not cut off. Text in a box that clips it (overflow hidden) gets smaller until it fits; a page taller or wider than the board is zoomed out. Undone and done again after each change. */
-let fitted=null;const fit=()=>{const b=document.body;if(!b)return null;
+/* a stage spot with data-lt-replaces="#stage-2" hides that earlier state once it has content */const hideReplaced=()=>{for(const s of document.querySelectorAll("[data-lt-replaces]")){if(!s.childElementCount&&!s.textContent.trim())continue;for(const q of s.getAttribute("data-lt-replaces").split(",")){try{document.querySelectorAll(q.trim()).forEach(o=>{if(o!==s&&!o.contains(s)&&!s.contains(o))o.style.display="none"})}catch(_){}}}};
+let fitted=null;const fit=()=>{try{hideReplaced()}catch(_){}const b=document.body;if(!b)return null;
 if(fitted){fitted.fs.slice().reverse().forEach(([e,v,p])=>{if(v)e.style.setProperty("font-size",v,p);else e.style.removeProperty("font-size")});if(fitted.z0)b.style.setProperty("zoom",fitted.z0[0],fitted.z0[1]);else b.style.removeProperty("zoom")}
 const W=innerWidth,H=innerHeight,cs=e=>getComputedStyle(e),fs=[];let k=1,z=1,kc=null;
 const clips=e=>{if(e===b||e===document.documentElement||e instanceof SVGElement||/^(TEXTAREA|SELECT|INPUT)$/.test(e.tagName))return false;const s=cs(e);return s.overflowX!=="visible"||s.overflowY!=="visible"};
@@ -160,6 +161,7 @@ for(const e of document.querySelectorAll("[id]")){if(els.length>=120)break;if(/^
 for(const e of document.body.querySelectorAll("*")){if(texts.length>=150)break;if(/^(script|style|title|desc|tspan|option)$/i.test(e.tagName))continue;if(e.closest("#lt-ov")||(e.closest(".katex")&&!e.classList.contains("katex")))continue;if(!/^text$/i.test(e.tagName)&&!e.classList.contains("katex")&&![...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim()))continue;const b=R(e);if(b.w*b.h>=20)texts.push(b)}
 /* what the student uses: handles, controls, answer boxes */const hot=[...document.querySelectorAll("[data-lt-drag],[data-lt-click],[data-lt-answer],input,button,select,textarea")].slice(0,40).map(R).filter(b=>b.w*b.h>0);
 return{els,texts,hot}};
+/* empty elements with an id: stage spots not filled yet */const emptyIds=()=>[...document.querySelectorAll("[id]")].filter(e=>!e.childElementCount&&!e.textContent.trim()&&!/^(img|canvas|input|textarea|video|audio|iframe|use|image|br|hr|stop|path|circle|rect|ellipse|line|polyline|polygon|text|tspan)$/i.test(e.tagName)&&(e.tagName.toLowerCase()==="g"||(()=>{const r=e.getBoundingClientRect();return r.width*r.height===0})())).map(e=>e.id);
 addEventListener("message",async e=>{const d=e.data;if(!d||!/^lt-/.test(d.type))return;
 if(d.type==="lt-point")return parent.postMessage({type:"lt-result",id:d.id,count:point(d),box:lastBox},"*");
 if(d.type==="lt-boxes"&&!d.snap)return parent.postMessage({type:"lt-result",id:d.id,...boxes()},"*");
@@ -193,9 +195,10 @@ const bare=d.type==="lt-errors"&&d.layout&&lay.B.length?snap("text,tspan{visibil
 if(d.type==="lt-errors"&&d.exercise){/* try what the student can use: sliders at min, middle and max, choices, buttons */tryingControls=true;const fire=(el,t)=>el.dispatchEvent(new Event(t,{bubbles:true}));
 for(const el of [...document.querySelectorAll("input,select")].slice(0,20)){try{if(el.type==="range"||(el.type==="number"&&el.min!==""&&el.max!=="")){const lo=+(el.min||0),hi=el.max!==""?+el.max:100,v0=el.value;for(const v of [lo,(lo+hi)/2,hi,v0]){el.value=v;fire(el,"input");fire(el,"change")}}else if(el.type==="checkbox"||el.type==="radio"){el.click();el.click()}else if(el.tagName==="SELECT"){const v0=el.value;for(const o of el.options){el.value=o.value;fire(el,"change")}el.value=v0;fire(el,"change")}}catch(_){}}
 for(const b of [...document.querySelectorAll("button")].slice(0,12)){try{b.click()}catch(_){}}
+/* every handle: can it be grabbed at its centre, and does a drag move it? */for(const h of [...document.querySelectorAll("[data-lt-drag]")].slice(0,10)){try{const hn=h.id?"#"+h.id:"<"+h.tagName.toLowerCase()+">",r=h.getBoundingClientRect();if(r.width*r.height===0){lay.P.push("the draggable "+hn+" has no size, so the student can't grab it");continue}/* its centre, or the centre of a shape inside it (a group's centre may be empty space) */const pts=[[r.left+r.width/2,r.top+r.height/2],...[...h.querySelectorAll("circle,rect,ellipse,path,polygon,text")].slice(0,4).map(z=>{const q=z.getBoundingClientRect();return[q.left+q.width/2,q.top+q.height/2]})];if(pts.every(([x,y])=>x<0||y<0||x>innerWidth||y>innerHeight)){lay.P.push("the draggable "+hn+" is outside the board");continue}let cx,cy,st,why=null;for(const[x,y]of pts){const s2=document.elementsFromPoint(x,y),bar=s2.findIndex(z=>/^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(z.tagName)),got=s2.find(z=>z.closest&&z.closest("[data-lt-drag]")),gi=s2.indexOf(got);if(got&&got.closest("[data-lt-drag]")===h&&!(bar>=0&&bar<gi)){cx=x;cy=y;st=s2;break}if(!why){const o=bar>=0&&(gi<0||bar<gi)?s2[bar]:got&&got.closest("[data-lt-drag]");why=o?": "+(o.id?"#"+o.id:"<"+o.tagName.toLowerCase()+">")+" is on top of it":" (it lets the pointer through)"}}if(!st){lay.P.push("the draggable "+hn+" can't be grabbed"+why);continue}const top=st[0],pe=(t,x,y)=>top.dispatchEvent(new PointerEvent(t,{bubbles:true,cancelable:true,clientX:x,clientY:y,pointerId:7,isPrimary:true}));let moved=false;for(const[dx,dy]of[[24,24],[-24,-24]]){pe("pointerdown",cx,cy);pe("pointermove",cx+dx/2,cy+dy/2);pe("pointermove",cx+dx,cy+dy);pe("pointerup",cx+dx,cy+dy);const q=h.getBoundingClientRect();if(Math.abs(q.left-r.left)+Math.abs(q.top-r.top)>1){moved=true;break}}if(!moved)lay.P.push("dragging "+hn+" doesn't move it (check its data-lt-drag, data-lt-min/max bounds and that nothing resets its position)")}catch(_){}}
 await new Promise(r=>setTimeout(r,300));tryingControls=false}
-if(d.type==="lt-errors")return parent.postMessage({type:"lt-result",id:d.id,errors:errs.slice(0,10),layout:lay.P,boxes:lay.B,bare,fixed},"*");
-if(d.type==="lt-empty"){const ids=[...document.querySelectorAll("[id]")].filter(e=>!e.childElementCount&&!e.textContent.trim()&&!/^(img|canvas|input|textarea|video|audio|iframe|use|image|br|hr|stop|path|circle|rect|ellipse|line|polyline|polygon|text|tspan)$/i.test(e.tagName)&&(e.tagName.toLowerCase()==="g"||(()=>{const r=e.getBoundingClientRect();return r.width*r.height===0})())).map(e=>e.id);return parent.postMessage({type:"lt-result",id:d.id,ids},"*")}
+if(d.type==="lt-errors")return parent.postMessage({type:"lt-result",id:d.id,errors:errs.slice(0,10),layout:lay.P,boxes:lay.B,bare,fixed,empty:emptyIds()},"*");
+if(d.type==="lt-empty")return parent.postMessage({type:"lt-result",id:d.id,ids:emptyIds()},"*");
 if(d.type==="lt-boxes")return parent.postMessage({type:"lt-result",id:d.id,errors:errs.slice(0,10),...boxes(),...snap()},"*");
 if(d.type==="lt-count"){let n=-1;try{n=document.querySelectorAll(d.selector).length}catch(_){}return parent.postMessage({type:"lt-result",id:d.id,count:n},"*")}
 if(d.type==="lt-snaps"){const caps=[];/* moments are counted from the start of the page */for(const t of d.times){const w=t-performance.now();if(w>0)await new Promise(r=>setTimeout(r,w));caps.push({...snap(),at:Math.round(performance.now())})}return parent.postMessage({type:"lt-result",id:d.id,errors:errs.slice(0,10),caps},"*")}
@@ -230,7 +233,8 @@ const toUser=(e,cx,cy)=>{if(!isSvg(e))return[cx,cy];const s=e.ownerSVGElement,m=
 let drag=null,busyAt=0;
 /* where the student is working, so the character keeps clear */const busy=(x,y)=>{const t=Date.now();if(t-busyAt<150)return;busyAt=t;try{parent.postMessage({type:"lt-busy",x:Math.round(x),y:Math.round(y)},"*")}catch(_){}};
 addEventListener("input",ev=>{const f=ev.target;if(f&&f.getBoundingClientRect&&/^(INPUT|SELECT|TEXTAREA)$/.test(f.tagName)){const r=f.getBoundingClientRect();busy(r.left+r.width/2,r.top+r.height/2)}});
-addEventListener("pointerdown",ev=>{const e=ev.target.closest&&ev.target.closest("[data-lt-drag]");if(!e)return;ev.preventDefault();
+/* the first handle under the pointer, so a dot or label drawn over a handle doesn't stop the drag; not through a control */const grab=ev=>{for(const z of document.elementsFromPoint(ev.clientX,ev.clientY)){if(/^(INPUT|SELECT|TEXTAREA|BUTTON|A)$/.test(z.tagName))return null;const h=z.closest&&z.closest("[data-lt-drag]");if(h)return h}return ev.target.closest&&ev.target.closest("[data-lt-drag]")};
+addEventListener("pointerdown",ev=>{const e=grab(ev);if(!e)return;ev.preventDefault();
 const[x,y,k]=getPos(e),[ux,uy]=toUser(e,ev.clientX,ev.clientY);drag={e,x,y,k,ux,uy,moved:false,ax:e.getAttribute("data-lt-drag")};busy(ev.clientX,ev.clientY);try{e.setPointerCapture(ev.pointerId)}catch(_){}},true);
 addEventListener("pointermove",ev=>{if(!drag)return;const d=drag,e=d.e,[ux,uy]=toUser(e,ev.clientX,ev.clientY);let x=d.x+(d.ax==="y"?0:ux-d.ux),y=d.y+(d.ax==="x"?0:uy-d.uy);
 const sn=num(e,"data-lt-snap");if(sn){x=Math.round(x/sn)*sn;y=Math.round(y/sn)*sn}
@@ -493,9 +497,18 @@ const fixer = (path) => {
   return { save: (content) => { if (version.get(path) !== v) return; setFile(path, content); readAt.set(path, version.get(path)); } };
 };
 
-async function pageProblems(content, { all = false, fix = false, size = board } = {}) {
+// Layout problems that don't stop the student from reading the page. While a new page with stages
+// still to come hasn't been explained yet, they wait for a later check (the next stage's edit), so the
+// tutor starts explaining instead of polishing in silence.
+const MINOR = /has a line running through it|is drawn over lines or shapes|is hard to read: its colour|is on top of part of the drawing|so it is shown at \d+%/;
+let deferMinor = () => false;
+export function setDeferMinor(fn) { deferMinor = fn; }
+// The page moves things with its own pointer code: those drags never reach the tutor.
+const ownDragCode = (content) => !/data-lt-drag/.test(content) && /addEventListener\(\s*["'](pointerdown|mousedown|touchstart)["']|\bon(pointerdown|mousedown|touchstart)\s*=/i.test(content);
+
+async function pageProblems(content, { all = false, fix = false, size = board, path = null } = {}) {
   try {
-    const { errors, layout = [], boxes = [], bare, fixed = [] } = await inspectPage(content, "lt-errors", { exercise: true, layout: true, fix: !!fix, src: fix ? content : undefined }, size);
+    const { errors, layout = [], boxes = [], bare, fixed = [], empty = [] } = await inspectPage(content, "lt-errors", { exercise: true, layout: true, fix: !!fix, src: fix ? content : undefined }, size);
     let note = "";
     if (fixed.length && fix) {
       const r = applyFixes(content, fixed);
@@ -506,9 +519,15 @@ async function pageProblems(content, { all = false, fix = false, size = board } 
       }
     }
     if (bare) layout.push(...(await legibility(bare, boxes).catch(() => [])).filter((m) => !layout.some((l) => l.startsWith(m.split(" is ")[0]))));
+    if (ownDragCode(content)) layout.push("the page moves things with its own pointerdown/mousedown code, so the student's drags never reach you and the check can't test them: use data-lt-drag on each handle and listen to its lt-move event instead");
+    if (path && !all && empty.length && deferMinor(path)) layout.splice(0, layout.length, ...layout.filter((m) => !MINOR.test(m)));
     let out = note + (errors.length ? `\nThe page has errors when it runs:\n- ${errors.join("\n- ")}` : "");
     const fresh = layout.filter((m) => { const key = m.replace(/ at x \d+, y \d+| by \d+px|\(\d+% of it\)/g, ""); const n = (reported.get(key) ?? 0) + 1; reported.set(key, n); return all || n <= 2; });
     if (fresh.length) out += `\nLayout problems (move or resize things so nothing overlaps or is cut off; positions in board pixels, ${sizeText(size)}):\n- ${fresh.join("\n- ")}`;
+    // Two parts drawn in the same place: often the next state of the same thing (an equation's next
+    // step) drawn over the previous one. The model covered the old state with boxes instead.
+    const pair = fresh.map((m) => / overlaps /.test(m) && [...new Set([...m.matchAll(/in #([\w-]+)/g)].map((x) => x[1]))]).find((ids) => ids && ids.length > 1);
+    if (pair) out += `\nIf one of these is a newer state of the same thing (the next step), don't draw it over the old one or cover the old one with a box: put data-lt-replaces="#${pair[0]}" on the spot of the newer state (#${pair[1]}), which hides the old state when the new one appears, or give each step its own row.`;
     return out;
   } catch (e) {
     return `\nProblem: ${e.message}.`;
@@ -631,7 +650,7 @@ export const tools = {
     sizes.set(path, size);
     setFile(path, content);
     readAt.set(path, version.get(path)); // it knows exactly what it just wrote
-    const problems = await pageProblems(content, { fix: fixer(path), size });
+    const problems = await pageProblems(content, { fix: fixer(path), size, path });
     return { text: `Wrote ${path} (${content.split("\n").length} lines).${problems}`, ok: !problems };
   },
 
@@ -666,7 +685,7 @@ export const tools = {
     const updated = replace_all ? text.split(old_string).join(new_string) : text.replace(old_string, () => new_string);
     setFile(path, updated);
     readAt.set(path, version.get(path)); // it knows its own edit
-    const problems = await pageProblems(updated, { fix: fixer(path), size: paperSize(path) });
+    const problems = await pageProblems(updated, { fix: fixer(path), size: paperSize(path), path });
     return { text: `Edited ${path}.${problems}`, ok: !problems };
   },
 
