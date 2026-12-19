@@ -12,7 +12,7 @@ An always-on AI tutor (a small character on the board) you talk to or type to. I
   - **Don't make the model review its work by habit**; view_file only when necessary.
   - Lessons are **staged** (draw a stage, explain it with point, add the next stage) and the board follows the voice.
   - Voice: **browser voice by default** (owner's choice, 2026-12-13); options: OpenAI `gpt-4o-mini-tts` voices (`gpt-coral`, …; `OPENAI_API_KEY`) and DeepSeek TTS (stella, tide). Same PCM format (16-bit mono 24 kHz). Saved choice key `lt-voice2`.
-  - **Model dropdown (2026-12-19)**: the side panel's "AI model" select (`lt-model`, "model" or "model:effort") sends `model` + `effort` to `/api/chat` (whitelist `MODELS` in chat.js: deepseek-flash, deepseek-v4-pro; Pro is text only, so its renders become a text note). Choreographer stays on flash. Default Flash, thinking off. First test (Pythagoras): Flash 15 steps, $0.0047, 33 s, correct page; Pro 13 steps, $0.014, 51 s, wrong labels and page off the board. `diagnose.cjs --model`.
+  - **Model dropdown (2026-12-19)**: the side panel's "AI model" select (`lt-model`, "model" or "model:effort") sends `model` + `effort` to `/api/chat` (whitelist `MODELS` in chat.js; **only models with vision**, owner's rule, so view_file works: at DeepSeek that is deepseek-flash alone, with thinking off/low/high/max; Pro was tried and removed: text only). Choreographer stays on flash. Default Flash, thinking off. First test (Pythagoras): Flash 15 steps, $0.0047, 33 s, correct page; Pro 13 steps, $0.014, 51 s, wrong labels and page off the board. `diagnose.cjs --model`.
   - Provider is **DeepSeek** (they have no Anthropic key). Testing on another model would hide DeepSeek-specific bugs.
 
 ## Architecture

@@ -7,8 +7,8 @@ import { tokenCost, newInput, recordStep, overLimit, accessOk, validSession } fr
 
 const API_URL = process.env.DEEPSEEK_BASE_URL || "https://api.deepseek.com/chat/completions";
 const MODEL = process.env.MODEL || "deepseek-flash"; // must accept images for view_file
-// Models the student may pick in the app (the default is MODEL). Text-only ones get the renders as a note instead.
-const MODELS = { "deepseek-flash": { images: true }, "deepseek-v4-pro": { images: false } };
+// Models the student may pick in the app (the default is MODEL). Each must see images, for view_file.
+const MODELS = ["deepseek-flash"];
 // Thinking (reasoning before answering): off, low, high or max. The app may ask for another level per request.
 const EFFORTS = ["off", "low", "high", "max"];
 const THINKING = EFFORTS.includes(process.env.THINKING) ? process.env.THINKING : "off";
@@ -187,14 +187,6 @@ const TOOLS = [
 const MAX_BODY = 4_000_000; // Vercel accepts request bodies up to 4.5 MB
 const IMAGE_URL = /^data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+$/;
 
-// A text-only model rejects images: replace each render with a short note.
-function textOnly(messages) {
-  for (const m of messages) {
-    if (m.role !== "user" || !Array.isArray(m.content)) continue;
-    m.content = m.content.map((p) => (p.type === "image_url" ? { type: "text", text: "[a picture of the page was here: this model can't see images; rely on the page check results]" } : p));
-  }
-}
-
 function cleanMessages(list) {
   if (!Array.isArray(list) || list.length > 400) return null;
   const out = [];
@@ -335,8 +327,7 @@ export async function POST(request) {
   try { body = JSON.parse(raw); } catch { return new Response("bad json", { status: 400 }); }
   const messages = cleanMessages(body?.messages);
   const effort = EFFORTS.includes(body?.effort) ? body.effort : THINKING;
-  const model = MODELS[body?.model] ? body.model : MODEL;
-  if (messages && MODELS[model] && !MODELS[model].images) textOnly(messages);
+  const model = MODELS.includes(body?.model) ? body.model : MODEL;
   if (!messages) return new Response("no messages", { status: 400 });
 
   const headers = { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-cache, no-transform", "x-accel-buffering": "no" };
