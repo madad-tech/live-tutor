@@ -139,24 +139,48 @@ DeepSeek's voice supports English, Chinese, Cantonese, Japanese, Korean, Malay, 
 
 ## Deploy on Vercel
 
-1. Go to https://vercel.com/new and import `madad-tech/live-tutor`.
-2. Leave the framework preset as **Other**. No build command is needed.
-3. Under **Environment Variables**, add `DEEPSEEK_API_KEY` with a key from https://platform.deepseek.com/api_keys.
-4. Click **Deploy**, then open the URL in Chrome and allow the microphone.
+The site: `/` landing page, `/pricing`, `/login` (Google sign-in), `/app` (the tutor, signed in only), `/account` (plan, usage, billing, delete account), `/privacy`, `/terms`, `/refunds`, `/admin`.
 
-Optional environment variables:
+1. Go to https://vercel.com/new and import `madad-tech/live-tutor`. Framework preset **Other**, no build command.
+2. **Storage** (required: accounts live there): project → **Storage** → **Create Database** → **Upstash for Redis** (free plan), connect it to the project. Vercel adds `KV_REST_API_URL` and `KV_REST_API_TOKEN`.
+3. **Google sign-in**: in https://console.cloud.google.com create a project → **APIs & Services → OAuth consent screen** (External; app name, support email, your domain, links to `/privacy` and `/terms`; scopes `openid email profile` only; **Publish app**) → **Credentials → Create OAuth client ID → Web application**, authorized JavaScript origins `https://your-domain` (and the `*.vercel.app` URL while testing). Copy the client id.
+4. **Environment variables** (Settings → Environment Variables), then redeploy:
 
-| Name | Default | What it does |
+| Name | Required | What it does |
 |---|---|---|
-| `MODEL` | `deepseek-chat` | DeepSeek model to use. It must accept images, or `view_file` can't work |
-| `MOCK` | (unset) | `1` plays a canned demo without calling the API: an interactive right triangle you can drag, with an answer box, and canned reactions to what you do |
-| `ADMIN_PASSWORD` | (unset) | Password for the admin page at `/admin`. Without it the admin page is off |
-| `OPENAI_API_KEY` | (unset) | Turns on the OpenAI voices (Coral, Nova, …). Without it they fall back to the browser's voice |
-| `OPENAI_TTS_MODEL` | `gpt-4o-mini-tts` | OpenAI speech model |
-| `DAILY_LIMIT_USD` | (unset) | Spending limit per day (UTC), AI and voice together, e.g. `2`. Once it's reached, the tutor answers that it's out of budget until tomorrow and the voice falls back to the browser's free voice. Needs the storage below |
-| `ACCESS_CODE` | (unset) | If set, the app asks for this code once (it's kept in the browser) and refuses requests without it. Without it, anyone with the link can use your DeepSeek account |
+| `DEEPSEEK_API_KEY` | yes | https://platform.deepseek.com/api_keys |
+| `GOOGLE_CLIENT_ID` | yes | the OAuth client id from step 3 |
+| `SESSION_SECRET` | yes | a long random string (e.g. `openssl rand -hex 32`); signs the session cookie |
+| `ADMIN_PASSWORD` | no | turns on `/admin` |
+| `DAILY_LIMIT_USD` | recommended | overall spending stop per day (AI + voice, all users) |
+| `FREE_POOL_DAILY_USD` | recommended | what all free users together may spend per day; paid users go on |
+| `FREE_DAILY_USD` | no | free allowance per user per day, default `0.03` (≈ 3 lessons) |
+| `WELCOME_CREDIT_USD` | no | one-time credit at sign-up, default `0.10` (≈ 10 lessons) |
+| `PLUS_MONTHLY_USD`, `PRO_MONTHLY_USD` | no | monthly allowances, default `3` and `8` |
+| `OVERDRAFT_USD` | no | how far a reply already started may go past the allowance, default `0.03` |
+| `RATE_CHAT_PER_MIN`, `RATE_TTS_PER_MIN`, `RATE_CHOREO_PER_MIN` | no | per-user request limits, default 40 / 120 / 30 |
+| `SIGNUPS_PER_IP_DAY` | no | new accounts per IP per day that get the welcome credit, default 3 |
+| `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET` | no | Cloudflare Turnstile bot check on sign-in |
+| `MAX_TOKENS` | no | output cap per AI request, default 16000 |
+| `OPENAI_API_KEY`, `OPENAI_TTS_MODEL` | no | OpenAI voices (paid plans) |
+| `MODEL`, `THINKING`, `MOCK` | no | as before |
+| `BILLING_PROVIDER` | for payments | `stripe` (`paddle` and `lemonsqueezy` are not implemented yet); unset = "payments coming soon" |
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | for payments | from the Stripe dashboard |
+| `BILLING_PRICE_PLUS`, `BILLING_PRICE_PRO` | for payments | the `price_…` ids of the two monthly prices |
+| `APP_URL` | no | `https://your-domain`, for checkout return links |
 
-Each push to `main` redeploys automatically.
+5. **Payments (Stripe)**:
+   1. Products: "Live Tutor Plus" $7/month and "Live Tutor Pro" $15/month, recurring. Copy the price ids.
+   2. Developers → Webhooks → endpoint `https://your-domain/api/billing-webhook` with the events `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`, `invoice.payment_failed`. Copy the signing secret.
+   3. Settings → Billing → Customer portal: allow updating the card, invoices, cancelling (at period end) and switching between the two prices; return link `https://your-domain/account`.
+   4. Test in test mode with card `4242 4242 4242 4242`, then repeat in live mode with the live keys.
+6. **Before launch**: fill every `[PLACEHOLDER: …]` in `privacy.html`, `terms.html`, `refunds.html` and the page footers (company, address, contact, dates; have a lawyer check them), and replace `YOUR-DOMAIN` in `index.html`, `pricing.html`, the legal pages, `robots.txt` and `sitemap.xml`. Vercel's free Hobby plan is for non-commercial use: switch to Pro before taking payments.
+
+Each push to the production branch redeploys automatically.
+
+**Plans and allowances.** Defined once in `api/_plans.js` (shown by `/api/plans`). Allowances are in US$ of real AI + voice cost, which the server measures on every request; people see them as lessons (≈ $0.01 each). Free: welcome credit, then a daily allowance, browser voice only. Plus/Pro: monthly allowance from the billing period's start, natural voices. A new question is refused when the allowance is used up (the tutor says so and the app shows an Upgrade banner); a reply already started may finish within `OVERDRAFT_USD`.
+
+**Lessons and memory.** Lessons are saved to the account (📚 in the board bar: list, open, delete; free keeps 20, paid 500). The tutor keeps short notes about the student (name, level, goals, topics, mistakes; at most 600 characters), updated with one cheap request at the end of a lesson and given to the tutor at the start of the next one. The student can see and erase them in the 📚 panel.
 
 ## Admin page
 
@@ -180,7 +204,7 @@ Needs Node 20+. There are no dependencies to install.
 DEEPSEEK_API_KEY=your-key npm run dev
 ```
 
-Open http://localhost:3000. To try the UI without a key, run `npm run mock`.
+Open http://localhost:3000 and use the dev sign-in on `/login` (any email; the dev server turns it on with `DEV_LOGIN=1` and keeps accounts in memory). To try the UI without a key, run `npm run mock`.
 
 ## Tips
 

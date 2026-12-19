@@ -83,7 +83,7 @@ async function run(browser, name, turns) {
     const heard = tr.filter((e) => e.ev === "item" && e.text).map((e) => e.text);
     out.push({ firstSay: firstSay && (firstSay - t0t) / 1000, silence: gaps.reduce((a, g) => a + g[1], 0), gaps, boardSwaps: boards.filter((b) => !b.live).length, liveFrames: boards.filter((b) => b.live).length, q, firstText, workDone, total: Date.now() - t0 - 2000, cost: await p.$$eval(".msg.cost", (e) => e.at(-1)?.textContent), said: (await p.$$eval(".msg.tutor", (e) => e.at(-1).textContent)).slice(0, 300), heard, repeats: repeatsIn(heard) });
   }
-  const id = await p.evaluate(() => JSON.parse(localStorage.getItem("lt-lesson")).id);
+  const id = await p.evaluate(() => { const k = Object.keys(localStorage).find((k) => k.startsWith("lt-lesson")); return JSON.parse(localStorage.getItem(k)).id; });
   // What the automatic checks still find in the final papers (script errors, overlaps, cut-off text).
   const left = await p.evaluate(async () => { const m = await import("/papers.js"); const o = {}; for (const f of m.listFiles()) o[f] = await m.checkPaper(f); return o; });
   const board = await p.evaluate(async () => { const m = await import("/papers.js"); return m.listFiles().map((f) => f + " " + m.paperSize(f).w + "x" + m.paperSize(f).h).join(", "); });

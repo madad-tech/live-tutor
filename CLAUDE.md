@@ -27,6 +27,16 @@ An always-on AI tutor (a small character on the board) you talk to or type to. I
 - `api/_lib.js`: prices (single source), storage (Upstash Redis REST, or in-memory when `LT_DEV=1`, which the dev server sets), recording, daily limit (`DAILY_LIMIT_USD`), access code (`ACCESS_CODE`). Files starting with `_` in `api/` are not endpoints.
 - `scripts/dev-server.mjs`: local server only (excluded by `.vercelignore`). **Never put a server file at the repo root**: Vercel detected a root `server.mjs` as the app and every page failed.
 
+## Accounts, plans, payments (branch `claude/determined-brown-xky7c3`, 2026-12-19)
+
+Production layer, not on `main` yet. Setup steps and env vars: README "Deploy on Vercel".
+- Pages: `/` landing (`index.html` + `assets/site.js|site.css`), `/pricing`, `/login`, `/app` (the tutor: `app.html`, was `index.html`), `/account`, legal pages (`[PLACEHOLDER: …]` and `YOUR-DOMAIN` to fill), `404.html`.
+- `api/_auth.js`: Google ID token checked against Google's keys (Web Crypto, no deps), signed HttpOnly cookie `lt_s` (`SESSION_SECRET`), users `lt:user:<uid>` (uid `g_<sub>`). Every paid endpoint calls `requireUser` (401 otherwise; replaced `ACCESS_CODE`). Local: dev server sets `DEV_LOGIN=1` (dev sign-in with any email: `POST /api/login {dev}`); `AUTH=off` makes everyone `dev_local`. `diagnose.cjs` signs in by itself.
+- `api/_plans.js` (single source of plans) + `api/_usage.js`: allowances in US$ of measured cost (welcome credit, then free daily / paid monthly from `periodStart`), `charge` after every chat/tts/choreo step, new student turns refused when empty (event `{"lt":{"limit":…}}`, banner in the app), replies in progress finish within `OVERDRAFT_USD`, per-user rate limits, free pool cap, sign-ups per IP, Turnstile hook. Free plan: browser voice only (tts 402). `max_tokens` 16000 (largest real output seen 4.2k).
+- `api/_billing.js`: Stripe via plain fetch (checkout, portal, signed + idempotent webhook `api/billing-webhook.js`; only the webhook changes `plan`/`periodStart`). Paddle / Lemon Squeezy: interface only. `api/account.js` deletes all of a user's keys.
+- `api/lessons.js` (`lt:lessons:<uid>`, `lt:lesson:<uid>:<id>`, `lt:lessonmeta:<uid>`): lessons saved to the account (📚 panel); localStorage lesson key is per user (`lt-lesson:<uid>`). `api/memory.js` (`lt:memory:<uid>`): short notes about the student, given as `[About this student (from earlier lessons): …]` in a new lesson's first user message, **never in the system prompt** (cache). A notes update costs ~$0.0001.
+- The dev server routes any `/api/<name>` to `api/<name>.js` (GET/POST/PUT/DELETE exports).
+
 ## DeepSeek facts (checked)
 
 - OpenAI-compatible `https://api.deepseek.com/chat/completions`. `deepseek-chat` is served by **deepseek-flash** (DeepSeek-V4.1-Flash, text + images). `deepseek-v4-pro` is text only.
