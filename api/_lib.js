@@ -44,10 +44,12 @@ export const OPENAI_VOICE_PRICE = 0.17;
 // ElevenLabs Flash/Turbo: $0.04 per 1,000 characters on the pay-as-you-go API (0.5 credit per character).
 // A subscription's credits can cost more or less per character: set ELEVENLABS_PRICE (US$ per 10k) to match.
 export const ELEVEN_VOICE_PRICE = Number(process.env.ELEVENLABS_PRICE) || 0.4;
+// Eleven v3 (the voices that act tags such as "[excited]"): $0.08 per 1,000 characters (1 credit each).
+export const ELEVEN_V3_PRICE = Number(process.env.ELEVENLABS_V3_PRICE) || 0.8;
 
 export function voiceCost(text, provider = "deepseek") {
   const chars = [...text].reduce((n, c) => n + (provider === "deepseek" && /[㐀-鿿豈-﫿]/.test(c) ? 2 : 1), 0);
-  const price = provider === "openai" ? OPENAI_VOICE_PRICE : provider === "elevenlabs" ? ELEVEN_VOICE_PRICE : VOICE_PRICE;
+  const price = provider === "openai" ? OPENAI_VOICE_PRICE : provider === "elevenlabs" ? ELEVEN_VOICE_PRICE : provider === "elevenlabs-v3" ? ELEVEN_V3_PRICE : VOICE_PRICE;
   return { chars, usd: (chars / 10000) * price };
 }
 

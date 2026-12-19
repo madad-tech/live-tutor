@@ -616,7 +616,7 @@ const sentenceMs = (text) => Math.max(1200, text.length * (deepseekVoice() ? 62 
 
 // A sentence starts: the plan's steps for it, or the default move to what it points at.
 function chSentence(item, box, { replaying = false } = {}) {
-  const dur = sentenceMs(item.text);
+  const dur = item.buf ? item.buf.duration * 1000 : sentenceMs(item.text);
   const c = item.ch;
   let steps = [];
   if (c) {
@@ -734,10 +734,13 @@ async function fetchVoice(text, signal) {
   }
 }
 
+const voiceText = (item) => (tagVoice() && item.say) || item.text;
+
 function prefetchVoices() {
   if (!deepseekVoice()) return;
-  for (const item of speechQueue.slice(0, 3)) {
-    if (item.text && !item.audio) item.audio = fetchVoice(item.text, speechAbort.signal);
+  // Eleven v3 allows only 2 requests at once on the free plan: one sentence ahead for those voices.
+  for (const item of speechQueue.slice(0, tagVoice() ? 1 : 3)) {
+    if (item.text && !item.audio) item.audio = fetchVoice(voiceText(item), speechAbort.signal);
   }
 }
 
@@ -773,7 +776,7 @@ function playBuffer(buf, text, signal) {
 async function speak(item, signal, minMs = 0) {
   if (signal.aborted) return;
   if (item.text && (item.audio || deepseekVoice())) {
-    item.audio ??= fetchVoice(item.text, speechAbort.signal); // kept for replay
+    item.audio ??= fetchVoice(voiceText(item), speechAbort.signal); // kept for replay
     const buf = await item.audio;
     if (signal.aborted) return;
     if (buf) return playBuffer(buf, item.text, signal);
@@ -866,13 +869,22 @@ function saidBefore(t, text) {
   return null;
 }
 
+// Voice tags ("[excited] You got it!"): ElevenLabs v3 voices act them; they are removed from
+// everything else (subtitles, chat, the other voices, repeat and echo checks).
+const VOICE_TAG = /\[(excited|curious|warm|whispers|laughs|chuckles|thoughtful|encouraging|surprised|happy|playful|gentle|serious|sighs)\]\s*/gi;
+const stripTags = (s) => String(s).replace(VOICE_TAG, "");
+const tagVoice = () => /^el-/.test(voiceSel.value); // the voices that act tags (ElevenLabs v3)
+function showText(bubble) { const v = stripTags(bubble.textContent); if (v !== bubble.textContent) bubble.textContent = v; }
+
 function sayLater(t, text, point = null) {
-  text = text.replace(/[*_`#>]+/g, "").trim();
+  const raw = text.replace(/[*_`#>]+/g, "").trim();
+  text = stripTags(raw).trim();
   if (!text && !point) return;
   if (t && !point && saidBefore(t, text)) return; // said a moment ago: not again
   if (t?.closing && !point) return; // after the closing sentence: talk about fixes isn't for the student
   if (t && text) (t.said ??= []).push({ text, words: meaningWords(text) });
   const item = { text, point };
+  if (raw !== text) item.say = raw; // with its voice tags, for the voices that act them
   chAttach(t, item);
   speechQueue.push(item);
   prefetchVoices();
@@ -895,17 +907,25 @@ function runSpeech() {
       if (item.scene == null) { item.scene = scenes.length; scenes.push({ item, board: boardSnapshot() }); }
       cursor = item.scene;
       trace("item", { text: item.text.slice(0, 200) }); // what the student hears, for tests
-      setSubtitle(item.text);
       updatePlayer();
       const ctl = new AbortController();
       const stop = () => ctl.abort();
       signal.addEventListener("abort", stop, { once: true });
       currentLive = { item, ctl };
       pointing = !!item.point;
-      const box = item.point ? await showPoint(item.point) : null;
-      if (!ctl.signal.aborted && !signal.aborted) chSentence(item, box);
-      updateStatus();
-      if (!ctl.signal.aborted) await speak(item, ctl.signal, item.point ? Math.max(1800, item.text.length * 55) : 0);
+      // The sentence's audio first (usually fetched already): the subtitle, the point and the
+      // character's move start with the voice, and the move lasts as long as the audio really does.
+      if (item.text && (item.audio || deepseekVoice())) {
+        item.audio ??= fetchVoice(voiceText(item), speechAbort.signal);
+        item.buf = await item.audio;
+      }
+      if (!ctl.signal.aborted && !signal.aborted) {
+        setSubtitle(item.text);
+        const box = item.point ? await showPoint(item.point) : null;
+        if (!ctl.signal.aborted && !signal.aborted) chSentence(item, box);
+        updateStatus();
+        if (!ctl.signal.aborted) await speak(item, ctl.signal, item.point ? Math.max(1800, item.text.length * 55) : 0);
+      }
       signal.removeEventListener("abort", stop);
       currentLive = null;
       // Interrupted by going back to an earlier scene: it plays again when the replay reaches it.
@@ -1212,10 +1232,11 @@ async function pointTool(t, args) {
     target = { selector };
   } else return { text: "Error: give a CSS selector, or a region {x, y, width, height} in the ${paperSize(path).w} x ${paperSize(path).h} page." };
   if (turn !== t) return { text: "Not run: the user interrupted." };
-  const again = saidBefore(t, say);
+  const again = saidBefore(t, stripTags(say));
   if (again) return { text: `Not said: the student heard this a moment ago ("${again.slice(0, 90)}"). Never say the same thing twice: say only what's new, or nothing.`, ok: true };
   t.bubble ??= addMsg("tutor");
   t.bubble.textContent += (t.bubble.textContent ? " " : "") + say.trim();
+  showText(t.bubble);
   logEl.scrollTop = logEl.scrollHeight;
   sayLater(t, say, { path, content: getFile(path), size: paperSize(path), effect, label: typeof label === "string" ? label.slice(0, 60) : undefined, ...target });
   t.pointed.add(path);
@@ -1297,6 +1318,7 @@ async function streamStep(t) {
           t.bubble ??= addMsg("tutor");
           if (msg.content.length === fresh.length && t.bubble.textContent) t.bubble.textContent += " ";
           t.bubble.textContent += fresh;
+          showText(t.bubble);
           logEl.scrollTop = logEl.scrollHeight;
           feedSpeech(t, fresh);
         }
@@ -1334,6 +1356,7 @@ async function streamStep(t) {
     const rest = msg.content.slice(msg.shown ?? 0);
     t.bubble ??= addMsg("tutor");
     t.bubble.textContent += rest;
+    showText(t.bubble);
     feedSpeech(t, rest);
   }
   clearTimeout(watchdog);

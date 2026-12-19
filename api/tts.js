@@ -11,10 +11,15 @@ const OPENAI_URL = "https://api.openai.com/v1/audio/speech";
 const OPENAI_MODEL = process.env.OPENAI_TTS_MODEL || "gpt-4o-mini-tts";
 const OPENAI_VOICES = ["coral", "nova", "sage", "ash", "verse", "alloy"];
 const OPENAI_STYLE = "A warm, clear, encouraging tutor speaking to a student. Natural pace, friendly.";
-// ElevenLabs (Flash v2.5: first audio ~0.3 s, 32 languages incl. French/Spanish/German), chosen as
-// "el-<name>". Needs ELEVENLABS_API_KEY. Default (premade) voices only: a free account can't use library voices.
+// ElevenLabs, needs ELEVENLABS_API_KEY. "el-<name>": Eleven v3, which acts voice tags such as
+// "[excited]" (first audio ~0.6 s, $0.08/1k characters); "elf-<name>": Flash v2.5, fast and half the
+// price, which would read tags aloud, so they are removed. Both speak French/Spanish/German.
+// Default (premade) voices only: a free account can't use library voices.
 const ELEVEN_URL = "https://api.elevenlabs.io/v1/text-to-speech";
-const ELEVEN_MODEL = process.env.ELEVENLABS_MODEL || "eleven_flash_v2_5";
+const ELEVEN_V3 = process.env.ELEVENLABS_V3_MODEL || "eleven_v3";
+const ELEVEN_FAST = process.env.ELEVENLABS_MODEL || "eleven_flash_v2_5";
+// Same list as VOICE_TAG in public/app.js.
+const VOICE_TAG = /\[(excited|curious|warm|whispers|laughs|chuckles|thoughtful|encouraging|surprised|happy|playful|gentle|serious|sighs)\]\s*/gi;
 const ELEVEN_VOICES = {
   sarah: "EXAVITQu4vr4xnSDxMaL", jessica: "cgSgspJ2msm6clMCkdW9", alice: "Xb7hH8MSUJpSbSDYk0k2",
   lily: "pFZP5JQG7iQjIQuC4Bku", brian: "nPczCjzI2devNBz1zQrb", will: "bIHbv24MWmeRgasZH58o",
@@ -22,12 +27,12 @@ const ELEVEN_VOICES = {
 // ElevenLabs limits requests running at once (4 on the free plan, more on paid ones); the app fetches
 // up to 3 sentences ahead per student. A 429 is retried twice after a short wait, so one sentence
 // doesn't switch to the browser's voice.
-async function elevenFetch(voiceId, text, signal) {
+async function elevenFetch(voiceId, text, model, signal) {
   for (let attempt = 0; ; attempt++) {
     const res = await fetch(`${ELEVEN_URL}/${voiceId}/stream?output_format=pcm_24000`, {
       method: "POST",
       headers: { "content-type": "application/json", "xi-api-key": process.env.ELEVENLABS_API_KEY },
-      body: JSON.stringify({ text, model_id: ELEVEN_MODEL }),
+      body: JSON.stringify({ text, model_id: model }),
       signal,
     });
     if (res.status !== 429 || attempt >= 2) return res;
@@ -42,15 +47,19 @@ export async function POST(request) {
   if (process.env.MOCK === "1") return new Response("no voice in mock mode", { status: 501 });
   let body;
   try { body = JSON.parse(await request.text()); } catch { return new Response("bad json", { status: 400 }); }
-  const text = typeof body?.text === "string" ? body.text.trim() : "";
+  const asked = typeof body?.voice === "string" ? body.voice : "";
+  const v3 = asked.startsWith("el-") && Object.hasOwn(ELEVEN_VOICES, asked.slice(3));
+  // Only Eleven v3 acts voice tags: the others would read them out.
+  let text = typeof body?.text === "string" ? body.text.trim() : "";
+  if (!v3) text = text.replace(VOICE_TAG, "").trim();
   if (!text || text.length > MAX_TEXT) return new Response("text must be 1 to 1000 characters", { status: 400 });
-  const asked = typeof body.voice === "string" ? body.voice : "";
   const openai = asked.startsWith("gpt-") && OPENAI_VOICES.includes(asked.slice(4));
-  const eleven = asked.startsWith("el-") && Object.hasOwn(ELEVEN_VOICES, asked.slice(3));
+  const elName = asked.replace(/^elf?-/, "");
+  const eleven = /^elf?-/.test(asked) && Object.hasOwn(ELEVEN_VOICES, elName);
   if (openai && !process.env.OPENAI_API_KEY) return new Response("no OpenAI key on the server", { status: 501 });
   if (eleven && !process.env.ELEVENLABS_API_KEY) return new Response("no ElevenLabs key on the server", { status: 501 });
-  const provider = openai ? "openai" : eleven ? "elevenlabs" : "deepseek";
-  const voice = openai ? asked.slice(4) : eleven ? ELEVEN_VOICES[asked.slice(3)] : VOICES.includes(asked) ? asked : "stella";
+  const provider = openai ? "openai" : eleven ? (v3 ? "elevenlabs-v3" : "elevenlabs") : "deepseek";
+  const voice = openai ? asked.slice(4) : eleven ? ELEVEN_VOICES[elName] : VOICES.includes(asked) ? asked : "stella";
   // Over the daily limit, the app falls back to the browser's free voice.
   if (await overLimit()) return new Response("daily limit reached", { status: 429 });
 
@@ -60,7 +69,7 @@ export async function POST(request) {
   try {
     // All give raw 16-bit mono PCM at 24 kHz.
     res = eleven
-      ? await elevenFetch(voice, text, upstream.signal)
+      ? await elevenFetch(voice, text, v3 ? ELEVEN_V3 : ELEVEN_FAST, upstream.signal)
       : openai
       ? await fetch(OPENAI_URL, {
           method: "POST",
