@@ -1,7 +1,7 @@
 // Run real tutoring sessions in a headless browser and report what happened in each step.
 // Needs the dev server running with ADMIN_PASSWORD set (the report is read from /api/admin).
 //
-//   node scripts/test/diagnose.cjs [sessions.json] [--port 3200] [--password adminpw] [--voice] [--out dir] [--device laptop|phone|phone-land|tablet]
+//   node scripts/test/diagnose.cjs [sessions.json] [--port 3200] [--password adminpw] [--voice] [--out dir] [--device laptop|phone|phone-land|tablet] [--model deepseek-v4-pro:low]
 //
 // sessions.json: { "name": ["first message", "follow-up", ...], ... }. Without it, a default set runs.
 // Writes results.json and board screenshots (<name>-t<turn>-end.png, -p<n>.png while pointing) to --out.
@@ -18,6 +18,8 @@ const OUT = opt("--out", ".");
 const VOICE = args.includes("--voice") ? (args[args.indexOf("--voice") + 1]?.startsWith("--") || !args[args.indexOf("--voice") + 1] || args[args.indexOf("--voice") + 1].endsWith(".json") ? "app" : args[args.indexOf("--voice") + 1]) : null;
 // --device: the screen to test on (the board takes its shape). Names are Playwright devices except laptop.
 const DEVICE = opt("--device", "laptop");
+// --model: the AI model picked in the app's dropdown ("model" or "model:effort").
+const MODEL = opt("--model", null);
 const DEVICES = { laptop: { viewport: { width: 1400, height: 800 } }, phone: "iPhone 13", "phone-land": "iPhone 13 landscape", tablet: "iPad (gen 7)" };
 const file = args.find((a) => a.endsWith(".json"));
 const SESSIONS = file ? JSON.parse(fs.readFileSync(file, "utf8")) : {
@@ -36,6 +38,8 @@ async function run(browser, name, turns) {
   const p = await browser.newPage(typeof dev === "string" ? require("playwright").devices[dev] : dev);
   const errs = [];
   p.on("pageerror", (e) => errs.push(e.message + " @ " + String(e.stack ?? "").split("\n").slice(1, 3).map((l) => l.trim()).join(" < ")));
+  // Top page only: the papers' sandboxed frames have no localStorage (it would throw a page error there).
+  if (MODEL) await p.addInitScript((m) => { if (window === window.top) localStorage.setItem("lt-model", m); }, MODEL);
   await p.goto(`http://localhost:${PORT}/`);
   if (!VOICE) await p.uncheck("#voiceOut");
   else if (VOICE !== "app") await p.selectOption("#voice", VOICE);

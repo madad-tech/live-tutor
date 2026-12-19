@@ -6,8 +6,19 @@
 // Per 1M tokens at peak time; off-peak is half price.
 // Peak: 01:00-04:00 and 06:00-10:00 UTC, Monday to Friday.
 export const PRICES = {
-  "deepseek-flash": { hit: 0.006, miss: 0.3, out: 1.2 },
-  "deepseek-v4-pro": { hit: 0.044, miss: 1.32, out: 3.96 },
+  "deepseek-flash": { hit: 0.006, miss: 0.3, out: 1.2, offPeak: true },
+  "deepseek-v4-pro": { hit: 0.044, miss: 1.32, out: 3.96, offPeak: true },
+  // OpenAI standard tier (from price aggregators, 2026-12; check platform.openai.com/pricing).
+  "gpt-6-luna": { hit: 0.01, miss: 0.1, out: 0.5 },
+  "gpt-5.6-luna": { hit: 0.02, miss: 0.2, out: 1.2 },
+  "gpt-4.1-mini": { hit: 0.1, miss: 0.4, out: 1.6 },
+  "gpt-5.4-mini": { hit: 0.075, miss: 0.75, out: 4.5 },
+  "gpt-5.5": { hit: 0.5, miss: 5, out: 30 },
+  // Alibaba Token Plan: paid by the monthly plan, not per token.
+  "qwen4-max": { hit: 0, miss: 0, out: 0, plan: true },
+  "qwen3.7-plus": { hit: 0, miss: 0, out: 0, plan: true },
+  "qwen3.6-flash": { hit: 0, miss: 0, out: 0, plan: true },
+  // Gemini models have no price here yet: their cost shows as $0.
 };
 // Text-to-speech per 10,000 characters (limited-time price; list price $0.45). Chinese counts 2.
 export const VOICE_PRICE = 0.225;
@@ -22,7 +33,7 @@ export function tokenCost(model, u) {
   const miss = u?.prompt_cache_miss_tokens ?? Math.max(0, (u?.prompt_tokens ?? 0) - hit);
   const out = u?.completion_tokens ?? 0;
   const p = PRICES[model] ?? PRICES[Object.keys(PRICES).find((k) => model?.startsWith(k))];
-  const usd = p ? ((hit * p.hit + miss * p.miss + out * p.out) / 1e6) * (isPeak() ? 1 : 0.5) : 0;
+  const usd = p ? ((hit * p.hit + miss * p.miss + out * p.out) / 1e6) * (p.offPeak && !isPeak() ? 0.5 : 1) : 0;
   return { hit, miss, out, usd, known: !!p };
 }
 
