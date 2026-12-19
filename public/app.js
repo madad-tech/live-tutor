@@ -95,8 +95,24 @@ function showCost(t) {
   const input = s.hit + s.miss;
   addMsg("cost", `${s.steps} step${s.steps > 1 ? "s" : ""} · ${fmtTok(input)} in (${fmtTok(s.hit)} cached) · ${fmtTok(s.out)} out · ${fmtUsd(s.usd)}`);
 }
-costTotalEl.addEventListener("click", () => {
-  if (!confirm("Reset the total cost to zero?")) return;
+// A small in-page confirm (the browser's confirm() looks dated and blocks test tools). Resolves true/false.
+function askSure(text, yes = "OK") {
+  return new Promise((done) => {
+    const box = document.createElement("div");
+    box.className = "lt-confirm";
+    box.innerHTML = `<div role="alertdialog" aria-modal="true"><p></p><div><button type="button" data-no>Cancel</button><button type="button" data-yes></button></div></div>`;
+    box.querySelector("p").textContent = text;
+    box.querySelector("[data-yes]").textContent = yes;
+    const end = (v) => { box.remove(); document.removeEventListener("keydown", key, true); done(v); };
+    const key = (e) => { if (e.key === "Escape") { e.stopPropagation(); end(false); } else if (e.key === "Enter") { e.preventDefault(); end(true); } };
+    box.addEventListener("click", (e) => { if (e.target === box || e.target.matches("[data-no]")) end(false); else if (e.target.matches("[data-yes]")) end(true); });
+    document.addEventListener("keydown", key, true);
+    document.body.append(box);
+    box.querySelector("[data-yes]").focus();
+  });
+}
+costTotalEl.addEventListener("click", async () => {
+  if (!(await askSure("Reset the total cost to zero?", "Reset"))) return;
   costTotal = { usd: 0, tokens: 0, voice: 0 };
   saveCost();
 });
@@ -1591,7 +1607,7 @@ function clearLesson() {
 }
 
 $("newLesson").addEventListener("click", async () => {
-  if (history.length && !confirm("Start a new lesson? This one stays in My lessons (📚).")) return;
+  if (history.length && !(await askSure("Start a new lesson? This one stays in My lessons (📚).", "New lesson"))) return;
   interrupt();
   await endLesson(); // saved to the account, and the tutor's notes about the student updated
   clearLesson();
@@ -1787,7 +1803,7 @@ async function openLesson(id) {
   closeLessons();
 }
 async function deleteLesson(id, title) {
-  if (!confirm(`Delete “${title}”? This can't be undone.`)) return;
+  if (!(await askSure(`Delete “${title}”? This can't be undone.`, "Delete"))) return;
   await saving;
   const r = await fetch(`/api/lessons?id=${encodeURIComponent(id)}`, { method: "DELETE" }).catch(() => null);
   if (!r?.ok) return lessonsNote("Couldn't delete it.");
@@ -1810,7 +1826,7 @@ $("lessonsClose").addEventListener("click", closeLessons);
 lessonsPanel.addEventListener("click", (e) => { if (e.target === lessonsPanel) closeLessons(); });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !lessonsPanel.hidden) closeLessons(); });
 $("memForget").addEventListener("click", async () => {
-  if (!confirm("Forget everything the tutor remembers about you?")) return;
+  if (!(await askSure("Forget everything the tutor remembers about you?", "Forget"))) return;
   const r = await fetch("/api/memory", { method: "DELETE" }).catch(() => null);
   if (r?.ok) { memoryNotes = ""; renderMemory(); }
 });
@@ -1875,7 +1891,7 @@ async function ask(userText, { auto = false } = {}) {
   // A new lesson's first message: what the tutor remembers about the student, as a note (the system prompt stays the same for everyone).
   if (!auto && !history.some((m) => m.role === "user")) {
     const notes = await notesForNewLesson();
-    if (notes) content = `[About this student (from earlier lessons): ${notes.replace(/\s*\n\s*/g, "; ")}]\n` + content;
+    if (notes) content = `[About this student (from earlier lessons): ${notes.replace(/\s*\n\s*/g, "; ")}. Greet them by name if you know it. Only what is listed here was covered before: don't say they already know anything else.]\n` + content;
   }
   if (note !== lastBoardNote()) content = note + "\n" + content;
   setToldSize(getBoardSize()); // new papers in this reply get the size the AI was just told

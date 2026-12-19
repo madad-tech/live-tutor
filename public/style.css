@@ -164,3 +164,11 @@ body.embed main { padding: 8px; gap: 8px; }
 #limitBanner a[hidden] { display: none; }
 body.guest #newLesson, body.guest #lessonsBtn { display: none !important; }
 body.guest #costTotal, body.guest .msg.cost { display: none !important; }
+
+/* In-page confirm (askSure in app.js) */
+.lt-confirm { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; background: rgba(15, 20, 30, .45); }
+.lt-confirm > div { background: #fff; color: #1a1f2b; border-radius: 12px; padding: 20px 22px 16px; max-width: min(380px, 90vw); box-shadow: 0 12px 40px rgba(0,0,0,.25); font: 15px/1.45 system-ui, sans-serif; }
+.lt-confirm p { margin: 0 0 16px; }
+.lt-confirm > div > div { display: flex; justify-content: flex-end; gap: 8px; }
+.lt-confirm button { border: 1px solid #c9cfdb; background: #f4f6fa; color: inherit; border-radius: 8px; padding: 7px 14px; font: inherit; cursor: pointer; }
+.lt-confirm button[data-yes] { background: #2f6fed; border-color: #2f6fed; color: #fff; }
