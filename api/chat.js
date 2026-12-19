@@ -7,6 +7,8 @@ import { tokenCost, newInput, recordStep, overLimit, accessOk, validSession } fr
 
 const API_URL = process.env.DEEPSEEK_BASE_URL || "https://api.deepseek.com/chat/completions";
 const MODEL = process.env.MODEL || "deepseek-flash"; // must accept images for view_file
+// Models the student may pick in the app (the default is MODEL). Text-only ones get the renders as a note instead.
+const MODELS = { "deepseek-flash": { images: true }, "deepseek-v4-pro": { images: false } };
 // Thinking (reasoning before answering): off, low, high or max. The app may ask for another level per request.
 const EFFORTS = ["off", "low", "high", "max"];
 const THINKING = EFFORTS.includes(process.env.THINKING) ? process.env.THINKING : "off";
@@ -185,6 +187,14 @@ const TOOLS = [
 const MAX_BODY = 4_000_000; // Vercel accepts request bodies up to 4.5 MB
 const IMAGE_URL = /^data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+$/;
 
+// A text-only model rejects images: replace each render with a short note.
+function textOnly(messages) {
+  for (const m of messages) {
+    if (m.role !== "user" || !Array.isArray(m.content)) continue;
+    m.content = m.content.map((p) => (p.type === "image_url" ? { type: "text", text: "[a picture of the page was here: this model can't see images; rely on the page check results]" } : p));
+  }
+}
+
 function cleanMessages(list) {
   if (!Array.isArray(list) || list.length > 400) return null;
   const out = [];
@@ -325,6 +335,8 @@ export async function POST(request) {
   try { body = JSON.parse(raw); } catch { return new Response("bad json", { status: 400 }); }
   const messages = cleanMessages(body?.messages);
   const effort = EFFORTS.includes(body?.effort) ? body.effort : THINKING;
+  const model = MODELS[body?.model] ? body.model : MODEL;
+  if (messages && MODELS[model] && !MODELS[model].images) textOnly(messages);
   if (!messages) return new Response("no messages", { status: 400 });
 
   const headers = { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-cache, no-transform", "x-accel-buffering": "no" };
@@ -333,7 +345,7 @@ export async function POST(request) {
   const started = Date.now();
   // Everything about this step goes to the admin page (when storage is set up).
   const record = (step) =>
-    recordStep(session, { t: started, ms: Date.now() - started, model: MODEL, effort, input: newInput(messages), ...step }, country).catch((e) => console.error("record:", e.message));
+    recordStep(session, { t: started, ms: Date.now() - started, model, effort, input: newInput(messages), ...step }, country).catch((e) => console.error("record:", e.message));
 
   if (await overLimit()) {
     const say = "Today's spending limit for this app has been reached. Please come back tomorrow.";
@@ -352,7 +364,7 @@ export async function POST(request) {
         await new Promise((r) => setTimeout(r, 15));
       },
     });
-    return relay(mock, new AbortController(), record, started, headers);
+    return relay(mock, new AbortController(), record, started, headers, model);
   }
 
   const upstream = new AbortController();
@@ -363,7 +375,7 @@ export async function POST(request) {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${process.env.DEEPSEEK_API_KEY}` },
       body: JSON.stringify({
-        model: MODEL,
+        model,
         stream: true,
         stream_options: { include_usage: true },
         max_tokens: 32000,
@@ -391,17 +403,17 @@ export async function POST(request) {
     return new Response(sayChunk(msg), { headers });
   }
 
-  return relay(res.body, upstream, record, started, headers);
+  return relay(res.body, upstream, record, started, headers, model);
 }
 
 // Pass the stream straight through, reading it on the way to record the step and to add its
 // cost (from the server's price list) after the usage. Stop it if the user interrupts.
-function relay(body, upstream, record, started, headers) {
+function relay(body, upstream, record, started, headers, asked = MODEL) {
   const reader = body.getReader();
   const decoder = new TextDecoder();
   const encoder = new TextEncoder();
   const out = { content: "", tool_calls: [], reasoning: "" };
-  let buf = "", usage = null, model = MODEL, finish = null, firstMs = null, recorded = false;
+  let buf = "", usage = null, model = asked, finish = null, firstMs = null, recorded = false;
   const parse = (line) => {
     if (!line.startsWith("data:")) return null;
     const data = line.slice(5).trim();

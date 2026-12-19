@@ -1242,10 +1242,17 @@ const ACTIVITY = { write_file: "Drawing", edit_file: "Editing", read_file: "Read
 
 const SILENT = "[silent]";
 
+// The AI model chosen in the side panel ("model" or "model:effort"), saved in this browser.
+const modelSel = $("model");
+modelSel.value = localStorage.getItem("lt-model") || "deepseek-flash";
+if (!modelSel.value) modelSel.value = "deepseek-flash";
+modelSel.addEventListener("change", () => localStorage.setItem("lt-model", modelSel.value));
+const modelChoice = () => { const [model, effort = "off"] = modelSel.value.split(":"); return { model, effort }; };
+
 async function streamStep(t) {
   const msg = { content: "", tool_calls: [], finish: null };
   t.partial = msg;
-  const res = await api("/api/chat", { messages: history }, t.controller.signal);
+  const res = await api("/api/chat", { messages: history, ...modelChoice() }, t.controller.signal);
   if (!res.ok || !res.body) throw new Error(`server said ${res.status} ${(await res.text().catch(() => "")).slice(0, 120)}`);
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
   let buf = "";
