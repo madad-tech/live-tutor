@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex" />
+<title>Your account · Live Tutor</title>
+<link rel="stylesheet" href="/assets/site.css" />
+</head>
+<body>
+<div class="wrap">
+  <nav class="nav"><a class="brand" href="/">Live Tutor</a><a href="/app">Open the tutor</a><button class="btn ghost" id="logout" type="button">Sign out</button></nav>
+
+  <main id="page" hidden>
+    <p id="banner" class="acct-banner" role="status" hidden></p>
+
+    <section class="card acct-profile">
+      <img id="pic" alt="" referrerpolicy="no-referrer" hidden />
+      <div id="initial" class="acct-initial" aria-hidden="true"></div>
+      <div class="acct-who">
+        <h1 id="name"></h1>
+        <div id="email" class="muted"></div>
+        <div id="since" class="muted acct-small"></div>
+      </div>
+      <div class="acct-planbox">
+        <div class="muted acct-small">Your plan</div>
+        <div id="planName" class="acct-plan"></div>
+        <div id="planNote" class="muted acct-small"></div>
+        <button class="btn ghost" id="manage" type="button" hidden>Manage billing</button>
+      </div>
+    </section>
+
+    <section class="card" id="usageCard" hidden>
+      <h2 class="acct-h2">Usage</h2>
+      <div id="usage"></div>
+    </section>
+
+    <section>
+      <h2 class="acct-h2">Plans</h2>
+      <p id="payNote" class="muted" hidden></p>
+      <div id="plans" class="acct-plans"></div>
+    </section>
+
+    <section class="card acct-danger">
+      <h2 class="acct-h2">Delete your account</h2>
+      <p class="muted">Deletes your profile, saved lessons and usage history. This can't be undone.</p>
+      <button class="btn acct-red" id="delete" type="button">Delete my account</button>
+    </section>
+  </main>
+  <p id="loading" class="muted center">Loading…</p>
+  <footer class="foot"><a href="/">Home</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a></footer>
+</div>
+
+<dialog id="confirm" class="acct-dialog">
+  <form method="dialog">
+    <h2 class="acct-h2">Delete your account?</h2>
+    <p>Your lessons and history will be deleted for good.</p>
+    <label id="cancelSubRow" class="acct-check" hidden><input type="checkbox" id="cancelSub" /> Also cancel my subscription now (no refund for the rest of this period)</label>
+    <label class="acct-check">Type <b>DELETE</b> to confirm <input id="confirmText" autocomplete="off" /></label>
+    <p id="confirmMsg" class="acct-err" role="alert"></p>
+    <div class="acct-row">
+      <button class="btn ghost" value="cancel" type="submit">Keep my account</button>
+      <button class="btn acct-red" id="confirmGo" value="go" type="button">Delete</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const day = (t) => new Date(t).toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" });
+
+// Used only when /api/plans is not there (it is the source of truth: api/_plans.js).
+const FALLBACK_PLANS = {
+  free: { name: "Free", priceMonthly: 0, features: ["About 3 lessons a day", "Browser voice", "Lessons saved to your account"] },
+  plus: { name: "Plus", priceMonthly: 7, paid: true, features: ["About 100 lessons a month with natural voices (300 with the browser voice)", "Natural voices", "Everything in Free"] },
+  pro: { name: "Pro", priceMonthly: 15, paid: true, features: ["About 3x the Plus usage", "Natural voices", "Priority for new features"] },
+};
+
+let me = null, billing = {}, plans = FALLBACK_PLANS, paymentsOff = false;
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, { ...opts, headers: { "content-type": "application/json", ...(opts.headers || {}) } });
+  const j = await r.json().catch(() => ({}));
+  return { ok: r.ok, status: r.status, j };
+}
+
+function banner(text, kind = "") {
+  const b = $("banner");
+  b.hidden = !text; b.textContent = text || ""; b.className = "acct-banner " + kind;
+}
+
+async function load() {
+  const meRes = await api("/api/me");
+  if (meRes.status === 401 || !meRes.j.user) return location.replace("/login?next=/account");
+  me = meRes.j;
+  const [acct, pl] = await Promise.all([api("/api/account"), api("/api/plans").catch(() => ({ ok: false }))]);
+  if (acct.ok) billing = acct.j.billing || {};
+  paymentsOff = !billing.configured;
+  if (pl.ok && pl.j) {
+    const raw = pl.j.plans ?? pl.j;
+    const obj = Array.isArray(raw) ? Object.fromEntries(raw.map((p) => [p.id, p])) : raw;
+    if (obj && obj.free) plans = obj;
+  }
+  render();
+}
+
+function render() {
+  const u = me.user;
+  $("loading").hidden = true; $("page").hidden = false;
+  $("name").textContent = u.name || u.email.split("@")[0];
+  $("email").textContent = u.email;
+  $("since").textContent = u.created ? "Member since " + day(u.created) : "";
+  if (u.picture) { $("pic").src = u.picture; $("pic").hidden = false; $("initial").hidden = true; }
+  else $("initial").textContent = (u.name || u.email || "?").trim()[0].toUpperCase();
+
+  const planId = (typeof me.plan === "string" ? me.plan : me.plan?.id) || u.plan || "free";
+  const plan = plans[planId] || { name: planId };
+  $("planName").textContent = plan.name;
+  const paid = planId !== "free";
+  const notes = [];
+  if (billing.status === "past_due") notes.push("Payment failed: please update your card.");
+  else if (paid && billing.renews) notes.push((billing.cancelAtEnd ? "Ends on " : "Renews on ") + day(billing.renews));
+  else if (paid && billing.status === "canceled") notes.push("Cancelled");
+  $("planNote").textContent = notes.join(" · ");
+  $("manage").hidden = !(billing.hasCustomer && !paymentsOff);
+
+  renderUsage();
+  renderPlans(planId);
+
+  const q = new URLSearchParams(location.search);
+  if (q.get("upgraded") === "1") {
+    banner(paid ? `Thank you! You're on ${plan.name} now.` : "Thank you! Your payment went through: your plan will update in a few seconds.", "good");
+    if (!paid && !render.retried) { render.retried = true; setTimeout(load, 3000); } // the webhook may land just after the redirect
+    history.replaceState(null, "", "/account");
+  }
+}
+
+// /api/me's "usage" is added by another part of the app: show whatever it has, if anything.
+function renderUsage() {
+  const use = me.usage;
+  if (!use) return ($("usageCard").hidden = true);
+  $("usageCard").hidden = false;
+  const money = (x) => "$" + Number(x).toFixed(2);
+  const rows = [];
+  if (use.lessonsLeft != null) rows.push(["Lessons left", `about ${use.lessonsLeft}`]);
+  if (use.used != null && use.limit != null) {
+    const pct = Math.min(100, Math.round((use.used / (use.limit || 1)) * 100));
+    rows.push([use.period === "day" ? "Used today" : "Used this period", `<div class="acct-bar"><i style="width:${pct}%"></i></div><span class="muted acct-small">${pct}%</span>`]);
+  }
+  if (use.welcomeLeft != null && use.welcomeLeft > 0) rows.push(["Welcome credit", money(use.welcomeLeft) + " left"]);
+  if (use.resets) rows.push(["Resets", day(use.resets)]);
+  if (!rows.length) rows.push(["", `<pre class="acct-small">${esc(JSON.stringify(use, null, 1))}</pre>`]);
+  $("usage").innerHTML = rows.map(([k, v]) => `<div class="acct-userow"><span>${esc(k)}</span><span>${v}</span></div>`).join("");
+}
+
+function renderPlans(current) {
+  $("payNote").hidden = !paymentsOff;
+  $("payNote").textContent = "Payments are coming soon: paid plans can't be bought yet.";
+  $("plans").innerHTML = Object.entries(plans).map(([id, p]) => {
+    const isCur = id === current, isPaid = (p.priceMonthly ?? 0) > 0;
+    let action = "";
+    if (isCur) action = `<span class="acct-tag">Your plan</span>`;
+    else if (isPaid && current !== "free") action = `<button class="btn ghost" data-portal>Switch in billing</button>`;
+    else if (isPaid) action = paymentsOff ? `<button class="btn" disabled>Coming soon</button>` : `<button class="btn" data-plan="${esc(id)}">Upgrade to ${esc(p.name)}</button>`;
+    else if (current !== "free") action = `<button class="btn ghost" data-portal>Cancel in billing</button>`;
+    return `<div class="card acct-plancard${isCur ? " current" : ""}">
+      <h3>${esc(p.name)}</h3>
+      <div class="acct-price">${isPaid ? `$${esc(p.priceMonthly)}<span class="muted"> / month</span>` : "Free"}</div>
+      <ul>${(p.features || []).map((f) => `<li>${esc(f)}</li>`).join("")}</ul>
+      <div class="acct-action">${action}</div>
+    </div>`;
+  }).join("");
+  if (paymentsOff) $("plans").querySelectorAll("[data-portal]").forEach((b) => b.remove());
+  $("plans").querySelectorAll("[data-plan]").forEach((b) => b.addEventListener("click", () => checkout(b)));
+  $("plans").querySelectorAll("[data-portal]").forEach((b) => b.addEventListener("click", () => portal(b)));
+}
+
+async function checkout(btn) {
+  btn.disabled = true; const old = btn.textContent; btn.textContent = "Opening checkout…";
+  const r = await api("/api/checkout", { method: "POST", body: JSON.stringify({ plan: btn.dataset.plan }) });
+  if (r.ok && r.j.url) return location.assign(r.j.url);
+  btn.disabled = false; btn.textContent = old;
+  if (r.status === 501) { paymentsOff = true; renderPlans(me.user.plan); return banner("Payments are coming soon. Thanks for your interest!", ""); }
+  if (r.status === 409 && r.j.portal) return portal(btn);
+  if (r.status === 401) return location.replace("/login?next=/account");
+  banner(r.j.error || "Checkout failed. Please try again.", "bad");
+}
+
+async function portal(btn) {
+  if (btn) btn.disabled = true;
+  const r = await api("/api/portal", { method: "POST" });
+  if (r.ok && r.j.url) return location.assign(r.j.url);
+  if (btn) btn.disabled = false;
+  banner(r.status === 501 ? "Payments are coming soon." : r.j.error || "Couldn't open the billing page.", r.status === 501 ? "" : "bad");
+}
+
+$("manage").addEventListener("click", (e) => portal(e.currentTarget));
+$("logout").addEventListener("click", async () => { await api("/api/logout", { method: "POST" }); location.replace("/"); });
+
+$("delete").addEventListener("click", () => {
+  $("confirmText").value = ""; $("confirmMsg").textContent = "";
+  const hasSub = ["active", "trialing", "past_due"].includes(billing.status) && me.user.plan !== "free";
+  $("cancelSubRow").hidden = !hasSub; $("cancelSub").checked = false;
+  $("confirm").showModal();
+});
+$("confirmGo").addEventListener("click", async () => {
+  if ($("confirmText").value.trim().toUpperCase() !== "DELETE") return ($("confirmMsg").textContent = "Type DELETE to confirm.");
+  if (!$("cancelSubRow").hidden && !$("cancelSub").checked) return ($("confirmMsg").textContent = "Tick “cancel my subscription” first, or cancel it in Manage billing.");
+  $("confirmGo").disabled = true;
+  const r = await api("/api/account", { method: "DELETE", body: JSON.stringify({ cancelSubscription: $("cancelSub").checked }) });
+  $("confirmGo").disabled = false;
+  if (r.ok) { localStorage.clear(); return location.replace("/?deleted=1"); }
+  $("confirmMsg").textContent = r.j.error || "Couldn't delete the account.";
+});
+
+load().catch(() => { $("loading").textContent = "Couldn't load your account. Please refresh."; });
+</script>
+</body>
+</html>

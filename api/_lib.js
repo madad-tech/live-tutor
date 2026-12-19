@@ -95,6 +95,13 @@ function memory([cmd, key, ...a]) {
     case "SMEMBERS": return [...(get() ?? new Set())];
     case "SREM": { const s = get(); return s && s.delete(a[0]) ? 1 : 0; }
     case "ZREM": { const z = get(); return z && z.delete(a[0]) ? 1 : 0; }
+    case "TYPE": { const v = get(); return v == null ? "none" : v instanceof Map ? "zset" : v instanceof Set ? "set" : Array.isArray(v) ? "list" : typeof v === "object" ? "hash" : "string"; }
+    case "HKEYS": return Object.keys(get() ?? {});
+    case "SCAN": { // SCAN cursor MATCH pattern [COUNT n]: one pass, cursor "0"
+      const i = a.indexOf("MATCH"), pat = i >= 0 ? String(a[i + 1]) : "*";
+      const re = new RegExp("^" + pat.replace(/\\(.)|([.+^${}()|\]\\])|(\*)|(\?)/g, (m, esc, lit, star, q) => esc ? esc.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") : lit ? "\\" + lit : star ? ".*" : ".") + "$");
+      return ["0", [...mem.keys()].filter((k) => re.test(k))];
+    }
     default: throw new Error("memory store: unsupported " + cmd);
   }
 }
