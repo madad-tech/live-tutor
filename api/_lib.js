@@ -46,10 +46,12 @@ export const OPENAI_VOICE_PRICE = 0.17;
 export const ELEVEN_VOICE_PRICE = Number(process.env.ELEVENLABS_PRICE) || 0.4;
 // Eleven v3 (the voices that act tags such as "[excited]"): $0.08 per 1,000 characters (1 credit each).
 export const ELEVEN_V3_PRICE = Number(process.env.ELEVENLABS_V3_PRICE) || 0.8;
+// Qwen Audio 3.0 TTS Plus: $0.20 per 10k characters pay-as-you-go. Set QWEN_VOICE_PRICE=0 if the Token Plan covers it.
+export const QWEN_VOICE_PRICE = process.env.QWEN_VOICE_PRICE != null && process.env.QWEN_VOICE_PRICE !== "" ? Number(process.env.QWEN_VOICE_PRICE) : 0.2;
 
 export function voiceCost(text, provider = "deepseek") {
   const chars = [...text].reduce((n, c) => n + (provider === "deepseek" && /[㐀-鿿豈-﫿]/.test(c) ? 2 : 1), 0);
-  const price = provider === "openai" ? OPENAI_VOICE_PRICE : provider === "elevenlabs" ? ELEVEN_VOICE_PRICE : provider === "elevenlabs-v3" ? ELEVEN_V3_PRICE : VOICE_PRICE;
+  const price = provider === "openai" ? OPENAI_VOICE_PRICE : provider === "elevenlabs" ? ELEVEN_VOICE_PRICE : provider === "elevenlabs-v3" ? ELEVEN_V3_PRICE : provider === "qwen" ? QWEN_VOICE_PRICE : VOICE_PRICE;
   return { chars, usd: (chars / 10000) * price };
 }
 

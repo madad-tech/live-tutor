@@ -1,4 +1,4 @@
-// POST /api/tts — one sentence of the tutor's voice, from DeepSeek, OpenAI or ElevenLabs text-to-speech.
+// POST /api/tts — one sentence of the tutor's voice, from DeepSeek, OpenAI, ElevenLabs or Qwen text-to-speech.
 // Body: { text, voice }. Returns raw 16-bit mono PCM at 24 kHz, streamed as it is made.
 // The API key stays on the server.
 
@@ -18,6 +18,13 @@ const OPENAI_STYLE = "A warm, clear, encouraging tutor speaking to a student. Na
 const ELEVEN_URL = "https://api.elevenlabs.io/v1/text-to-speech";
 const ELEVEN_V3 = process.env.ELEVENLABS_V3_MODEL || "eleven_v3";
 const ELEVEN_FAST = process.env.ELEVENLABS_MODEL || "eleven_flash_v2_5";
+// Alibaba Qwen Audio 3.0 TTS Plus, chosen as "qw-<name>". Needs ALIBABA_API_KEY (the Token Plan key that
+// the Qwen AI models use). Acts the same voice tags as Eleven v3 ("[laughs]" comes out as a real laugh),
+// speaks English and French. Answers as server-sent events with base64 PCM, turned into a plain PCM stream.
+// $0.20 per 10k characters pay-as-you-go; on the Token Plan possibly covered by the plan (QWEN_VOICE_PRICE).
+const QWEN_URL = (process.env.ALIBABA_TTS_BASE_URL || "https://token-plan.ap-southeast-1.maas.aliyuncs.com") + "/api/v1/services/audio/tts/SpeechSynthesizer";
+const QWEN_MODEL = process.env.QWEN_TTS_MODEL || "qwen-audio-3.0-tts-plus";
+const QWEN_VOICES = { lingxin: "longanlingxin" };
 // Same list as VOICE_TAG in public/app.js.
 const VOICE_TAG = /\[(excited|curious|warm|whispers|laughs|chuckles|thoughtful|encouraging|surprised|happy|playful|gentle|serious|sighs)\]\s*/gi;
 const ELEVEN_VOICES = {
@@ -40,6 +47,48 @@ async function elevenFetch(voiceId, text, model, signal) {
     await new Promise((r) => setTimeout(r, 400 + attempt * 600));
   }
 }
+async function qwenFetch(voice, text, signal) {
+  let res;
+  // Alibaba limits requests per second ("Throttling.RateQuota", 429): wait and try again, twice.
+  for (let attempt = 0; ; attempt++) {
+    res = await fetch(QWEN_URL, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${process.env.ALIBABA_API_KEY}`, "X-DashScope-SSE": "enable" },
+      body: JSON.stringify({ model: QWEN_MODEL, input: { text, voice, format: "pcm", sample_rate: 24000 } }),
+      signal,
+    });
+    if (res.status !== 429 || attempt >= 2) break;
+    await res.body?.cancel().catch(() => {});
+    await new Promise((r) => setTimeout(r, 500 + attempt * 800));
+  }
+  if (!res.ok || !res.body) return res;
+  // "data:{...output.audio.data: base64 PCM...}" lines -> raw PCM bytes, passed on as they come.
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buf = "";
+  const body = new ReadableStream({
+    async pull(ctl) {
+      for (;;) {
+        const nl = buf.indexOf("\n");
+        if (nl >= 0) {
+          const line = buf.slice(0, nl).trim();
+          buf = buf.slice(nl + 1);
+          if (!line.startsWith("data:")) continue;
+          let d;
+          try { d = JSON.parse(line.slice(5)); } catch { continue; }
+          if (d.code) console.error("TTS qwen", d.code, String(d.message).slice(0, 200));
+          const b64 = d.output?.audio?.data;
+          if (b64) { ctl.enqueue(new Uint8Array(Buffer.from(b64, "base64"))); return; }
+          continue;
+        }
+        const { value, done } = await reader.read();
+        if (done) { ctl.close(); return; }
+        buf += value;
+      }
+    },
+    cancel() { reader.cancel().catch(() => {}); },
+  });
+  return new Response(body, { status: 200 });
+}
 const MAX_TEXT = 1000; // one sentence or so; DeepSeek bills per character
 
 export async function POST(request) {
@@ -48,18 +97,20 @@ export async function POST(request) {
   let body;
   try { body = JSON.parse(await request.text()); } catch { return new Response("bad json", { status: 400 }); }
   const asked = typeof body?.voice === "string" ? body.voice : "";
+  const qwen = asked.startsWith("qw-") && Object.hasOwn(QWEN_VOICES, asked.slice(3));
   const v3 = asked.startsWith("el-") && Object.hasOwn(ELEVEN_VOICES, asked.slice(3));
-  // Only Eleven v3 acts voice tags: the others would read them out.
+  // Only Eleven v3 and Qwen act voice tags: the others would read them out.
   let text = typeof body?.text === "string" ? body.text.trim() : "";
-  if (!v3) text = text.replace(VOICE_TAG, "").trim();
+  if (!v3 && !qwen) text = text.replace(VOICE_TAG, "").trim();
   if (!text || text.length > MAX_TEXT) return new Response("text must be 1 to 1000 characters", { status: 400 });
   const openai = asked.startsWith("gpt-") && OPENAI_VOICES.includes(asked.slice(4));
   const elName = asked.replace(/^elf?-/, "");
   const eleven = /^elf?-/.test(asked) && Object.hasOwn(ELEVEN_VOICES, elName);
   if (openai && !process.env.OPENAI_API_KEY) return new Response("no OpenAI key on the server", { status: 501 });
   if (eleven && !process.env.ELEVENLABS_API_KEY) return new Response("no ElevenLabs key on the server", { status: 501 });
-  const provider = openai ? "openai" : eleven ? (v3 ? "elevenlabs-v3" : "elevenlabs") : "deepseek";
-  const voice = openai ? asked.slice(4) : eleven ? ELEVEN_VOICES[elName] : VOICES.includes(asked) ? asked : "stella";
+  if (qwen && !process.env.ALIBABA_API_KEY) return new Response("no Alibaba key on the server", { status: 501 });
+  const provider = openai ? "openai" : qwen ? "qwen" : eleven ? (v3 ? "elevenlabs-v3" : "elevenlabs") : "deepseek";
+  const voice = openai ? asked.slice(4) : qwen ? QWEN_VOICES[asked.slice(3)] : eleven ? ELEVEN_VOICES[elName] : VOICES.includes(asked) ? asked : "stella";
   // Over the daily limit, the app falls back to the browser's free voice.
   if (await overLimit()) return new Response("daily limit reached", { status: 429 });
 
@@ -68,7 +119,9 @@ export async function POST(request) {
   let res;
   try {
     // All give raw 16-bit mono PCM at 24 kHz.
-    res = eleven
+    res = qwen
+      ? await qwenFetch(voice, text, upstream.signal)
+      : eleven
       ? await elevenFetch(voice, text, v3 ? ELEVEN_V3 : ELEVEN_FAST, upstream.signal)
       : openai
       ? await fetch(OPENAI_URL, {

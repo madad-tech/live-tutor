@@ -739,7 +739,7 @@ const voiceText = (item) => (tagVoice() && item.say) || item.text;
 function prefetchVoices() {
   if (!deepseekVoice()) return;
   // Eleven v3 allows only 2 requests at once on the free plan: one sentence ahead for those voices.
-  for (const item of speechQueue.slice(0, tagVoice() ? 1 : 3)) {
+  for (const item of speechQueue.slice(0, /^el-/.test(voiceSel.value) ? 1 : 3)) {
     if (item.text && !item.audio) item.audio = fetchVoice(voiceText(item), speechAbort.signal);
   }
 }
@@ -869,11 +869,11 @@ function saidBefore(t, text) {
   return null;
 }
 
-// Voice tags ("[excited] You got it!"): ElevenLabs v3 voices act them; they are removed from
+// Voice tags ("[excited] You got it!"): ElevenLabs v3 and Qwen voices act them; they are removed from
 // everything else (subtitles, chat, the other voices, repeat and echo checks).
 const VOICE_TAG = /\[(excited|curious|warm|whispers|laughs|chuckles|thoughtful|encouraging|surprised|happy|playful|gentle|serious|sighs)\]\s*/gi;
 const stripTags = (s) => String(s).replace(VOICE_TAG, "");
-const tagVoice = () => /^el-/.test(voiceSel.value); // the voices that act tags (ElevenLabs v3)
+const tagVoice = () => /^(el|qw)-/.test(voiceSel.value); // the voices that act tags (ElevenLabs v3, Qwen)
 function showText(bubble) { const v = stripTags(bubble.textContent); if (v !== bubble.textContent) bubble.textContent = v; }
 
 function sayLater(t, text, point = null) {
