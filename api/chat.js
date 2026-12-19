@@ -3,7 +3,8 @@
 // The browser runs the tools and calls this again until the tutor is done.
 // Runs as a Vercel Function; scripts/dev-server.mjs reuses it for local development.
 
-import { tokenCost, newInput, recordStep, overLimit, accessOk, validSession } from "./_lib.js";
+import { tokenCost, newInput, recordStep, overLimit, validSession } from "./_lib.js";
+import { requireUser } from "./_auth.js";
 
 const API_URL = process.env.DEEPSEEK_BASE_URL || "https://api.deepseek.com/chat/completions";
 const MODEL = process.env.MODEL || "deepseek-flash"; // must accept images for view_file
@@ -318,7 +319,8 @@ function* mockEvents(messages) {
 }
 
 export async function POST(request) {
-  if (!accessOk(request)) return new Response("access code required", { status: 401 });
+  const user = await requireUser(request);
+  if (!user) return new Response("sign in required", { status: 401 });
   const raw = await request.text();
   if (raw.length > MAX_BODY) return new Response("conversation too large", { status: 413 });
   let body;

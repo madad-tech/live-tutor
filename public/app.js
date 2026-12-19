@@ -105,21 +105,19 @@ renderCostTotal();
 // ---- talking to the server ----
 // Each conversation has an id, so the admin page can group its steps.
 let lessonId = crypto.randomUUID();
-// If the app has an access code (ACCESS_CODE on the server), ask for it once and keep it.
+// Requests carry the session cookie (sign-in). Not signed in: go to the sign-in page and come back.
 async function api(url, body, signal) {
-  for (let attempt = 0; ; attempt++) {
-    const res = await fetch(url, {
-      method: "POST",
-      headers: { "content-type": "application/json", "x-access-code": localStorage.getItem("lt-access") ?? "" },
-      body: JSON.stringify({ ...body, session: lessonId }),
-      signal,
-    });
-    if (res.status !== 401 || attempt > 2) return res;
-    const code = prompt(attempt ? "That code didn't work. Access code:" : "This tutor needs an access code:");
-    if (code == null) return res;
-    localStorage.setItem("lt-access", code.trim());
-  }
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ ...body, session: lessonId }),
+    signal,
+  });
+  if (res.status === 401) location.href = "/login?next=" + encodeURIComponent(location.pathname);
+  return res;
 }
+// Check the sign-in once at load, before the student types anything.
+fetch("/api/me").then((r) => { if (r.status === 401) location.href = "/login?next=" + encodeURIComponent(location.pathname); });
 
 // ---------- agent monitor (right tab): every request, text, tool call, note, newest first ----------
 const monList = $("monList"), monitorEl = $("monitor"), monTab = $("monTab");

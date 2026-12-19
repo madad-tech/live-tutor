@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Live Tutor</title>
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+<main>
+  <section id="boardWrap">
+    <header id="paperBar">
+      <div id="tabs"></div>
+      <span id="activity"></span>
+      <button type="button" id="download" class="barBtn" title="Download as a picture">⬇</button>
+      <button type="button" id="codeToggle" title="Show the code">&lt;/&gt;</button>
+    </header>
+    <div id="paperArea">
+      <iframe id="frameA" class="paper" title="Paper" sandbox=""></iframe>
+      <iframe id="frameB" class="paper" title="Paper" sandbox=""></iframe>
+      <div id="stage" aria-hidden="true"></div>
+      <div id="paperEmpty">The tutor's drawings appear here, live, while they are being written. Drag, slide and answer on them: the tutor sees what you do.</div>
+      <pre id="code" hidden></pre>
+    </div>
+    <footer id="player">
+      <div id="subtitle" aria-live="polite"></div>
+      <div id="controls">
+        <button type="button" id="pBack" title="Previous scene">⏮</button>
+        <button type="button" id="pPlay" title="Pause">⏸</button>
+        <button type="button" id="pStop" title="Stop (the tutor stops talking and working)">⏹</button>
+        <button type="button" id="pFwd" title="Next scene">⏭</button>
+        <span id="pPos"></span>
+        <button type="button" id="pLive" title="Back to now" hidden>● Live</button>
+      </div>
+    </footer>
+  </section>
+
+  <aside id="side">
+    <div id="avatarBox" data-state="idle"><span id="stateDot"></span><div id="status">Ready</div></div>
+
+    <div id="log"></div>
+
+    <form id="composer">
+      <textarea id="text" rows="2" placeholder="Type, or press the mic and talk…"></textarea>
+      <div class="row">
+        <button type="button" id="mic" title="Talk (hands-free)">🎤</button>
+        <button type="button" id="stop" title="Interrupt (Esc)">✋</button>
+        <button type="button" id="newLesson" title="New lesson (clears the conversation and papers)">＋</button>
+        <button type="submit" id="send">Send</button>
+      </div>
+      <label class="opt"><input type="checkbox" id="voiceOut" checked /> Speak answers with
+        <select id="voice">
+          <option value="browser">the browser's voice (free)</option>
+          <option value="gpt-coral">Coral (GPT)</option>
+          <option value="gpt-nova">Nova (GPT)</option>
+          <option value="gpt-sage">Sage (GPT)</option>
+          <option value="gpt-ash">Ash (GPT)</option>
+          <option value="gpt-verse">Verse (GPT)</option>
+          <option value="stella">Stella (DeepSeek)</option>
+          <option value="tide">Tide (DeepSeek)</option>
+        </select>
+      </label>
+      <div class="opt" id="bvoiceRow">
+        <select id="bvoice" title="Which of your browser's voices reads the answers"></select>
+        <label title="Speed">🐢<input type="range" id="brate" min="0.6" max="1.6" step="0.05" />🐇</label>
+        <label title="Pitch">low<input type="range" id="bpitch" min="0.5" max="1.5" step="0.05" />high</label>
+        <button type="button" id="btest" title="Hear it">▶</button>
+      </div>
+      <label class="opt"><input type="checkbox" id="bargeIn" checked /> Talking interrupts the tutor</label>
+      <label class="opt" title="When you drag, answer or click on the board, the tutor sees it and comments without being asked."><input type="checkbox" id="watch" checked /> The tutor reacts to what I do on the board</label>
+      <div class="opt" id="costTotal" title="DeepSeek cost of every reply in this browser. Click to reset.">Total cost: $0.0000</div>
+    </form>
+  </aside>
+
+  <aside id="monitor" hidden>
+    <div id="monHead"><b>Agent monitor</b><span id="monSum"></span>
+      <button type="button" id="monCopy" title="Copy everything">📋</button>
+      <button type="button" id="monClear" title="Clear">🗑</button>
+      <button type="button" id="monClose" title="Close">✕</button></div>
+    <div id="monList"><div class="monEmpty">What the agent does appears here, newest first: requests, what it says, each tool call with its arguments and result, automatic notes, student actions, errors.</div></div>
+  </aside>
+  <button type="button" id="monTab" title="Monitor the agent">Agent ▸</button>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>

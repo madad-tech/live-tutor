@@ -85,6 +85,16 @@ function memory([cmd, key, ...a]) {
     case "SADD": { const s = get(() => new Set()); s.add(a[0]); return 1; }
     case "SCARD": return (get() ?? new Set()).size;
     case "EXPIRE": return 1;
+    case "GET": { const v = get(); return v == null ? null : String(v); }
+    case "SET": { if (a.includes("NX") && mem.has(key)) return null; mem.set(key, String(a[0])); return "OK"; }
+    case "DEL": return mem.delete(key) ? 1 : 0;
+    case "INCR": case "INCRBY": { const v = (Number(get()) || 0) + (cmd === "INCR" ? 1 : Number(a[0])); mem.set(key, String(v)); return v; }
+    case "INCRBYFLOAT": { const v = (Number(get()) || 0) + Number(a[0]); mem.set(key, String(v)); return String(v); }
+    case "HGET": { const h = get(); return h && a[0] in h ? h[a[0]] : null; }
+    case "HDEL": { const h = get(); if (!h) return 0; let n = 0; for (const f of a) if (f in h) { delete h[f]; n++; } return n; }
+    case "SMEMBERS": return [...(get() ?? new Set())];
+    case "SREM": { const s = get(); return s && s.delete(a[0]) ? 1 : 0; }
+    case "ZREM": { const z = get(); return z && z.delete(a[0]) ? 1 : 0; }
     default: throw new Error("memory store: unsupported " + cmd);
   }
 }

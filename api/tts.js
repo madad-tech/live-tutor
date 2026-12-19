@@ -2,7 +2,8 @@
 // Body: { text, voice }. Returns raw 16-bit mono PCM at 24 kHz, streamed as it is made.
 // The API key stays on the server.
 
-import { voiceCost, recordVoice, overLimit, accessOk, validSession } from "./_lib.js";
+import { voiceCost, recordVoice, overLimit, validSession } from "./_lib.js";
+import { requireUser } from "./_auth.js";
 
 const TTS_URL = process.env.DEEPSEEK_TTS_URL || "https://api.deepseek.com/v1/tools/tts";
 const VOICES = ["stella", "tide"]; // DeepSeek
@@ -14,7 +15,8 @@ const OPENAI_STYLE = "A warm, clear, encouraging tutor speaking to a student. Na
 const MAX_TEXT = 1000; // one sentence or so; DeepSeek bills per character
 
 export async function POST(request) {
-  if (!accessOk(request)) return new Response("access code required", { status: 401 });
+  const user = await requireUser(request);
+  if (!user) return new Response("sign in required", { status: 401 });
   if (process.env.MOCK === "1") return new Response("no voice in mock mode", { status: 501 });
   let body;
   try { body = JSON.parse(await request.text()); } catch { return new Response("bad json", { status: 400 }); }

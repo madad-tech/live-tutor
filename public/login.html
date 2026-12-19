@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Sign in · Live Tutor</title>
+<link rel="stylesheet" href="/assets/site.css" />
+</head>
+<body>
+<div class="wrap">
+  <nav class="nav"><a class="brand" href="/">Live Tutor</a></nav>
+  <div class="center">
+    <div class="card" style="max-width:420px;width:100%;text-align:center">
+      <h1 style="margin-top:0">Sign in</h1>
+      <p class="muted">Start free: no card needed.</p>
+      <div id="google" style="display:flex;justify-content:center;min-height:44px"></div>
+      <form id="dev" hidden style="margin-top:18px">
+        <p class="muted" style="font-size:14px">Dev sign-in (local only)</p>
+        <input type="email" id="devEmail" placeholder="you@example.com" required />
+        <button class="btn" type="submit">Sign in</button>
+      </form>
+      <p id="msg" class="muted" role="alert"></p>
+      <p class="muted" style="font-size:13px">By signing in you agree to the <a href="/terms">terms</a> and the <a href="/privacy">privacy policy</a>.</p>
+    </div>
+  </div>
+</div>
+<script>
+const next = new URLSearchParams(location.search).get("next");
+const go = () => location.replace(next && next.startsWith("/") && !next.startsWith("//") ? next : "/app");
+const msg = (t) => (document.getElementById("msg").textContent = t);
+async function login(body) {
+  const r = await fetch("/api/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (r.ok) go(); else msg(j.error || "Sign-in failed.");
+}
+fetch("/api/me").then((r) => r.json().then((j) => ({ ok: r.ok, j }))).then(({ ok, j }) => {
+  if (ok) return go();
+  const c = j.config || {};
+  if (c.googleClientId) {
+    const s = document.createElement("script");
+    s.src = "https://accounts.google.com/gsi/client";
+    s.onload = () => {
+      google.accounts.id.initialize({ client_id: c.googleClientId, callback: (r) => login({ credential: r.credential }) });
+      google.accounts.id.renderButton(document.getElementById("google"), { theme: "outline", size: "large", text: "continue_with", shape: "pill" });
+    };
+    document.head.append(s);
+  } else if (!c.devLogin) msg("Sign-in is not set up yet (GOOGLE_CLIENT_ID).");
+  if (c.devLogin) {
+    const f = document.getElementById("dev");
+    f.hidden = false;
+    f.addEventListener("submit", (e) => { e.preventDefault(); login({ dev: document.getElementById("devEmail").value }); });
+  }
+});
+</script>
+</body>
+</html>

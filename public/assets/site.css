@@ -1,0 +1,18 @@
+/* Shared look for the landing, sign-in, account and legal pages (the app itself uses style.css). */
+:root { --ink: #1d3557; --paper: #fdfaf3; --accent: #e76f51; --muted: #5c6b7a; --line: #e5ddcc; }
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+a { color: var(--ink); }
+.wrap { max-width: 1040px; margin: 0 auto; padding: 0 20px; }
+.nav { display: flex; align-items: center; gap: 18px; padding: 18px 0; }
+.nav .brand { font-weight: 700; font-size: 18px; text-decoration: none; margin-right: auto; }
+.nav a { text-decoration: none; }
+.btn { display: inline-flex; align-items: center; gap: 8px; padding: 10px 18px; border-radius: 10px; border: 1px solid var(--ink); background: var(--ink); color: #fff; font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; }
+.btn.ghost { background: transparent; color: var(--ink); }
+.card { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 24px; }
+.muted { color: var(--muted); }
+.center { min-height: 80vh; display: grid; place-items: center; }
+.foot { border-top: 1px solid var(--line); margin-top: 60px; padding: 24px 0; font-size: 14px; color: var(--muted); display: flex; gap: 18px; flex-wrap: wrap; }
+.foot a { color: var(--muted); }
+.legal h1 { margin-top: 10px; } .legal h2 { margin-top: 28px; font-size: 20px; }
+input[type=email] { font: inherit; padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; }

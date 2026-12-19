@@ -10,7 +10,8 @@
 // The browser cleans every drawing and checks every plan (public/character.js) and falls back to
 // simple moves and its own default character.
 
-import { tokenCost, recordStep, overLimit, accessOk, validSession } from "./_lib.js";
+import { tokenCost, recordStep, overLimit, validSession } from "./_lib.js";
+import { requireUser } from "./_auth.js";
 
 const API_URL = process.env.DEEPSEEK_BASE_URL || "https://api.deepseek.com/chat/completions";
 const MODEL = process.env.CHOREO_MODEL || process.env.MODEL || "deepseek-flash"; // must accept images
@@ -199,7 +200,8 @@ async function draw(request, body) {
 }
 
 export async function POST(request) {
-  if (!accessOk(request)) return Response.json({ error: "access code required" }, { status: 401 });
+  const user = await requireUser(request);
+  if (!user) return Response.json({ error: "sign in required" }, { status: 401 });
   const raw = await request.text();
   if (raw.length > 2_000_000) return Response.json({ error: "too large" }, { status: 413 });
   let body;

@@ -5,17 +5,14 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
-import { POST as chatPOST } from "../api/chat.js";
-import { POST as ttsPOST } from "../api/tts.js";
-import { POST as choreoPOST } from "../api/choreo.js";
-import { GET as adminGET } from "../api/admin.js";
 
-process.env.LT_DEV ??= "1"; // keep the admin page's data in memory while developing
+process.env.LT_DEV ??= "1"; // keep the admin page's data (and accounts) in memory while developing
+process.env.DEV_LOGIN ??= "1"; // "dev sign-in" with any email on the login page (never on Vercel)
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(here, "..", "public");
 const PORT = Number(process.env.PORT || 3000);
-const MIME = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml" };
+const MIME = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".ico": "image/x-icon", ".json": "application/json", ".txt": "text/plain", ".xml": "application/xml" };
 
 async function serveStatic(req, res) {
   const urlPath = new URL(req.url, "http://x").pathname;
@@ -36,7 +33,7 @@ async function bridge(POST, req, res) {
   const request = new Request(`http://localhost${req.url}`, {
     method: req.method,
     headers: req.headers,
-    ...(req.method === "POST" ? { body: Readable.toWeb(req), duplex: "half" } : {}),
+    ...(req.method !== "GET" && req.method !== "HEAD" ? { body: Readable.toWeb(req), duplex: "half" } : {}),
     signal: ac.signal,
   });
   const response = await POST(request);
@@ -48,12 +45,23 @@ async function bridge(POST, req, res) {
   nodeStream.pipe(res);
 }
 
+// /api/<name> runs api/<name>.js's handler for the method, like Vercel does. Files starting with "_" are not endpoints.
+const API = path.join(here, "..", "api");
+async function handler(name, method) {
+  if (!/^[a-z][\w-]*$/.test(name)) return null;
+  try { await fs.access(path.join(API, name + ".js")); } catch { return null; }
+  const mod = await import(`../api/${name}.js`);
+  return mod[method] ?? null;
+}
+
 http
-  .createServer((req, res) => {
-    if (req.method === "POST" && req.url === "/api/chat") return bridge(chatPOST, req, res).catch(() => res.end());
-    if (req.method === "POST" && req.url === "/api/choreo") return bridge(choreoPOST, req, res).catch(() => res.end());
-    if (req.method === "POST" && req.url === "/api/tts") return bridge(ttsPOST, req, res).catch(() => res.end());
-    if (req.method === "GET" && req.url.startsWith("/api/admin")) return bridge(adminGET, req, res).catch(() => res.end());
+  .createServer(async (req, res) => {
+    const m = new URL(req.url, "http://x").pathname.match(/^\/api\/([^/]+)\/?$/);
+    if (m) {
+      const fn = await handler(m[1], req.method).catch((e) => (console.error(e), null));
+      if (!fn) return res.writeHead(404).end("no such endpoint");
+      return bridge(fn, req, res).catch((e) => { console.error(e); res.end(); });
+    }
     if (req.method === "GET") return serveStatic(req, res);
     res.writeHead(405).end();
   })
