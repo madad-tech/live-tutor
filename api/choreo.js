@@ -12,6 +12,7 @@
 
 import { tokenCost, recordStep, overLimit, validSession } from "./_lib.js";
 import { requireUser } from "./_auth.js";
+import { allowance, canContinue, charge, rateLimit, tooMany } from "./_usage.js";
 
 const API_URL = process.env.DEEPSEEK_BASE_URL || "https://api.deepseek.com/chat/completions";
 const MODEL = process.env.CHOREO_MODEL || process.env.MODEL || "deepseek-flash"; // must accept images
@@ -150,7 +151,7 @@ function cleanDraw(body) {
   return { kind, base, name, about: String(body?.about ?? "").trim().slice(0, 300), made: String(body?.made ?? "").trim().slice(0, 300), what: String(body?.what ?? "").trim().slice(0, 200) || name };
 }
 
-async function draw(request, body) {
+async function draw(request, body, user) {
   const d = cleanDraw(body);
   if (!d.kind || (d.kind !== "character" && (!d.base || !d.name))) return Response.json({ error: "bad drawing request" }, { status: 400 });
   const session = validSession(body?.session);
@@ -159,7 +160,10 @@ async function draw(request, body) {
   const first = `Draw the character for this lesson. The student asked: "${d.about || "(nothing yet)"}"`;
   const label = d.kind === "character" ? "the character" : d.kind === "page" ? `a new page (keep or change the character): ${d.name}: ${d.what}` : `${d.kind === "prop" ? "an object" : "a version"}: ${d.name}: ${d.what}`;
   const input = [{ role: "user", content: `[Character drawing request: ${label}]` }];
-  const record = (step) => recordStep(session, { t: started, ms: Date.now() - started, model: MODEL, kind: "choreo", input, ...step }, country).catch((e) => console.error("record:", e.message));
+  const record = (step) => Promise.all([
+    recordStep(session, { t: started, ms: Date.now() - started, model: MODEL, kind: "choreo", uid: user.id, input, ...step }, country).catch((e) => console.error("record:", e.message)),
+    charge(user, step.cost).catch((e) => console.error("charge:", e.message)),
+  ]);
   if (await overLimit()) {
     await record({ output: { content: "", tool_calls: [] }, error: "daily limit reached" });
     return Response.json({ error: "daily limit reached" }, { status: 429 });
@@ -206,7 +210,11 @@ export async function POST(request) {
   if (raw.length > 2_000_000) return Response.json({ error: "too large" }, { status: 413 });
   let body;
   try { body = JSON.parse(raw); } catch { return Response.json({ error: "bad json" }, { status: 400 }); }
-  if (body?.mode === "draw") return draw(request, body);
+  const rl = await rateLimit(user, "choreo");
+  if (!rl.ok) return tooMany(rl);
+  // Part of a reply in progress: allowed up to the same small overdraft as the reply's own steps.
+  if (!canContinue(await allowance(user))) return Response.json({ error: "allowance used up" }, { status: 402 });
+  if (body?.mode === "draw") return draw(request, body, user);
   const c = clean(body);
   if (!c.directions.length || !c.sentences.length) return Response.json({ error: "no directions" }, { status: 400 });
   const session = validSession(body?.session);
@@ -214,7 +222,10 @@ export async function POST(request) {
   const started = Date.now();
   // Recorded as a note ("[...]"), so the admin page doesn't show it as the student's words.
   const input = [{ role: "user", content: `[Choreographer request${c.image ? ", with the board image" : ""}]\n` + userText(c) }];
-  const record = (step) => recordStep(session, { t: started, ms: Date.now() - started, model: MODEL, kind: "choreo", input, ...step }, country).catch((e) => console.error("record:", e.message));
+  const record = (step) => Promise.all([
+    recordStep(session, { t: started, ms: Date.now() - started, model: MODEL, kind: "choreo", uid: user.id, input, ...step }, country).catch((e) => console.error("record:", e.message)),
+    charge(user, step.cost).catch((e) => console.error("charge:", e.message)),
+  ]);
 
   if (await overLimit()) {
     await record({ output: { content: "", tool_calls: [] }, error: "daily limit reached" });

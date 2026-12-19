@@ -5,6 +5,7 @@
 
 import { tokenCost, newInput, recordStep, overLimit, validSession } from "./_lib.js";
 import { requireUser } from "./_auth.js";
+import { allowance, canStart, canContinue, charge, rateLimit, tooMany, limitMessage } from "./_usage.js";
 
 const API_URL = process.env.DEEPSEEK_BASE_URL || "https://api.deepseek.com/chat/completions";
 const MODEL = process.env.MODEL || "deepseek-flash"; // must accept images for view_file
@@ -219,6 +220,20 @@ function cleanMessages(list) {
   return out.length ? out : null;
 }
 
+// ---------- turns ----------
+
+const textOf = (m) => (typeof m?.content === "string" ? m.content : Array.isArray(m?.content) ? m.content.map((p) => p.text ?? "").join(" ") : "");
+// A request that starts a new reply: the last message is the student's (or the board's). Within a
+// reply the last message is a tool result, an automatic note or a view_file screenshot (a reply may
+// also end on tool results, so the message before a new question can be a tool message).
+function newTurn(messages) {
+  const last = messages.at(-1);
+  if (last?.role !== "user") return false;
+  return !/^\[Automatic (note|: screenshot)/.test(textOf(last).trimStart());
+}
+// A reaction to the board with no words from the student.
+const isAutoTurn = (m) => /\[Automatic: the student said nothing/.test(textOf(m));
+
 // ---------- streaming helpers ----------
 
 const sse = (obj) => `data: ${JSON.stringify(obj)}\n\n`;
@@ -321,6 +336,8 @@ function* mockEvents(messages) {
 export async function POST(request) {
   const user = await requireUser(request);
   if (!user) return new Response("sign in required", { status: 401 });
+  const rl = await rateLimit(user, "chat");
+  if (!rl.ok) return tooMany(rl);
   const raw = await request.text();
   if (raw.length > MAX_BODY) return new Response("conversation too large", { status: 413 });
   let body;
@@ -334,13 +351,27 @@ export async function POST(request) {
   const country = request.headers.get("x-vercel-ip-country") || "";
   const started = Date.now();
   // Everything about this step goes to the admin page (when storage is set up).
-  const record = (step) =>
-    recordStep(session, { t: started, ms: Date.now() - started, model: MODEL, effort, input: newInput(messages), ...step }, country).catch((e) => console.error("record:", e.message));
+  // Each step's real cost is taken from the user's allowance.
+  const record = (step) => Promise.all([
+    recordStep(session, { t: started, ms: Date.now() - started, model: MODEL, effort, uid: user.id, input: newInput(messages), ...step }, country).catch((e) => console.error("record:", e.message)),
+    charge(user, step.cost).catch((e) => console.error("charge:", e.message)),
+  ]);
 
   if (await overLimit()) {
     const say = "Today's spending limit for this app has been reached. Please come back tomorrow.";
     await record({ output: { content: say, tool_calls: [] }, error: "daily limit reached" });
     return new Response(sayChunk(say), { headers });
+  }
+
+  // The user's allowance: a new question needs some left; a reply already in progress may finish
+  // its steps, up to a small overdraft (canContinue). Automatic reactions are refused silently.
+  const use = await allowance(user);
+  const fresh = newTurn(messages);
+  if (fresh ? !canStart(use) : !canContinue(use)) {
+    const auto = fresh && isAutoTurn(messages.at(-1));
+    const say = auto ? "[silent]" : fresh ? limitMessage(use) : "I have to stop here: your lessons are used up for now.";
+    await record({ output: { content: say, tool_calls: [] }, error: use.busy ? "free pool full" : "allowance used up" });
+    return new Response(sse({ choices: [], lt: { limit: { ...use, upgrade: "/account", message: limitMessage(use) } } }) + sayChunk(say), { headers });
   }
 
   if (MOCK) {
@@ -368,7 +399,9 @@ export async function POST(request) {
         model: MODEL,
         stream: true,
         stream_options: { include_usage: true },
-        max_tokens: 32000,
+        // Largest step measured in real lessons: about 4.3k output tokens (a whole page). 16k keeps room
+        // for big pages and halves the worst case of one step ($0.019 at peak). MAX_TOKENS overrides.
+        max_tokens: Number(process.env.MAX_TOKENS) || 16000,
         ...(effort === "off" ? { thinking: { type: "disabled" } } : { reasoning_effort: effort }),
         messages: [{ role: "system", content: SYSTEM }, ...messages],
         tools: TOOLS,

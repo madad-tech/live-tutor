@@ -4,6 +4,8 @@
 
 import { voiceCost, recordVoice, overLimit, validSession } from "./_lib.js";
 import { requireUser } from "./_auth.js";
+import { planOf } from "./_plans.js";
+import { allowance, canContinue, charge, rateLimit, tooMany } from "./_usage.js";
 
 const TTS_URL = process.env.DEEPSEEK_TTS_URL || "https://api.deepseek.com/v1/tools/tts";
 const VOICES = ["stella", "tide"]; // DeepSeek
@@ -17,6 +19,10 @@ const MAX_TEXT = 1000; // one sentence or so; DeepSeek bills per character
 export async function POST(request) {
   const user = await requireUser(request);
   if (!user) return new Response("sign in required", { status: 401 });
+  // Natural voices are a paid feature: 402 makes the app use the browser's voice instead.
+  if (planOf(user).voices !== "all") return new Response("natural voices need the Plus plan", { status: 402 });
+  const rl = await rateLimit(user, "tts");
+  if (!rl.ok) return tooMany(rl);
   if (process.env.MOCK === "1") return new Response("no voice in mock mode", { status: 501 });
   let body;
   try { body = JSON.parse(await request.text()); } catch { return new Response("bad json", { status: 400 }); }
@@ -27,6 +33,8 @@ export async function POST(request) {
   const voice = openai ? body.voice.slice(4) : VOICES.includes(body.voice) ? body.voice : "stella";
   // Over the daily limit, the app falls back to the browser's free voice.
   if (await overLimit()) return new Response("daily limit reached", { status: 429 });
+  // The user's allowance (voice is part of a reply, so the same small overdraft applies as for its steps).
+  if (!canContinue(await allowance(user))) return new Response("allowance used up", { status: 402 });
 
   const upstream = new AbortController();
   request.signal.addEventListener("abort", () => upstream.abort());
@@ -56,6 +64,9 @@ export async function POST(request) {
     return new Response(`voice service said ${res.status}`, { status: res.status === 429 ? 429 : 502 });
   }
   const cost = voiceCost(text, openai ? "openai" : "deepseek");
-  await recordVoice(validSession(body.session), cost.chars, cost.usd).catch((e) => console.error("record:", e.message));
+  await Promise.all([
+    recordVoice(validSession(body.session), cost.chars, cost.usd).catch((e) => console.error("record:", e.message)),
+    charge(user, cost.usd).catch((e) => console.error("charge:", e.message)),
+  ]);
   return new Response(res.body, { headers: { "content-type": "audio/pcm", "cache-control": "no-store", "x-audio-rate": "24000", "x-cost": String(cost.usd) } });
 }
