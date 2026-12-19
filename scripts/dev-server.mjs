@@ -12,7 +12,7 @@ process.env.DEV_LOGIN ??= "1"; // "dev sign-in" with any email on the login page
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(here, "..", "public");
 const PORT = Number(process.env.PORT || 3000);
-const MIME = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".ico": "image/x-icon", ".json": "application/json", ".txt": "text/plain", ".xml": "application/xml" };
+const MIME = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp", ".ico": "image/x-icon", ".json": "application/json", ".txt": "text/plain", ".xml": "application/xml" };
 
 async function serveStatic(req, res) {
   const urlPath = new URL(req.url, "http://x").pathname;
@@ -23,7 +23,9 @@ async function serveStatic(req, res) {
     res.writeHead(200, { "content-type": MIME[path.extname(file)] || "application/octet-stream" });
     res.end(body);
   } catch {
-    res.writeHead(404).end("not found");
+    // Like Vercel: unknown paths get public/404.html with a 404 status.
+    const page = await fs.readFile(path.join(PUBLIC, "404.html")).catch(() => null);
+    res.writeHead(404, page ? { "content-type": "text/html" } : {}).end(page ?? "not found");
   }
 }
 
