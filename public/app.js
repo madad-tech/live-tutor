@@ -116,8 +116,46 @@ async function api(url, body, signal) {
   if (res.status === 401) location.href = "/login?next=" + encodeURIComponent(location.pathname);
   return res;
 }
-// Check the sign-in once at load, before the student types anything.
-fetch("/api/me").then((r) => { if (r.status === 401) location.href = "/login?next=" + encodeURIComponent(location.pathname); });
+// Check the sign-in once at load, before the student types anything (and show what is left of the allowance).
+fetch("/api/me").then((r) => { if (r.status === 401) location.href = "/login?next=" + encodeURIComponent(location.pathname); else r.json().then(showAccount, () => {}); });
+
+// ---------- plan and allowance (usage line, limit banner, paid voices) ----------
+let account = null; // { user, plan, usage } from /api/me
+function showAccount(j) {
+  if (!j?.usage) return;
+  account = j;
+  const u = j.usage, el = document.getElementById("usageLine");
+  if (el) {
+    const when = u.period === "month" ? "this month" : "today";
+    el.textContent = u.busy ? "Free lessons are full today"
+      : u.leftUsd <= 0 ? `No lessons left ${when}`
+      : u.lessonsLeft < 1 ? `Less than a lesson left ${when}`
+      : `≈ ${u.lessonsLeft} lesson${u.lessonsLeft === 1 ? "" : "s"} left ${when}`;
+    el.title = `${j.plan?.name ?? u.plan} plan · $${u.leftUsd.toFixed(3)} left${u.welcomeLeft > 0 ? ` (welcome credit $${u.welcomeLeft.toFixed(3)})` : ""} · resets ${new Date(u.resetsAt).toLocaleString()}`;
+  }
+  // Natural voices are paid: shown as "(Plus)" and disabled on the free plan.
+  const paidVoices = j.plan?.voices === "all";
+  for (const o of document.querySelectorAll("#voice option")) {
+    if (o.value === "browser") continue;
+    o.dataset.label ??= o.textContent;
+    o.disabled = !paidVoices;
+    o.textContent = paidVoices ? o.dataset.label : `${o.dataset.label} (Plus)`;
+  }
+  const vs = document.getElementById("voice");
+  if (!paidVoices && vs.value !== "browser") { vs.value = "browser"; vs.dispatchEvent(new Event("change")); }
+  if (!u.busy && u.leftUsd > 0) hideLimit();
+}
+const refreshUsage = () => fetch("/api/me").then((r) => (r.ok ? r.json() : null)).then(showAccount, () => {});
+function showLimit(limit) {
+  const b = document.getElementById("limitBanner");
+  if (!b) return;
+  b.querySelector(".msg").textContent = limit.message || "You've used your lessons for now.";
+  b.querySelector("a").href = limit.upgrade || "/account";
+  b.querySelector("a").textContent = limit.plan === "free" ? "Upgrade" : "See plans";
+  b.hidden = false;
+  if (account) showAccount({ ...account, usage: limit });
+}
+function hideLimit() { const b = document.getElementById("limitBanner"); if (b) b.hidden = true; }
 
 // ---------- agent monitor (right tab): every request, text, tool call, note, newest first ----------
 const monList = $("monList"), monitorEl = $("monitor"), monTab = $("monTab");
@@ -715,7 +753,7 @@ for (const ev of ["pointerdown", "keydown"]) addEventListener(ev, () => getAudio
 async function fetchVoice(text, signal) {
   try {
     const res = await api("/api/tts", { text, voice: voiceSel.value }, signal);
-    if (res.status === 501) noVoice.add(voiceSel.value);
+    if (res.status === 501 || res.status === 402) noVoice.add(voiceSel.value); // 402: a paid voice, or the allowance is used up
     if (!res.ok) return null;
     const bytes = await res.arrayBuffer();
     const ctx = getAudio();
@@ -1263,6 +1301,7 @@ async function streamStep(t) {
       try { chunk = JSON.parse(data); } catch { continue; }
       if (chunk.usage) addUsage(t, chunk.usage);
       if (chunk.lt?.cost != null) addCost(t, chunk.lt.cost);
+      if (chunk.lt?.limit) showLimit(chunk.lt.limit); // allowance used up: the server refused this question
       const choice = chunk.choices?.[0];
       if (!choice) continue;
       const d = choice.delta ?? {};
@@ -1742,6 +1781,7 @@ async function ask(userText, { auto = false } = {}) {
     chClose(true);
     releaseFixes();
     showCost(t);
+    refreshUsage(); // "≈ N lessons left"
     turn = null;
     liveWrite = null;
     showActive();

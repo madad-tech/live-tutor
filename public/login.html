@@ -13,6 +13,7 @@
     <div class="card" style="max-width:420px;width:100%;text-align:center">
       <h1 style="margin-top:0">Sign in</h1>
       <p class="muted">Start free: no card needed.</p>
+      <div id="turnstile" style="display:none;justify-content:center;margin-bottom:12px"></div>
       <div id="google" style="display:flex;justify-content:center;min-height:44px"></div>
       <form id="dev" hidden style="margin-top:18px">
         <p class="muted" style="font-size:14px">Dev sign-in (local only)</p>
@@ -28,14 +29,27 @@
 const next = new URLSearchParams(location.search).get("next");
 const go = () => location.replace(next && next.startsWith("/") && !next.startsWith("//") ? next : "/app");
 const msg = (t) => (document.getElementById("msg").textContent = t);
+// Cloudflare Turnstile bot check, only when the server has TURNSTILE_SITE_KEY / TURNSTILE_SECRET set.
+let turnstileToken = "";
 async function login(body) {
+  if (turnstileToken) body.turnstile = turnstileToken;
   const r = await fetch("/api/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   const j = await r.json().catch(() => ({}));
-  if (r.ok) go(); else msg(j.error || "Sign-in failed.");
+  if (r.ok) return go();
+  msg(j.error || "Sign-in failed.");
+  if (window.turnstile) { turnstileToken = ""; turnstile.reset(); } // a token works once
 }
 fetch("/api/me").then((r) => r.json().then((j) => ({ ok: r.ok, j }))).then(({ ok, j }) => {
   if (ok) return go();
   const c = j.config || {};
+  if (c.turnstileSiteKey) {
+    const box = document.getElementById("turnstile");
+    box.style.display = "flex";
+    const t = document.createElement("script");
+    t.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+    t.onload = () => turnstile.render(box, { sitekey: c.turnstileSiteKey, callback: (tok) => (turnstileToken = tok), "expired-callback": () => (turnstileToken = "") });
+    document.head.append(t);
+  }
   if (c.googleClientId) {
     const s = document.createElement("script");
     s.src = "https://accounts.google.com/gsi/client";

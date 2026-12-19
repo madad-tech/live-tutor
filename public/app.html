@@ -38,6 +38,7 @@
   <aside id="side">
     <div id="avatarBox" data-state="idle"><span id="stateDot"></span><div id="status">Ready</div></div>
 
+    <div id="limitBanner" hidden role="alert"><span class="msg"></span> <a href="/account">Upgrade</a></div>
     <div id="log"></div>
 
     <form id="composer">
@@ -68,6 +69,7 @@
       </div>
       <label class="opt"><input type="checkbox" id="bargeIn" checked /> Talking interrupts the tutor</label>
       <label class="opt" title="When you drag, answer or click on the board, the tutor sees it and comments without being asked."><input type="checkbox" id="watch" checked /> The tutor reacts to what I do on the board</label>
+      <div class="opt" id="usageLine" title="What is left of your plan's allowance"></div>
       <div class="opt" id="costTotal" title="DeepSeek cost of every reply in this browser. Click to reset.">Total cost: $0.0000</div>
     </form>
   </aside>
