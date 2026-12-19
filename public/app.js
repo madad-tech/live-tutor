@@ -1155,13 +1155,18 @@ addEventListener("message", (e) => {
   if (e.data?.type === "lt-event" && e.source === frameWindow() && !loading) { onStudentEvent(e.data.event); if (e.data.event?.type === "drag") refreshBoxes(); }
   // The student is dragging or sliding there: the character keeps clear.
   if (e.data?.type === "lt-busy" && e.source === frameWindow() && Number.isFinite(e.data.x)) character.avoid(e.data.x, e.data.y);
-  // A script error on the board (e.g. when the student used a slider): the tutor hears about it with the next message.
-  if (e.data?.type === "lt-error" && e.source === frameWindow() && boardPath && !loading) {
+  // A script error on the board (e.g. when the student used a slider): the tutor hears about it with the next
+  // message, if the page is still the version that had it.
+  if (e.data?.type === "lt-error" && e.source === frameWindow() && boardPath && !loading && shownKey?.startsWith("final:")) {
     const line = `- ${boardPath}: ${String(e.data.message).slice(0, 200)}`;
-    if (boardErrors.length < 3 && !boardErrors.includes(line)) boardErrors.push(line);
+    if (boardErrors.length < 3 && !boardErrors.some((b) => b.line === line)) boardErrors.push({ line, path: boardPath, content: shownKey.slice(6) });
   }
 });
+// Errors from a version the AI has changed since are dropped: a half-done stage shown during a reply
+// ("ax is not defined", fixed two requests later) was sent with the next message as if the page were
+// still broken, and the tutor told the student it would "fix that little glitch".
 const boardErrors = [];
+const currentBoardErrors = () => boardErrors.splice(0).filter((b) => getFile(b.path) === b.content).map((b) => b.line);
 
 function scheduleReaction(delay) {
   clearTimeout(reactTimer);
@@ -1178,7 +1183,8 @@ function scheduleReaction(delay) {
 
 // The student's actions as a message for the tutor, then cleared.
 function takeStudentEvents() {
-  const errors = boardErrors.length ? `[Script errors on the board while the student used it (not their words). Answer the student first; fix these only if you go on using that page, quietly with small edits, and never mention them:]\n${boardErrors.splice(0).join("\n")}` : "";
+  const errLines = currentBoardErrors();
+  const errors = errLines.length ? `[Script errors on the board while the student used it (not their words). Answer the student first; fix these only if you go on using that page, quietly with small edits, and never mention them:]\n${errLines.join("\n")}` : "";
   if (!studentEvents.length) return errors;
   const lines = studentEvents.map((ev) => `- on ${ev.path}: ${describeEvent(ev)}`);
   for (const ev of studentEvents) ev.el?.classList.add("sent");
