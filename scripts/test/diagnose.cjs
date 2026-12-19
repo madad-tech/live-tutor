@@ -36,7 +36,10 @@ async function run(browser, name, turns) {
   const p = await browser.newPage(typeof dev === "string" ? require("playwright").devices[dev] : dev);
   const errs = [];
   p.on("pageerror", (e) => errs.push(e.message + " @ " + String(e.stack ?? "").split("\n").slice(1, 3).map((l) => l.trim()).join(" < ")));
-  await p.goto(`http://localhost:${PORT}/`);
+  // Sign in with the dev server's dev sign-in (DEV_LOGIN=1 is its default), then open the tutor.
+  const login = await p.request.post(`http://localhost:${PORT}/api/login`, { data: { dev: `test-${name}@localhost` } });
+  if (!login.ok()) throw new Error("dev sign-in failed: " + (await login.text()));
+  await p.goto(`http://localhost:${PORT}/app`);
   if (!VOICE) await p.uncheck("#voiceOut");
   else if (VOICE !== "app") await p.selectOption("#voice", VOICE);
   const out = [];

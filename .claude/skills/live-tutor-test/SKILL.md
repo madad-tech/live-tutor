@@ -15,6 +15,8 @@ Real DeepSeek (about $0.003 per lesson, a few cents for a full run). The key com
 cd live-tutor && (DEEPSEEK_API_KEY="$DEEPSEEK_API_KEY" NODE_USE_ENV_PROXY=1 ADMIN_PASSWORD=adminpw PORT=3200 node scripts/dev-server.mjs > /tmp/dev.log 2>&1 &) ; sleep 1
 ```
 
+The tutor needs a signed-in user and lives at `/app`. The dev server allows dev sign-in (`DEV_LOGIN=1` by default): `POST /api/login {"dev":"any@email"}`; `diagnose.cjs` does this itself. For ad-hoc Playwright, call `page.request.post(url + '/api/login', {data:{dev:'t@localhost'}})` before opening `/app`, or start the server with `AUTH=off`.
+
 - `NODE_USE_ENV_PROXY=1` makes Node's fetch use the sandbox proxy; without it requests fail with ENOTFOUND.
 - If the environment stores the DeepSeek key as a network secret for api.deepseek.com, use any dummy value for DEEPSEEK_API_KEY: the proxy injects the real one.
 - No key: `MOCK=1` instead (canned interactive triangle, fake costs).
@@ -44,4 +46,4 @@ Look at the screenshots in `--out` (`<name>-t<turn>-end.png`, `-p<n>.png` taken 
 
 ## 4. Finish
 
-Stop the server (`pkill -f scripts/dev-server.mjs`), `node --check` changed files, `git grep -n "sk-"` must be empty, then commit and push to `main`. Report the measured numbers to the owner.
+Stop the server (`pkill -f scripts/dev-server.mjs`), `node --check` changed files, `git grep -n "sk-"` must be empty, then commit and push (to `main`, or the working branch you were given). Report the measured numbers to the owner.
