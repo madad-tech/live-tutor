@@ -1310,6 +1310,7 @@ async function streamStep(t) {
         if (!msg.tool_calls[idx]) for (let j = 0; j < idx; j++) dispatch(t, msg.tool_calls[j]);
         const call = (msg.tool_calls[idx] ??= { id: "", type: "function", function: { name: "", arguments: "" } });
         if (tc.id) call.id = tc.id;
+        if (tc.extra_content) call.extra_content = tc.extra_content; // Gemini's thought signature, sent back with the call
         if (tc.function?.name) call.function.name += tc.function.name;
         if (tc.function?.arguments) call.function.arguments += tc.function.arguments;
         const name = call.function.name;
@@ -1427,7 +1428,7 @@ async function viewTool(t, args) {
   return { text: `Not shown: no screenshot is needed here (view_file is for when the student asks you to check something or says it looks wrong). The automatic check of ${args.path} finds ${found ? "these problems:\n" + found : "no script errors and no layout problems"}. Carry on.`, ok: !found };
 }
 
-const cleanCall = (c) => ({ id: c.id, type: "function", function: { name: c.function.name, arguments: c.function.arguments } });
+const cleanCall = (c) => ({ id: c.id, type: "function", function: { name: c.function.name, arguments: c.function.arguments }, ...(c.extra_content ? { extra_content: c.extra_content } : {}) });
 
 // Keep only the latest renders in the conversation, so requests stay small.
 function pruneImages() {

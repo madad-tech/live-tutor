@@ -5,13 +5,54 @@
 
 import { tokenCost, newInput, recordStep, overLimit, accessOk, validSession } from "./_lib.js";
 
-const API_URL = process.env.DEEPSEEK_BASE_URL || "https://api.deepseek.com/chat/completions";
-const MODEL = process.env.MODEL || "deepseek-flash"; // must accept images for view_file
-// Models the student may pick in the app (the default is MODEL). Each must see images, for view_file.
-const MODELS = ["deepseek-flash"];
+// The AI providers (all OpenAI-compatible). The key of each comes from its env var.
+const PROVIDERS = {
+  deepseek: { url: process.env.DEEPSEEK_BASE_URL || "https://api.deepseek.com/chat/completions", key: "DEEPSEEK_API_KEY", name: "DeepSeek" },
+  gemini: { url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", key: "GEMINI_API_KEY", name: "Gemini" },
+  openai: { url: "https://api.openai.com/v1/chat/completions", key: "OPENAI_API_KEY", name: "OpenAI" },
+  alibaba: { url: (process.env.ALIBABA_BASE_URL || "https://token-plan.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1") + "/chat/completions", key: "ALIBABA_API_KEY", name: "Alibaba" },
+};
+// Models the student may pick in the app. Each must see images (view_file shows the page as a picture).
+const MODELS = {
+  "deepseek-flash": "deepseek",
+  "gemini-3.5-flash": "gemini",
+  "gemini-3.5-flash-lite": "gemini",
+  "gpt-4.1-mini": "openai",
+  "gpt-5.4-mini": "openai",
+  "gpt-5.5": "openai",
+  "qwen3.7-plus": "alibaba",
+  "qwen3.6-flash": "alibaba",
+};
+const MODEL = MODELS[process.env.MODEL] ? process.env.MODEL : "deepseek-flash"; // the default
 // Thinking (reasoning before answering): off, low, high or max. The app may ask for another level per request.
 const EFFORTS = ["off", "low", "high", "max"];
 const THINKING = EFFORTS.includes(process.env.THINKING) ? process.env.THINKING : "off";
+// Each provider's way of asking for a thinking level.
+function thinkingParams(provider, effort, model) {
+  // OpenAI's chat completions refuse tools with thinking (that needs their Responses API): always off.
+  if (provider === "openai") return model.startsWith("gpt-4") ? {} : { reasoning_effort: "none" };
+  if (provider === "gemini") return { reasoning_effort: effort === "off" ? "minimal" : effort === "max" ? "high" : effort };
+  if (provider === "alibaba") return effort === "off" ? { enable_thinking: false } : { enable_thinking: true, ...(effort === "low" ? { thinking_budget: 2000 } : {}) };
+  return effort === "off" ? { thinking: { type: "disabled" } } : { reasoning_effort: effort };
+}
+// Messages as each provider wants them: DeepSeek needs reasoning_content back during a thinking reply;
+// Gemini needs its thought signature back on the first call of each step (a stand-in where it has none,
+// e.g. steps written by another model earlier in the lesson), and rejects what it doesn't know.
+function forProvider(provider, messages) {
+  return messages.map((m) => {
+    if (m.role !== "assistant") return m;
+    const { reasoning_content, ...rest } = m;
+    const msg = provider === "deepseek" ? { ...m } : rest;
+    if (msg.tool_calls) {
+      msg.tool_calls = msg.tool_calls.map(({ extra_content, ...c }, i) => {
+        if (provider !== "gemini") return c;
+        const sig = extra_content?.google?.thought_signature ?? (i === 0 ? "skip_thought_signature_validator" : null);
+        return sig ? { ...c, extra_content: { google: { thought_signature: sig } } } : c;
+      });
+    }
+    return msg;
+  });
+}
 const MOCK = process.env.MOCK === "1";
 
 const SYSTEM = `You are "Tutor", a friendly live explainer shown as a small animated character that lives on the board. The user talks to you by voice or text.
@@ -209,6 +250,7 @@ function cleanMessages(list) {
           id: String(c.id),
           type: "function",
           function: { name: String(c.function?.name ?? ""), arguments: String(c.function?.arguments ?? "") },
+          ...(typeof c.extra_content?.google?.thought_signature === "string" ? { extra_content: { google: { thought_signature: c.extra_content.google.thought_signature.slice(0, 20000) } } } : {}),
         }));
       }
       if (msg.content || msg.tool_calls) out.push(msg);
@@ -327,7 +369,8 @@ export async function POST(request) {
   try { body = JSON.parse(raw); } catch { return new Response("bad json", { status: 400 }); }
   const messages = cleanMessages(body?.messages);
   const effort = EFFORTS.includes(body?.effort) ? body.effort : THINKING;
-  const model = MODELS.includes(body?.model) ? body.model : MODEL;
+  const model = MODELS[body?.model] ? body.model : MODEL;
+  const provider = MODELS[model], P = PROVIDERS[provider];
   if (!messages) return new Response("no messages", { status: 400 });
 
   const headers = { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-cache, no-transform", "x-accel-buffering": "no" };
@@ -362,16 +405,16 @@ export async function POST(request) {
   request.signal.addEventListener("abort", () => upstream.abort());
   let res;
   try {
-    res = await fetch(API_URL, {
+    res = await fetch(P.url, {
       method: "POST",
-      headers: { "content-type": "application/json", authorization: `Bearer ${process.env.DEEPSEEK_API_KEY}` },
+      headers: { "content-type": "application/json", authorization: `Bearer ${process.env[P.key]}` },
       body: JSON.stringify({
         model,
         stream: true,
         stream_options: { include_usage: true },
-        max_tokens: 32000,
-        ...(effort === "off" ? { thinking: { type: "disabled" } } : { reasoning_effort: effort }),
-        messages: [{ role: "system", content: SYSTEM }, ...messages],
+        ...(provider === "openai" ? { max_completion_tokens: 32000 } : { max_tokens: 32000 }),
+        ...thinkingParams(provider, effort, model),
+        messages: [{ role: "system", content: SYSTEM }, ...forProvider(provider, messages)],
         tools: TOOLS,
       }),
       signal: upstream.signal,
@@ -384,13 +427,14 @@ export async function POST(request) {
 
   if (!res.ok || !res.body) {
     const detail = (await res.text().catch(() => "")).slice(0, 500);
-    console.error("DeepSeek error", res.status, detail);
+    console.error(P.name, "error", res.status, detail);
     const msg =
-      res.status === 401 ? "My API key is invalid. Check DEEPSEEK_API_KEY in the server settings."
-      : res.status === 402 ? "The DeepSeek account is out of balance. Top it up and try again."
-      : res.status === 429 ? "I'm getting too many requests right now, try again in a moment."
+      res.status === 401 ? `My API key is invalid. Check ${P.key} in the server settings.`
+      : res.status === 402 ? `The ${P.name} account is out of balance. Top it up and try again.`
+      : res.status === 429 ? "I'm getting too many requests right now, try again in a moment, or pick another model."
+      : res.status === 503 ? `${model} is overloaded right now. Try again in a moment, or pick another model.`
       : `The AI service returned an error (${res.status}).`;
-    await record({ output: { content: "", tool_calls: [] }, error: `DeepSeek ${res.status}: ${detail}` });
+    await record({ output: { content: "", tool_calls: [] }, error: `${P.name} ${res.status}: ${detail}` });
     return new Response(sayChunk(msg), { headers });
   }
 
@@ -405,30 +449,51 @@ function relay(body, upstream, record, started, headers, asked = MODEL) {
   const encoder = new TextEncoder();
   const out = { content: "", tool_calls: [], reasoning: "" };
   let buf = "", usage = null, model = asked, finish = null, firstMs = null, recorded = false;
+  // Each line is passed on as it is, or rewritten so every provider looks like DeepSeek to the app:
+  // usage once, at the end (Gemini repeats it on every chunk), in DeepSeek's fields, with the cost;
+  // every tool call with an index (Gemini sends each call whole, without one).
+  let calls = 0, lastId = null;
+  const usageLine = () => {
+    if (!usage) return "";
+    const c = tokenCost(model, usage);
+    const u = { prompt_tokens: c.hit + c.miss, completion_tokens: c.out, prompt_cache_hit_tokens: c.hit, prompt_cache_miss_tokens: c.miss };
+    const line = sse({ choices: [], model, usage: u }) + sse({ choices: [], lt: { cost: c.usd } });
+    usage = { ...usage, sent: true };
+    return line;
+  };
   const parse = (line) => {
     if (!line.startsWith("data:")) return null;
     const data = line.slice(5).trim();
-    if (data === "[DONE]") return null;
+    if (data === "[DONE]") return usage && !usage.sent ? usageLine() + line + "\n" : null;
     let chunk;
     try { chunk = JSON.parse(data); } catch { return null; }
     firstMs ??= Date.now() - started;
     if (chunk.model) model = chunk.model;
+    let changed = false;
+    if (chunk.usage !== undefined) {
+      if (chunk.usage) usage = chunk.usage;
+      delete chunk.usage;
+      changed = true;
+    }
     const choice = chunk.choices?.[0];
     const d = choice?.delta ?? {};
     if (d.content) out.content += d.content;
     if (d.reasoning_content) out.reasoning += d.reasoning_content;
     for (const tc of d.tool_calls ?? []) {
-      const c = (out.tool_calls[tc.index ?? 0] ??= { id: "", name: "", arguments: "" });
+      if (tc.index == null) {
+        if (!tc.id || tc.id !== lastId) calls++;
+        tc.index = calls - 1;
+        changed = true;
+      } else calls = Math.max(calls, tc.index + 1);
+      if (tc.id) lastId = tc.id;
+      const c = (out.tool_calls[tc.index] ??= { id: "", name: "", arguments: "" });
       if (tc.id) c.id = tc.id;
       if (tc.function?.name) c.name += tc.function.name;
       if (tc.function?.arguments) c.arguments += tc.function.arguments;
     }
     if (choice?.finish_reason) finish = choice.finish_reason;
-    if (chunk.usage) {
-      usage = chunk.usage;
-      return sse({ choices: [], lt: { cost: tokenCost(model, usage).usd } });
-    }
-    return null;
+    if (!changed) return null;
+    return chunk.choices?.length || chunk.lt ? sse(chunk) : "";
   };
   const finishRecord = async (interrupted) => {
     if (recorded) return;
@@ -449,7 +514,8 @@ function relay(body, upstream, record, started, headers, asked = MODEL) {
       try {
         const { value, done } = await reader.read();
         if (done) {
-          if (buf) controller.enqueue(encoder.encode(buf));
+          const tail = (buf ? parse(buf.trim()) ?? buf : "") + (usage && !usage.sent ? usageLine() : "");
+          if (tail) controller.enqueue(encoder.encode(tail));
           await finishRecord(false);
           return controller.close();
         }
@@ -459,9 +525,8 @@ function relay(body, upstream, record, started, headers, asked = MODEL) {
         while ((nl = buf.indexOf("\n")) >= 0) {
           const line = buf.slice(0, nl + 1);
           buf = buf.slice(nl + 1);
-          text += line;
-          const extra = parse(line.trim());
-          if (extra) text += extra;
+          const swap = parse(line.trim());
+          text += swap ?? line;
         }
         if (text) controller.enqueue(encoder.encode(text));
       } catch (err) {
