@@ -11,7 +11,7 @@ An always-on AI tutor (a small character on the board) you talk to or type to. I
   - Papers are **HTML** (not SVG only, no "plot" command). The model writes files with tools, like a coding agent: write_file, read_file, edit_file, view_file (sees a screenshot), point.
   - **Don't make the model review its work by habit**; view_file only when necessary.
   - Lessons are **staged** (draw a stage, explain it with point, add the next stage) and the board follows the voice.
-  - Voice: **browser voice by default** (owner's choice, 2026-12-13); options: OpenAI `gpt-4o-mini-tts` voices (`gpt-coral`, …; `OPENAI_API_KEY`) and DeepSeek TTS (stella, tide). Same PCM format (16-bit mono 24 kHz). Saved choice key `lt-voice2`.
+  - Voice: **browser voice by default** (owner's choice, 2026-12-13); options: OpenAI `gpt-4o-mini-tts` voices (`gpt-coral`, …; `OPENAI_API_KEY`), ElevenLabs Flash v2.5 (`el-sarah`, …; `ELEVENLABS_API_KEY`, added 2026-12-19 per sentence over HTTP, not the WebSocket: the owner's account is on the free plan, which allows only premade voices and 4 requests at once) and DeepSeek TTS (stella, tide). Same PCM format (16-bit mono 24 kHz). Saved choice key `lt-voice2`.
   - Provider is **DeepSeek** (they have no Anthropic key). Testing on another model would hide DeepSeek-specific bugs.
 
 ## Architecture
@@ -35,6 +35,7 @@ An always-on AI tutor (a small character on the board) you talk to or type to. I
 - A `tool` message followed directly by a `user` message is accepted, which is how a reply can end on a final point with no extra request.
 - `stream_options: {include_usage: true}` gives usage (with `prompt_cache_hit_tokens` / `prompt_cache_miss_tokens`) in the last chunk.
 - Prices (US$/1M tokens, peak): flash 0.006 cached in / 0.30 in / 1.20 out; off-peak half (peak = 01-04 and 06-10 UTC, Mon-Fri). TTS $0.225 / 10k characters (limited-time price, list $0.45). The voice costs about 10x the AI.
+- ElevenLabs (2026-12-19, 6 real lessons): first audio byte 0.26-0.37 s (DeepSeek 1.2-1.5 s), first heard 1.4-1.8 s after sending; ~700-950 characters per one-question lesson, $0.03-0.04 voice at $0.04/1k (AI $0.004-0.009). Free plan: 429 at 4 concurrent requests (retried twice in tts.js), 401/402 → 501 so the app falls back to the browser voice.
 - TTS voices `stella` (default) and `tide`. Languages: en, zh, yue, ja, ko, ms, ar, id, th, vi; not French/Spanish/German. First audio about 1.2-1.5 s; synthesis about 3x faster than playback.
 
 ## Behaviours of the model to remember (found in real tests)

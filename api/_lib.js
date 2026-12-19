@@ -30,9 +30,14 @@ export function tokenCost(model, u) {
 // about 900 characters of speech: so about $0.17 per 10k characters (an estimate, not a bill).
 export const OPENAI_VOICE_PRICE = 0.17;
 
+// ElevenLabs Flash/Turbo: $0.04 per 1,000 characters on the pay-as-you-go API (0.5 credit per character).
+// A subscription's credits can cost more or less per character: set ELEVENLABS_PRICE (US$ per 10k) to match.
+export const ELEVEN_VOICE_PRICE = Number(process.env.ELEVENLABS_PRICE) || 0.4;
+
 export function voiceCost(text, provider = "deepseek") {
   const chars = [...text].reduce((n, c) => n + (provider === "deepseek" && /[㐀-鿿豈-﫿]/.test(c) ? 2 : 1), 0);
-  return { chars, usd: (chars / 10000) * (provider === "openai" ? OPENAI_VOICE_PRICE : VOICE_PRICE) };
+  const price = provider === "openai" ? OPENAI_VOICE_PRICE : provider === "elevenlabs" ? ELEVEN_VOICE_PRICE : VOICE_PRICE;
+  return { chars, usd: (chars / 10000) * price };
 }
 
 // ---------- storage ----------
