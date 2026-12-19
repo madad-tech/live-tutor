@@ -1,7 +1,7 @@
 // GET /api/plans — the plans for the landing and pricing pages (public, no secrets, cacheable).
 // Lessons are only a display unit: allowance in US$ / LESSON_USD (see _plans.js).
-import { PLANS, LESSON_USD } from "./_plans.js";
-import { WELCOME_CREDIT_USD } from "./_auth.js";
+import { PLANS, LESSON_USD } from "../_plans.js";
+import { WELCOME_CREDIT_USD } from "../_auth.js";
 
 const lessons = (usd) => (usd == null || !Number.isFinite(usd) ? null : Math.floor(usd / LESSON_USD + 1e-9));
 

@@ -1,6 +1,6 @@
 // POST /api/portal -> { url } of the provider's billing page (change plan, card, invoices, cancel).
-import { requireUser, unauthorized } from "./_auth.js";
-import { createPortal, configured, appOrigin, BillingError } from "./_billing.js";
+import { requireUser, unauthorized } from "../_auth.js";
+import { createPortal, configured, appOrigin, BillingError } from "../_billing.js";
 
 export async function POST(request) {
   const user = await requireUser(request);

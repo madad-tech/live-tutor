@@ -4,9 +4,9 @@
 //   DELETE             → forgets everything → { ok }
 // Only the notes are stored (lt:memory:<uid> = JSON { notes, updated, cost }); the lesson's words are
 // read from the saved lesson and not kept anywhere else.
-import { redis, storeKind, tokenCost, recordStep, overLimit, validSession } from "./_lib.js";
-import { requireUser, unauthorized } from "./_auth.js";
-import { loadLesson } from "./_lessons.js";
+import { redis, storeKind, tokenCost, recordStep, overLimit, validSession } from "../_lib.js";
+import { requireUser, unauthorized } from "../_auth.js";
+import { loadLesson } from "../_lessons.js";
 
 const API_URL = process.env.DEEPSEEK_BASE_URL || "https://api.deepseek.com/chat/completions";
 const MODEL = process.env.MEMORY_MODEL || "deepseek-chat";

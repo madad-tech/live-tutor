@@ -7,9 +7,9 @@
 //   lt:lessons:<uid>      zset  id → updated (ms)
 //   lt:lesson:<uid>:<id>  JSON  { id, history, papers, log, cast }
 //   lt:lessonmeta:<uid>   hash  id → JSON { title, pages, updated, digest }  (the list reads only this; digest skips unchanged saves)
-import { redis, storeKind, validSession } from "./_lib.js";
-import { requireUser, unauthorized } from "./_auth.js";
-import { keepFor, MAX_BYTES, lessonKey, lessonTitle } from "./_lessons.js";
+import { redis, storeKind, validSession } from "../_lib.js";
+import { requireUser, unauthorized } from "../_auth.js";
+import { keepFor, MAX_BYTES, lessonKey, lessonTitle } from "../_lessons.js";
 
 const listKey = (uid) => `lt:lessons:${uid}`;
 const metaKey = (uid) => `lt:lessonmeta:${uid}`;

@@ -1,8 +1,8 @@
 // GET /api/me — who is signed in, plus what the sign-in page needs to know.
 // 200 { user, plan, usage, config } when signed in, 401 { config } otherwise.
-import { requireUser, publicUser, googleClientId, devLogin, authOff } from "./_auth.js";
-import { PLANS, planOf } from "./_plans.js";
-import { allowance } from "./_usage.js";
+import { requireUser, publicUser, googleClientId, devLogin, authOff } from "../_auth.js";
+import { PLANS, planOf } from "../_plans.js";
+import { allowance } from "../_usage.js";
 
 const config = () => ({ googleClientId: googleClientId(), devLogin: devLogin(), authOff: authOff(), turnstileSiteKey: process.env.TURNSTILE_SITE_KEY || "" });
 

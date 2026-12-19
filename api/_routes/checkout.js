@@ -1,8 +1,8 @@
 // POST /api/checkout { plan: "plus" | "pro" } -> { url } of the payment provider's checkout page.
 // Signed-in users only. 501 { error: "payments are not set up yet" } until BILLING_PROVIDER and its keys are set.
-import { requireUser, unauthorized } from "./_auth.js";
-import { createCheckout, configured, hasActiveSub, appOrigin, BillingError } from "./_billing.js";
-import { PLANS } from "./_plans.js";
+import { requireUser, unauthorized } from "../_auth.js";
+import { createCheckout, configured, hasActiveSub, appOrigin, BillingError } from "../_billing.js";
+import { PLANS } from "../_plans.js";
 
 export async function POST(request) {
   const user = await requireUser(request);

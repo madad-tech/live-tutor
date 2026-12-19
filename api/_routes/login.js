@@ -8,8 +8,8 @@
 //   SIGNUPS_PER_IP_DAY   new accounts per IP address per day that get the welcome credit (default 3);
 //                        accounts beyond that can still sign in, with no welcome credit
 
-import { verifyGoogleToken, upsertUser, updateUser, getUser, sessionCookie, devLogin, publicUser } from "./_auth.js";
-import { storeKind, redis, today } from "./_lib.js";
+import { verifyGoogleToken, upsertUser, updateUser, getUser, sessionCookie, devLogin, publicUser } from "../_auth.js";
+import { storeKind, redis, today } from "../_lib.js";
 
 const DAY = 86400;
 

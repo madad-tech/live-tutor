@@ -51,7 +51,11 @@ async function bridge(POST, req, res) {
 const API = path.join(here, "..", "api");
 async function handler(name, method) {
   if (!/^[a-z][\w-]*$/.test(name)) return null;
-  try { await fs.access(path.join(API, name + ".js")); } catch { return null; }
+  try { await fs.access(path.join(API, name + ".js")); } catch {
+    // Like vercel.json's rewrites: the small account endpoints are served by api/router.js.
+    const { ROUTES } = await import("../api/router.js");
+    return ROUTES[name]?.[method] ?? null;
+  }
   const mod = await import(`../api/${name}.js`);
   return mod[method] ?? null;
 }

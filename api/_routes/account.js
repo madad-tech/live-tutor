@@ -3,9 +3,9 @@
 //   DELETE { cancelSubscription?: true } -> deletes everything stored about the user and signs them out.
 //          Refused (409) while a paid subscription is active, unless cancelSubscription is true:
 //          then the subscription is cancelled at the provider first.
-import { requireUser, unauthorized, publicUser, clearCookie } from "./_auth.js";
-import { redis } from "./_lib.js";
-import { configured, providerName, hasActiveSub, cancelSubscription, BillingError } from "./_billing.js";
+import { requireUser, unauthorized, publicUser, clearCookie } from "../_auth.js";
+import { redis } from "../_lib.js";
+import { configured, providerName, hasActiveSub, cancelSubscription, BillingError } from "../_billing.js";
 
 export async function GET(request) {
   const user = await requireUser(request);
