@@ -27,7 +27,7 @@ An always-on AI tutor (a small character on the board) you talk to or type to. I
 - `api/_lib.js`: prices (single source), storage (Upstash Redis REST, or in-memory when `LT_DEV=1`, which the dev server sets), recording, daily limit (`DAILY_LIMIT_USD`), access code (`ACCESS_CODE`). Files starting with `_` in `api/` are not endpoints.
 - `scripts/dev-server.mjs`: local server only (excluded by `.vercelignore`). **Never put a server file at the repo root**: Vercel detected a root `server.mjs` as the app and every page failed.
 
-## Accounts, plans, payments (branch `feature/accounts-landing`, 2026-12-19)
+## Accounts, plans, payments (branch `claude/determined-brown-xky7c3`, 2026-12-19)
 
 Production layer, not on `main` yet. Setup steps and env vars: README "Deploy on Vercel".
 - Pages: `/` landing (`index.html` + `assets/site.js|site.css`), `/pricing`, `/login`, `/app` (the tutor: `app.html`, was `index.html`), `/account`, legal pages (`[PLACEHOLDER: …]` and `YOUR-DOMAIN` to fill), `404.html`.
