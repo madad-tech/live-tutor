@@ -57,7 +57,22 @@ async function load() {
   renderDayTable(data.days);
   renderSessions(data.sessions);
   if (selected) loadSession(selected);
+  if ($("usersBox").open) loadUsers();
 }
+
+// Accounts: loaded when the "Users" box is opened (and on refresh while it is open).
+async function loadUsers() {
+  let data;
+  try { data = await get("?view=users"); } catch (e) { return void ($("users").innerHTML = `<tr><td class="error">${esc(e.message)}</td></tr>`); }
+  const list = data.users ?? [];
+  const paid = list.filter((u) => u.plan !== "free").length;
+  $("usersCount").textContent = `${list.length} accounts · ${paid} paid`;
+  $("users").innerHTML = list.length
+    ? `<tr><th>Email</th><th>Plan</th><th>Created</th><th>Last sign-in</th><th>Billing</th></tr>` +
+      list.map((u) => `<tr><td>${esc(u.email)}</td><td>${esc(u.plan)}</td><td>${u.created ? time(u.created) : "—"}</td><td>${u.last ? time(u.last) : "—"}</td><td>${esc(u.billingStatus || "—")}${u.renews ? ` <span class="muted">until ${new Date(u.renews).toLocaleDateString()}</span>` : ""}</td></tr>`).join("")
+    : `<tr><td class="muted">No accounts yet.</td></tr>`;
+}
+$("usersBox").addEventListener("toggle", () => { if ($("usersBox").open) loadUsers(); });
 
 function renderStore({ store, settings }) {
   const b = $("storeBadge");

@@ -87,3 +87,5 @@ td.title { white-space: normal; max-width: 280px; }
 .copyBtn { margin-left: auto; padding: 0 6px; font-size: 12px; }
 .copyPre { float: right; margin: 8px 6px 0 0; padding: 1px 8px; font-size: 11px; position: relative; z-index: 1; }
 .detail .row { display: flex; gap: 8px; margin: 8px 0; }
+#usersBox > summary { cursor: pointer; margin-bottom: 0; }
+#usersBox[open] > summary { margin-bottom: 10px; }
