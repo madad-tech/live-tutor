@@ -12,6 +12,7 @@
     <header id="paperBar">
       <div id="tabs"></div>
       <span id="activity"></span>
+      <button type="button" id="lessonsBtn" class="barBtn" title="My lessons, and what the tutor remembers">📚</button>
       <button type="button" id="download" class="barBtn" title="Download as a picture">⬇</button>
       <button type="button" id="codeToggle" title="Show the code">&lt;/&gt;</button>
     </header>
@@ -80,6 +81,19 @@
     <div id="monList"><div class="monEmpty">What the agent does appears here, newest first: requests, what it says, each tool call with its arguments and result, automatic notes, student actions, errors.</div></div>
   </aside>
   <button type="button" id="monTab" title="Monitor the agent">Agent ▸</button>
+
+  <!-- My lessons: lessons saved to the account, and the tutor's notes about the student (app.js "lessons on the account") -->
+  <div id="lessonsPanel" hidden>
+    <div id="lessonsBox" role="dialog" aria-labelledby="lessonsHead">
+      <div class="lsHead"><b id="lessonsHead">📚 My lessons</b><button type="button" id="lessonsClose" title="Close">✕</button></div>
+      <p class="lsHint">Saved to your account after each reply. ＋ starts a new lesson and keeps this one here.</p>
+      <ul id="lessonsList"></ul>
+      <div id="lessonsNote"></div>
+      <div class="lsHead"><b>What the tutor remembers</b><button type="button" id="memForget" title="Delete these notes">Forget</button></div>
+      <pre id="memNotes"></pre>
+      <p class="lsHint">To pick up where you left off, the tutor keeps only these short notes about you (updated at the end of a lesson) and gives them to the AI at the start of a new lesson. Nothing else about you is kept for this. “Forget” deletes them; lessons are kept until you delete them.</p>
+    </div>
+  </div>
 </main>
 <script type="module" src="app.js"></script>
 </body>

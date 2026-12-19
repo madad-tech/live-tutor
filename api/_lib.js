@@ -80,7 +80,7 @@ function memory([cmd, key, ...a]) {
     case "HSETNX": { const h = get(() => ({})); if (a[0] in h) return 0; h[a[0]] = String(a[1]); return 1; }
     case "HGETALL": return Object.entries(get() ?? {}).flat();
     case "ZADD": { const z = get(() => new Map()); z.set(a[1], Number(a[0])); return 1; }
-    case "ZREVRANGE": { const z = [...(get() ?? new Map())].sort((x, y) => y[1] - x[1]).slice(+a[0], +a[1] + 1); return a[2] ? z.flatMap(([m, s]) => [m, String(s)]) : z.map(([m]) => m); }
+    case "ZREVRANGE": { const all = [...(get() ?? new Map())].sort((x, y) => y[1] - x[1]); const z = all.slice(+a[0], +a[1] < 0 ? all.length + +a[1] + 1 : +a[1] + 1); return a[2] ? z.flatMap(([m, s]) => [m, String(s)]) : z.map(([m]) => m); }
     case "ZREMRANGEBYSCORE": { const z = get(); if (z) for (const [m, s] of z) if (s >= +a[0] && s <= +a[1]) z.delete(m); return 0; }
     case "SADD": { const s = get(() => new Set()); s.add(a[0]); return 1; }
     case "SCARD": return (get() ?? new Set()).size;
@@ -88,6 +88,7 @@ function memory([cmd, key, ...a]) {
     case "GET": { const v = get(); return v == null ? null : String(v); }
     case "SET": { if (a.includes("NX") && mem.has(key)) return null; mem.set(key, String(a[0])); return "OK"; }
     case "DEL": return mem.delete(key) ? 1 : 0;
+    case "EXISTS": return mem.has(key) ? 1 : 0;
     case "INCR": case "INCRBY": { const v = (Number(get()) || 0) + (cmd === "INCR" ? 1 : Number(a[0])); mem.set(key, String(v)); return v; }
     case "INCRBYFLOAT": { const v = (Number(get()) || 0) + Number(a[0]); mem.set(key, String(v)); return String(v); }
     case "HGET": { const h = get(); return h && a[0] in h ? h[a[0]] : null; }

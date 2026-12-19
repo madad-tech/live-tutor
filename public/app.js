@@ -116,8 +116,11 @@ async function api(url, body, signal) {
   if (res.status === 401) location.href = "/login?next=" + encodeURIComponent(location.pathname);
   return res;
 }
-// Check the sign-in once at load, before the student types anything.
-fetch("/api/me").then((r) => { if (r.status === 401) location.href = "/login?next=" + encodeURIComponent(location.pathname); });
+// Check the sign-in once at load, before the student types anything. meReady gives the user (or null).
+const meReady = fetch("/api/me").then(async (r) => {
+  if (r.status === 401) { location.href = "/login?next=" + encodeURIComponent(location.pathname); return null; }
+  return (await r.json().catch(() => null))?.user ?? null;
+}).catch(() => null);
 
 // ---------- agent monitor (right tab): every request, text, tool call, note, newest first ----------
 const monList = $("monList"), monitorEl = $("monitor"), monTab = $("monTab");
@@ -1451,21 +1454,26 @@ function compactHistory() {
   }
 }
 
-// ---------- saving the lesson (this browser only) ----------
-function saveLesson() {
+// ---------- saving the lesson (this browser, per user; and the account: see "lessons on the account") ----------
+// The lesson as saved and restored: conversation, papers with their sizes, character, chat log.
+function lessonData() {
   compactHistory();
   const log = [...logEl.children].filter((e) => !e.classList.contains("interim")).map((e) => [e.className.replace(/^msg ?/, ""), e.textContent]);
+  return { id: lessonId, history, papers: exportPapers(), log, cast: { ...character.exportCast(), about: castAbout } };
+}
+function saveLesson() {
+  const data = lessonData();
   try {
-    localStorage.setItem("lt-lesson", JSON.stringify({ id: lessonId, history, papers: exportPapers(), log, cast: { ...character.exportCast(), about: castAbout } }));
+    localStorage.setItem(localLessonKey(), JSON.stringify(data));
   } catch (e) {
     console.warn("Could not save the lesson:", e);
   }
+  scheduleAccountSave();
 }
 
 const GREETING = "Hi! Ask me anything — talk with the 🎤 or type. I'll explain and draw on the board while you watch, and you can play with what I draw: drag it, change it, answer on it, and I'll see what you do. Interrupt me whenever you like.";
-function loadLesson() {
-  let saved = null;
-  try { saved = JSON.parse(localStorage.getItem("lt-lesson") || "null"); } catch {}
+// Puts a saved lesson on the board, after a reload or when opened from My lessons (after clearLesson).
+function restoreLesson(saved) {
   if (!saved?.history?.length) {
     if (saved?.papers?.files?.length) { if (saved.id) lessonId = saved.id; importPapers(saved.papers); }
     return addMsg("tutor", GREETING);
@@ -1479,8 +1487,8 @@ function loadLesson() {
   castAbout = saved.cast?.about ?? "";
 }
 
-$("newLesson").addEventListener("click", () => {
-  if (history.length && !confirm("Start a new lesson? This conversation and its papers will be cleared.")) return;
+// Empties the board and the conversation and gives the next lesson a new id.
+function clearLesson() {
   interrupt();
   history.length = 0;
   scenes.length = 0;
@@ -1497,9 +1505,232 @@ $("newLesson").addEventListener("click", () => {
   studentEvents.length = 0;
   autoStreak = 0;
   logEl.replaceChildren();
+}
+
+$("newLesson").addEventListener("click", async () => {
+  if (history.length && !confirm("Start a new lesson? This one stays in My lessons (📚).")) return;
+  interrupt();
+  await endLesson(); // saved to the account, and the tutor's notes about the student updated
+  clearLesson();
   addMsg("tutor", GREETING);
-  localStorage.removeItem("lt-lesson");
+  localStorage.removeItem(localLessonKey());
 });
+
+// ---------- lessons on the account, and what the tutor remembers (My lessons 📚) ----------
+// The lesson is saved in this browser (per user) and to the account (api/lessons.js) after each reply.
+// At the end of a lesson (＋, opening another one, or the page hidden after a reply) the tutor's short notes
+// about the student are updated from it (api/memory.js); a new lesson's first message carries them.
+let uid = null; // the signed-in user's id
+let memoryNotes = ""; // what the tutor remembers about the student
+let memoryPending = null; // a notes update on its way
+let lessonsReady = false;
+const localLessonKey = () => `lt-lesson:${uid ?? "anon"}`;
+const ACCOUNT_SAVE_MS = 1500; // wait this long after a save before sending it, so a burst of saves sends once
+const MEMORY_EVERY_MS = 3 * 60 * 1000; // notes from a hidden page: at most once per lesson per 3 minutes
+const ACCOUNT_LIMIT = 790_000; // bytes; the server refuses more than 800 KB
+let lastSent = ""; // the lesson the account has, as sent
+let saveTimer = null;
+let saving = Promise.resolve();
+const sizeOf = (s) => new TextEncoder().encode(s).length;
+const hasStudent = (h) => h.some((m) => m.role === "user");
+
+// What goes to the account: the conversation without pictures, the papers, the character, the chat log
+// (only the spoken words if it's too big).
+function accountBody(data) {
+  const copy = { ...data, history: data.history.filter((m) => !(m.role === "user" && Array.isArray(m.content))) };
+  let body = JSON.stringify({ lesson: copy });
+  if (sizeOf(body) > ACCOUNT_LIMIT) body = JSON.stringify({ lesson: { ...copy, log: copy.log.filter(([c]) => c === "user" || c === "tutor") } });
+  return body;
+}
+
+function scheduleAccountSave() {
+  clearTimeout(saveTimer);
+  if (uid) saveTimer = setTimeout(() => saveToAccount(), ACCOUNT_SAVE_MS);
+}
+
+// Sends the lesson now if it changed since the last save (serialized at the call: the lesson may be cleared next).
+function saveToAccount(data = lessonData()) {
+  clearTimeout(saveTimer);
+  if (!uid || !hasStudent(data.history)) return saving;
+  const body = accountBody(data);
+  saving = saving.then(async () => {
+    if (body === lastSent) return;
+    try {
+      const r = await fetch("/api/lessons", { method: "PUT", headers: { "content-type": "application/json" }, body });
+      if (r.ok) { lastSent = body; return; }
+      const e = await r.json().catch(() => ({}));
+      console.warn("Lesson not saved to the account:", r.status, e.error);
+      if (r.status === 413) { lastSent = body; addMsg("tutor note", e.error || "This lesson is too large to save to your account; it is kept in this browser."); }
+    } catch (e) {
+      console.warn("Lesson not saved to the account:", e.message);
+    }
+  });
+  return saving;
+}
+
+// Lessons whose notes were taken: lessonId -> { at, n } (n = the student's messages then).
+const memoKey = () => `lt-memo:${uid}`;
+function memoMarks() { try { return JSON.parse(localStorage.getItem(memoKey()) || "{}"); } catch { return {}; } }
+const studentMessages = () => [...logEl.children].filter((e) => e.classList.contains("user") && !e.classList.contains("interim")).length;
+
+function updateMemory(id, n, minGap) {
+  const marks = memoMarks(), m = marks[id];
+  if (!uid || !n || (m && (m.n >= n || Date.now() - m.at < minGap))) return null;
+  marks[id] = { at: Date.now(), n };
+  const keep = Object.entries(marks).sort((a, b) => b[1].at - a[1].at).slice(0, 50);
+  localStorage.setItem(memoKey(), JSON.stringify(Object.fromEntries(keep)));
+  const p = fetch("/api/memory", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ lessonId: id }), keepalive: true })
+    .then(async (r) => {
+      const j = await r.json().catch(() => null);
+      if (r.ok && typeof j?.notes === "string") {
+        memoryNotes = j.notes;
+        mon("note", "memory", `notes updated · $${(j.cost ?? 0).toFixed(5)}`, j.notes);
+        renderMemory();
+      }
+    })
+    .catch(() => {})
+    .finally(() => { if (memoryPending === p) memoryPending = null; });
+  memoryPending = p;
+  return p;
+}
+
+// The end of a lesson: save it to the account, then update the notes (not waited for).
+async function endLesson(minGap = 0) {
+  if (!uid || !hasStudent(history)) return;
+  const id = lessonId, n = studentMessages();
+  await saveToAccount();
+  updateMemory(id, n, minGap);
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden" && !turn && lessonsReady) endLesson(MEMORY_EVERY_MS);
+});
+
+// A new lesson's first message waits a little for notes still being written.
+async function notesForNewLesson() {
+  if (memoryPending && !hasStudent(history)) await Promise.race([memoryPending, new Promise((r) => setTimeout(r, 4000))]);
+  return memoryNotes.replace(/[[\]]/g, "").trim();
+}
+
+async function accountLessons() {
+  const r = await fetch("/api/lessons");
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `error ${r.status}`);
+  return (await r.json()).lessons ?? [];
+}
+async function accountLesson(id) {
+  const r = await fetch(`/api/lessons?id=${encodeURIComponent(id)}`);
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `error ${r.status}`);
+  return (await r.json()).lesson;
+}
+
+// At load: this user's lesson in this browser, else the newest one on the account.
+let lessonsLoaded;
+async function startLessons() {
+  const user = await meReady;
+  uid = user?.id ?? null;
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(localLessonKey()) || "null"); } catch {}
+  // The key from before accounts (shared by everyone on this browser): goes to the first person who signs in.
+  const legacy = localStorage.getItem("lt-lesson");
+  if (legacy != null) {
+    if (!saved?.history?.length) try { saved = JSON.parse(legacy); } catch {}
+    localStorage.removeItem("lt-lesson");
+  }
+  let fromAccount = false;
+  if (!saved?.history?.length && uid) {
+    try {
+      const [newest] = await accountLessons();
+      if (newest) { saved = await accountLesson(newest.id); fromAccount = true; }
+    } catch (e) { console.warn("My lessons:", e.message); }
+  }
+  restoreLesson(saved);
+  if (fromAccount) lastSent = accountBody(lessonData());
+  if (saved?.history?.length) saveLesson();
+  lessonsReady = true;
+  if (uid) fetch("/api/memory").then((r) => (r.ok ? r.json() : null)).then((j) => { if (j) memoryNotes = j.notes ?? ""; }).catch(() => {});
+}
+const lessonsStart = () => (lessonsLoaded ??= startLessons());
+
+// ---- the My lessons panel ----
+const lessonsPanel = $("lessonsPanel");
+function lessonsNote(text) { $("lessonsNote").textContent = text; }
+function renderMemory() {
+  $("memNotes").textContent = memoryNotes || "Nothing yet. After a lesson, the tutor writes down a few short notes here (your first name if you give it, your level, goals, topics and recurring mistakes) to pick up where you left off.";
+  $("memForget").disabled = !memoryNotes;
+}
+async function renderLessons() {
+  const list = $("lessonsList");
+  list.replaceChildren();
+  lessonsNote("Loading…");
+  let lessons;
+  try { lessons = await accountLessons(); } catch (e) { return lessonsNote("Couldn't load your lessons: " + e.message); }
+  lessonsNote(lessons.length ? "" : "No saved lessons yet. Each lesson is saved here after the tutor's reply.");
+  for (const l of lessons) {
+    const li = document.createElement("li");
+    if (l.id === lessonId) li.className = "current";
+    const open = document.createElement("button");
+    open.type = "button";
+    open.className = "lsOpen";
+    open.title = l.id === lessonId ? "This lesson is on the board" : "Open this lesson";
+    const title = document.createElement("span");
+    title.className = "lsTitle";
+    title.textContent = l.title;
+    const meta = document.createElement("span");
+    meta.className = "lsMeta";
+    meta.textContent = `${new Date(l.updated).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })} · ${l.pages} page${l.pages === 1 ? "" : "s"}${l.id === lessonId ? " · on the board" : ""}`;
+    open.append(title, meta);
+    open.addEventListener("click", () => openLesson(l.id));
+    const del = document.createElement("button");
+    del.type = "button";
+    del.className = "lsDel";
+    del.title = "Delete this lesson";
+    del.textContent = "🗑";
+    del.addEventListener("click", () => deleteLesson(l.id, l.title));
+    li.append(open, del);
+    list.append(li);
+  }
+}
+async function openLesson(id) {
+  if (id === lessonId) return closeLessons();
+  lessonsNote("Opening…");
+  let lesson;
+  try { lesson = await accountLesson(id); } catch (e) { return lessonsNote("Couldn't open it: " + e.message); }
+  interrupt();
+  await endLesson();
+  clearLesson();
+  restoreLesson(lesson);
+  saveLesson();
+  lastSent = accountBody(lessonData());
+  closeLessons();
+}
+async function deleteLesson(id, title) {
+  if (!confirm(`Delete “${title}”? This can't be undone.`)) return;
+  await saving;
+  const r = await fetch(`/api/lessons?id=${encodeURIComponent(id)}`, { method: "DELETE" }).catch(() => null);
+  if (!r?.ok) return lessonsNote("Couldn't delete it.");
+  if (id === lessonId) {
+    clearLesson();
+    addMsg("tutor", GREETING);
+    localStorage.removeItem(localLessonKey());
+    lastSent = "";
+  }
+  renderLessons();
+}
+function closeLessons() { lessonsPanel.hidden = true; }
+$("lessonsBtn").addEventListener("click", () => {
+  lessonsPanel.hidden = false;
+  renderMemory();
+  renderLessons();
+  fetch("/api/memory").then((r) => (r.ok ? r.json() : null)).then((j) => { if (j) { memoryNotes = j.notes ?? ""; renderMemory(); } }).catch(() => {});
+});
+$("lessonsClose").addEventListener("click", closeLessons);
+lessonsPanel.addEventListener("click", (e) => { if (e.target === lessonsPanel) closeLessons(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !lessonsPanel.hidden) closeLessons(); });
+$("memForget").addEventListener("click", async () => {
+  if (!confirm("Forget everything the tutor remembers about you?")) return;
+  const r = await fetch("/api/memory", { method: "DELETE" }).catch(() => null);
+  if (r?.ok) { memoryNotes = ""; renderMemory(); }
+});
+// ---------- end of lessons on the account ----------
 
 // Download the paper on the board: a picture, or the HTML file when the code view is open.
 $("download").addEventListener("click", async () => {
@@ -1545,6 +1776,7 @@ setDeferMinor((path) => !!turn && !turn.auto && !turn.pointed.has(path));
 
 // ---------- one tutor reply: talk + tool loop ----------
 async function ask(userText, { auto = false } = {}) {
+  if (!lessonsReady) await lessonsStart(); // the saved lesson is on the board before the first message
   interrupt();
   forgetReads(); // older paper contents are no longer in the conversation
   if (!auto) autoStreak = 0;
@@ -1555,6 +1787,11 @@ async function ask(userText, { auto = false } = {}) {
   if (!content.trim()) return;
   // The board size, at the start of the lesson and again when it changed (screen turned, window resized).
   const note = boardNote();
+  // A new lesson's first message: what the tutor remembers about the student, as a note (the system prompt stays the same for everyone).
+  if (!auto && !history.some((m) => m.role === "user")) {
+    const notes = await notesForNewLesson();
+    if (notes) content = `[About this student (from earlier lessons): ${notes.replace(/\s*\n\s*/g, "; ")}]\n` + content;
+  }
   if (note !== lastBoardNote()) content = note + "\n" + content;
   setToldSize(getBoardSize()); // new papers in this reply get the size the AI was just told
   trace("ask", { auto });
@@ -1895,5 +2132,5 @@ micBtn.addEventListener("click", () => {
 // Voices load asynchronously in some browsers; touching the list early warms it up.
 if ("speechSynthesis" in window) speechSynthesis.getVoices();
 updateStatus();
-loadLesson();
+lessonsStart();
 localStorage.removeItem("lt-ink"); // drawings from the removed pen
