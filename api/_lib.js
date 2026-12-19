@@ -9,6 +9,8 @@ export const PRICES = {
   "deepseek-flash": { hit: 0.006, miss: 0.3, out: 1.2, offPeak: true },
   "deepseek-v4-pro": { hit: 0.044, miss: 1.32, out: 3.96, offPeak: true },
   // OpenAI standard tier (from price aggregators, 2026-12; check platform.openai.com/pricing).
+  "gpt-6-luna": { hit: 0.01, miss: 0.1, out: 0.5 },
+  "gpt-5.6-luna": { hit: 0.02, miss: 0.2, out: 1.2 },
   "gpt-4.1-mini": { hit: 0.1, miss: 0.4, out: 1.6 },
   "gpt-5.4-mini": { hit: 0.075, miss: 0.75, out: 4.5 },
   "gpt-5.5": { hit: 0.5, miss: 5, out: 30 },
