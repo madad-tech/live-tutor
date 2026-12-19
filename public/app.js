@@ -105,6 +105,9 @@ renderCostTotal();
 // ---- talking to the server ----
 // Each conversation has an id, so the admin page can group its steps.
 let lessonId = crypto.randomUUID();
+// /app?guest=1: the trial on the landing page (no sign-in). embed=1: shown inside the landing page.
+const PARAMS = new URLSearchParams(location.search);
+const GUEST = PARAMS.has("guest"), EMBED = PARAMS.has("embed");
 // Requests carry the session cookie (sign-in). Not signed in: go to the sign-in page and come back.
 async function api(url, body, signal) {
   const res = await fetch(url, {
@@ -113,17 +116,49 @@ async function api(url, body, signal) {
     body: JSON.stringify({ ...body, session: lessonId }),
     signal,
   });
-  if (res.status === 401) location.href = "/login?next=" + encodeURIComponent(location.pathname);
+  if (res.status === 401) {
+    if (GUEST) showLimit({ plan: "guest", upgrade: "/login?next=/app", message: "Sign in with Google, it's free, to keep going." });
+    else location.href = "/login?next=" + encodeURIComponent(location.pathname);
+  }
   return res;
 }
 // Check the sign-in once at load, before the student types anything. meReady gives the user (or null);
 // the same answer shows what is left of the allowance.
 const meReady = fetch("/api/me").then(async (r) => {
-  if (r.status === 401) { location.href = "/login?next=" + encodeURIComponent(location.pathname); return null; }
+  if (r.status === 401) { if (!GUEST) location.href = "/login?next=" + encodeURIComponent(location.pathname); return null; }
   const j = await r.json().catch(() => null);
+  if (GUEST) { location.replace("/app" + location.search.replace(/[?&](guest|embed)(=[^&]*)?/g, "").replace(/^&/, "?")); return null; } // signed in: the real app
   showAccount(j);
   return j?.user ?? null;
 }).catch(() => null);
+
+// ---------- guest trial (/app?guest=1, embedded in the landing page) ----------
+// Visitors try the tutor without signing in: a few questions per page load (the server counts them;
+// a reload starts a new trial). No saving, browser voice only, no lesson list.
+let guestTrial = null;
+function startGuest() {
+  return (guestTrial ??= fetch("/api/guest", { method: "POST" }).then(async (r) => {
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { showLimit({ plan: "guest", upgrade: "/login?next=/app", message: j.error || "The free trial isn't available right now. Sign in with Google, it's free." }); return false; }
+    showGuestLeft(j.rounds);
+    return true;
+  }).catch(() => false));
+}
+function showGuestLeft(n) {
+  const el = document.getElementById("usageLine");
+  if (el) { el.textContent = n > 0 ? `${n} free question${n === 1 ? "" : "s"} left · sign in (free) for more` : "No free questions left · sign in (free) to keep going"; el.title = "Without signing in, each visit gets a few questions."; }
+}
+if (GUEST) {
+  document.body.classList.add("guest");
+  for (const id of ["newLesson", "lessonsBtn"]) { const el = document.getElementById(id); if (el) el.hidden = true; } // other code still wires them
+  // Browser voice only for guests.
+  for (const o of document.querySelectorAll("#voice option")) if (o.value !== "browser") { o.disabled = true; o.textContent += " (sign in)"; }
+  const vs = document.getElementById("voice");
+  if (vs.value !== "browser") { vs.value = "browser"; vs.dispatchEvent(new Event("change")); }
+}
+if (EMBED) document.body.classList.add("embed");
+// The landing page asks its example questions through this.
+window.ltAsk = (q) => { if (typeof q === "string" && q.trim()) ask(q.trim().slice(0, 500)); };
 
 // ---------- plan and allowance (usage line, limit banner, paid voices) ----------
 let account = null; // { user, plan, usage } from /api/me
@@ -156,9 +191,13 @@ function showLimit(limit) {
   const b = document.getElementById("limitBanner");
   if (!b) return;
   b.querySelector(".msg").textContent = limit.message || "You've used your lessons for now.";
-  b.querySelector("a").href = limit.upgrade || "/account";
-  b.querySelector("a").textContent = limit.plan === "free" ? "Upgrade" : "See plans";
+  const a = b.querySelector("a");
+  a.hidden = !limit.upgrade;
+  a.href = limit.upgrade || "#";
+  a.textContent = limit.plan === "guest" ? "Sign in free" : limit.plan === "free" ? "Upgrade" : "See plans";
+  a.target = EMBED ? "_top" : "";
   b.hidden = false;
+  if (limit.plan === "guest") { if (limit.roundsLeft != null) showGuestLeft(limit.roundsLeft); return; }
   if (account) showAccount({ ...account, usage: limit });
 }
 function hideLimit() { const b = document.getElementById("limitBanner"); if (b) b.hidden = true; }
@@ -1282,6 +1321,7 @@ async function streamStep(t) {
   const msg = { content: "", tool_calls: [], finish: null };
   t.partial = msg;
   const res = await api("/api/chat", { messages: history }, t.controller.signal);
+  if (GUEST && res.headers.get("x-guest-left") != null) showGuestLeft(+res.headers.get("x-guest-left"));
   if (!res.ok || !res.body) throw new Error(`server said ${res.status} ${(await res.text().catch(() => "")).slice(0, 120)}`);
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
   let buf = "";
@@ -1504,6 +1544,7 @@ function lessonData() {
   return { id: lessonId, history, papers: exportPapers(), log, cast: { ...character.exportCast(), about: castAbout } };
 }
 function saveLesson() {
+  if (GUEST) return; // a guest trial is not kept: a reload starts over
   const data = lessonData();
   try {
     localStorage.setItem(localLessonKey(), JSON.stringify(data));
@@ -1669,6 +1710,7 @@ let lessonsLoaded;
 async function startLessons() {
   const user = await meReady;
   uid = user?.id ?? null;
+  if (GUEST) { restoreLesson(null); addMsg("tutor", "You can try a few questions without signing in. Pick an example above, or ask your own."); lessonsReady = true; return; }
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem(localLessonKey()) || "null"); } catch {}
   // The key from before accounts (shared by everyone on this browser): goes to the first person who signs in.
@@ -1819,6 +1861,7 @@ setDeferMinor((path) => !!turn && !turn.auto && !turn.pointed.has(path));
 // ---------- one tutor reply: talk + tool loop ----------
 async function ask(userText, { auto = false } = {}) {
   if (!lessonsReady) await lessonsStart(); // the saved lesson is on the board before the first message
+  if (GUEST && !(await startGuest())) return;
   interrupt();
   forgetReads(); // older paper contents are no longer in the conversation
   if (!auto) autoStreak = 0;
@@ -2175,5 +2218,12 @@ micBtn.addEventListener("click", () => {
 // Voices load asynchronously in some browsers; touching the list early warms it up.
 if ("speechSynthesis" in window) speechSynthesis.getVoices();
 updateStatus();
-lessonsStart();
+lessonsStart().then(async () => {
+  // /app?q=…: a question picked on the landing page. It starts a new lesson (the current one stays in My lessons).
+  const q = PARAMS.get("q");
+  if (!q || GUEST) return;
+  window.history.replaceState(null, "", location.pathname); // ("history" here is the conversation)
+  if (history.some((m) => m.role === "user")) { await endLesson(); clearLesson(); addMsg("tutor", GREETING); localStorage.removeItem(localLessonKey()); }
+  ask(q.slice(0, 500));
+});
 localStorage.removeItem("lt-ink"); // drawings from the removed pen

@@ -4,8 +4,9 @@
 // Runs as a Vercel Function; scripts/dev-server.mjs reuses it for local development.
 
 import { tokenCost, newInput, recordStep, overLimit, validSession } from "./_lib.js";
-import { requireUser } from "./_auth.js";
-import { allowance, canStart, canContinue, charge, rateLimit, tooMany, limitMessage } from "./_usage.js";
+import { requireUserOrGuest } from "./_auth.js";
+import { allowance, canStart, canContinue, charge, rateLimit, tooMany, limitMessage, countRound } from "./_usage.js";
+import { PAYMENTS } from "./_plans.js";
 
 const API_URL = process.env.DEEPSEEK_BASE_URL || "https://api.deepseek.com/chat/completions";
 const MODEL = process.env.MODEL || "deepseek-flash"; // must accept images for view_file
@@ -334,7 +335,7 @@ function* mockEvents(messages) {
 }
 
 export async function POST(request) {
-  const user = await requireUser(request);
+  const user = await requireUserOrGuest(request);
   if (!user) return new Response("sign in required", { status: 401 });
   const rl = await rateLimit(user, "chat");
   if (!rl.ok) return tooMany(rl);
@@ -371,8 +372,14 @@ export async function POST(request) {
     const auto = fresh && isAutoTurn(messages.at(-1));
     const say = auto ? "[silent]" : fresh ? limitMessage(use) : "I have to stop here: your lessons are used up for now.";
     await record({ output: { content: say, tool_calls: [] }, error: use.busy ? "free pool full" : "allowance used up" });
-    return new Response(sse({ choices: [], lt: { limit: { ...use, upgrade: "/account", message: limitMessage(use) } } }) + sayChunk(say), { headers });
+    // Where the banner sends them: sign in (guests), plans (payments on), nowhere (payments off).
+    const upgrade = user.guest ? "/login?next=/app" : PAYMENTS() ? "/account" : null;
+    return new Response(sse({ choices: [], lt: { limit: { ...use, upgrade, message: limitMessage(use) } } }) + sayChunk(say), { headers });
   }
+  // A guest's question counts once it is let through (not the automatic reactions to the board).
+  if (fresh && user.guest && !isAutoTurn(messages.at(-1))) await countRound(user);
+  // The app shows "N free questions left" from this.
+  if (user.guest && fresh) headers["x-guest-left"] = String(Math.max(0, use.roundsLeft - (isAutoTurn(messages.at(-1)) ? 0 : 1)));
 
   if (MOCK) {
     const encoder = new TextEncoder();

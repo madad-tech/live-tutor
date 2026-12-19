@@ -34,20 +34,46 @@
 
   const me = fetch("/api/me", { credentials: "same-origin" }).then((r) => r.ok).catch(() => false);
   const box = document.getElementById("plans");
-  const plans = box ? fetch("/api/plans").then((r) => (r.ok ? r.json() : null)).catch(() => null) : Promise.resolve(null);
+  const plans = fetch("/api/plans").then((r) => (r.ok ? r.json() : null)).catch(() => null);
+
+  // The tutor on the landing page: guests get the trial in the iframe; signed-in visitors see a
+  // picture, and the example questions open their own tutor (/app?q=…).
+  const frame = document.getElementById("tutorFrame");
+  const tryBox = document.getElementById("try");
+  me.then((signedIn) => {
+    if (!frame) return;
+    if (signedIn) { frame.remove(); document.querySelector(".try-shot")?.removeAttribute("hidden"); return; }
+    frame.src = frame.dataset.src;
+  });
+  // The app exposes window.ltAsk once it has loaded.
+  const tutorReady = () => new Promise((resolve) => {
+    const tick = (n) => (frame?.contentWindow?.ltAsk ? resolve(frame.contentWindow.ltAsk) : n > 200 ? resolve(null) : setTimeout(() => tick(n + 1), 100));
+    tick(0);
+  });
+  document.addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-ask]");
+    if (!b) return;
+    const q = b.textContent.trim();
+    if (await me) return location.assign("/app?q=" + encodeURIComponent(q));
+    tryBox?.scrollIntoView({ behavior: "smooth", block: "start" });
+    const ask = await tutorReady();
+    if (ask) ask(q);
+  });
 
   me.then((signedIn) => {
     if (!signedIn) return;
     document.documentElement.classList.add("signed-in");
+    $$("[data-try]").forEach((a) => (a.hidden = true));
     $$("[data-auth-cta]").forEach((a) => { a.href = "/app"; a.textContent = "Open the tutor"; });
     $$("[data-plan] a.btn").forEach((a) => { const id = a.closest("[data-plan]").dataset.plan; a.href = planHref(id, true); if (id === "free") a.textContent = "Open the tutor"; });
   });
 
   Promise.all([me, plans]).then(([signedIn, data]) => {
     if (!data || !Array.isArray(data.plans) || !data.plans.length) return;
-    renderPlans(box, data, signedIn);
+    if (box) renderPlans(box, data, signedIn);
     const free = data.plans.find((p) => p.id === "free");
     set("[data-free-day]", free?.lessonsPerDay);
     set("[data-welcome]", data.welcomeLessons);
+    set("[data-guest-rounds]", data.guestRounds);
   });
 })();

@@ -4,14 +4,33 @@
 
 export const LESSON_USD = 0.01; // a typical lesson with the browser voice, for display only
 
+// Payments are off unless PAYMENTS=on (owner's choice, 2026-12-19: everything free when signed in for now).
+// Off: everyone signed in is on the free plan with a fair-use daily allowance and all voices; no
+// pricing on the site, checkout answers 501. The paid plans and billing code stay for later.
+export const PAYMENTS = () => process.env.PAYMENTS === "on";
+const FREE_ONLY = process.env.PAYMENTS !== "on";
+
+// Visitors on the landing page can try the tutor without signing in: GUEST_ROUNDS questions per
+// trial (a reload starts a new trial), at most GUEST_TRIAL_USD per trial, GUEST_TRIALS_PER_IP_DAY
+// trials per IP a day, and GUEST_POOL_DAILY_USD for all guests together a day. Browser voice only.
+export const GUEST = {
+  name: "Guest",
+  rounds: Number(process.env.GUEST_ROUNDS ?? 4),
+  trialUsd: Number(process.env.GUEST_TRIAL_USD ?? 0.08),
+  trialsPerIpDay: Number(process.env.GUEST_TRIALS_PER_IP_DAY ?? 10),
+  poolDailyUsd: Number(process.env.GUEST_POOL_DAILY_USD ?? 1),
+  voices: ["browser"],
+};
+
 export const PLANS = {
   free: {
     name: "Free",
     priceMonthly: 0,
-    dailyUsd: Number(process.env.FREE_DAILY_USD ?? 0.03), // about 3 lessons a day
+    // With payments off: a fair-use cap (about 30 lessons a day) and all voices.
+    dailyUsd: Number(process.env.FREE_DAILY_USD ?? (FREE_ONLY ? 0.3 : 0.03)), // about 3 lessons a day with payments on
     monthlyUsd: null,
-    voices: ["browser"], // natural voices are a paid feature
-    features: ["About 3 lessons a day", "Browser voice", "Lessons saved to your account"],
+    voices: FREE_ONLY ? "all" : ["browser"], // natural voices are a paid feature when payments are on
+    features: FREE_ONLY ? ["Free while in beta", "Natural voices", "Lessons saved to your account"] : ["About 3 lessons a day", "Browser voice", "Lessons saved to your account"],
   },
   plus: {
     name: "Plus",
@@ -35,4 +54,6 @@ export const PLANS = {
 
 // The welcome credit given once at sign-up: WELCOME_CREDIT_USD in _auth.js (default $0.10, about 10 lessons).
 
-export const planOf = (user) => PLANS[user?.plan] ?? PLANS.free;
+export const planOf = (user) => (user?.guest ? GUEST : FREE_ONLY ? PLANS.free : PLANS[user?.plan] ?? PLANS.free);
+// The plan id shown to the user.
+export const planIdOf = (user) => (user?.guest ? "guest" : FREE_ONLY || !PLANS[user?.plan] ? "free" : user.plan);

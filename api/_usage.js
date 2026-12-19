@@ -18,7 +18,7 @@
 //   lt:user:<uid> welcomeLeft     the welcome credit left (US$)
 
 import { redis, storeKind, today } from "./_lib.js";
-import { PLANS, planOf, LESSON_USD } from "./_plans.js";
+import { planOf, planIdOf, LESSON_USD, PAYMENTS, GUEST } from "./_plans.js";
 
 const DAY = 86400;
 const num = (v) => Number(v) || 0;
@@ -53,10 +53,31 @@ function periodOf(user, now = Date.now()) {
 
 const isFree = (user) => planOf(user).monthlyUsd == null;
 
+// ---------- guests (the trial on the landing page) ----------
+// lt:guest:<gid>  hash: rounds (questions asked), usd (spent), ip        expires after a day
+// lt:guestpool:<YYYY-MM-DD>  US$ spent by all guests that day
+// lt:guestip:<ip>:<YYYY-MM-DD>  trials started from that IP that day
+
+async function guestAllowance(user) {
+  const [flat, pool] = await redis([["HGETALL", `lt:guest:${user.gid}`], ["GET", `lt:guestpool:${today()}`]]);
+  const h = {}; for (let i = 0; i + 1 < (flat?.length ?? 0); i += 2) h[flat[i]] = flat[i + 1];
+  const rounds = num(h.rounds), usedUsd = num(h.usd);
+  const busy = GUEST.poolDailyUsd > 0 && num(pool) >= GUEST.poolDailyUsd;
+  const roundsLeft = Math.max(0, GUEST.rounds - rounds);
+  const leftUsd = round(GUEST.trialUsd - usedUsd);
+  return { plan: "guest", period: "trial", rounds: GUEST.rounds, roundsLeft, limitUsd: GUEST.trialUsd, usedUsd: round(usedUsd), welcomeLeft: 0, leftUsd, lessonsLeft: busy || leftUsd <= 0 ? 0 : roundsLeft, resetsAt: 0, busy };
+}
+
+// A guest's new question: counted when it is let through.
+export async function countRound(user) {
+  if (user?.guest && storeKind()) await redis([["HINCRBY", `lt:guest:${user.gid}`, "rounds", 1]]);
+}
+
 // What the user has left. busy: the free pool is spent for today (free users wait for tomorrow).
 export async function allowance(user) {
+  if (user?.guest) return guestAllowance(user);
   const p = periodOf(user);
-  const planId = PLANS[user?.plan] ? user.plan : "free";
+  const planId = planIdOf(user);
   if (!storeKind() || user?.nostore) {
     // No storage: nothing can be counted, so nothing is limited (local tests without a store).
     return { plan: planId, period: p.period, limitUsd: p.limitUsd, usedUsd: 0, welcomeLeft: 0, leftUsd: p.limitUsd, lessonsLeft: Math.floor(p.limitUsd / LESSON_USD), resetsAt: p.resetsAt, busy: false, counted: false };
@@ -81,7 +102,7 @@ export async function allowance(user) {
 }
 
 // A new lesson or question may start.
-export const canStart = (a) => !a.busy && a.leftUsd > 0;
+export const canStart = (a) => !a.busy && a.leftUsd > 0 && (a.plan !== "guest" || a.roundsLeft > 0);
 // A reply already in progress may take one more step (a small overdraft, with a hard cap).
 export const canContinue = (a) => a.leftUsd > -OVERDRAFT_USD();
 
@@ -89,6 +110,11 @@ export const canContinue = (a) => a.leftUsd > -OVERDRAFT_USD();
 export async function charge(user, usd) {
   usd = Number(usd);
   if (!user?.id || user.nostore || !storeKind() || !(usd > 0)) return;
+  if (user.guest) {
+    const k = `lt:guestpool:${today()}`;
+    await redis([["HINCRBYFLOAT", `lt:guest:${user.gid}`, "usd", usd], ["INCRBYFLOAT", k, usd], ["EXPIRE", k, 3 * DAY]]);
+    return;
+  }
   const p = periodOf(user);
   const [welcome] = await redis([["HGET", `lt:user:${user.id}`, "welcomeLeft"]]);
   const fromWelcome = Math.min(Math.max(0, num(welcome)), usd);
@@ -118,6 +144,16 @@ export const tooMany = (r) => new Response("too many requests, slow down", { sta
 
 // What the tutor says when a new question is refused.
 export function limitMessage(a) {
+  if (a.plan === "guest") {
+    return a.busy
+      ? "Lots of visitors are trying the tutor today, so the free trial is full for now. Sign in with Google, it's free, to keep learning."
+      : `${a.roundsLeft <= 0 ? `That was your ${a.rounds} free questions.` : "That's the end of the free trial."} Sign in with Google, it's free, to keep going and save your lessons.`;
+  }
+  if (!PAYMENTS()) {
+    return a.busy
+      ? "So many students are learning today that the free lessons are full for now. Please come back tomorrow."
+      : "You've reached today's fair-use limit. Your lessons come back tomorrow.";
+  }
   if (a.busy) return "So many students are learning today that the free lessons are full for now. Please come back tomorrow, or upgrade to keep going today.";
   if (a.period === "month") {
     const when = new Date(a.resetsAt).toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "UTC" });

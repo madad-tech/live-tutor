@@ -3,7 +3,7 @@
 // The API key stays on the server.
 
 import { voiceCost, recordVoice, overLimit, validSession } from "./_lib.js";
-import { requireUser } from "./_auth.js";
+import { requireUserOrGuest } from "./_auth.js";
 import { planOf } from "./_plans.js";
 import { allowance, canContinue, charge, rateLimit, tooMany } from "./_usage.js";
 
@@ -17,7 +17,7 @@ const OPENAI_STYLE = "A warm, clear, encouraging tutor speaking to a student. Na
 const MAX_TEXT = 1000; // one sentence or so; DeepSeek bills per character
 
 export async function POST(request) {
-  const user = await requireUser(request);
+  const user = await requireUserOrGuest(request);
   if (!user) return new Response("sign in required", { status: 401 });
   // Natural voices are a paid feature: 402 makes the app use the browser's voice instead.
   if (planOf(user).voices !== "all") return new Response("natural voices need the Plus plan", { status: 402 });

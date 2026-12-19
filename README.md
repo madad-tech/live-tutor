@@ -139,7 +139,7 @@ DeepSeek's voice supports English, Chinese, Cantonese, Japanese, Korean, Malay, 
 
 ## Deploy on Vercel
 
-The site: `/` landing page, `/pricing`, `/login` (Google sign-in), `/app` (the tutor, signed in only), `/account` (plan, usage, billing, delete account), `/privacy`, `/terms`, `/refunds`, `/admin`.
+The site: `/` landing page (with the tutor itself: visitors try a few questions without signing in, and the example questions ask the tutor), `/login` (Google sign-in), `/app` (the tutor, signed in only), `/account` (plan, usage, billing, delete account), `/privacy`, `/terms`, `/refunds`, `/admin`.
 
 1. Go to https://vercel.com/new and import `madad-tech/live-tutor`. Framework preset **Other**, no build command.
 2. **Storage** (required: accounts live there): project → **Storage** → **Create Database** → **Upstash for Redis** (free plan), connect it to the project. Vercel adds `KV_REST_API_URL` and `KV_REST_API_TOKEN`.
@@ -152,9 +152,14 @@ The site: `/` landing page, `/pricing`, `/login` (Google sign-in), `/app` (the t
 | `GOOGLE_CLIENT_ID` | yes | the OAuth client id from step 3 |
 | `SESSION_SECRET` | yes | a long random string (e.g. `openssl rand -hex 32`); signs the session cookie |
 | `ADMIN_PASSWORD` | no | turns on `/admin` |
+| `PAYMENTS` | no | `on` turns plans and payments on. Unset (now): everything is free when signed in, with a fair-use daily allowance (`FREE_DAILY_USD`, default `0.3`, ≈ 30 lessons) and all voices; no pricing on the site |
+| `GUEST_ROUNDS` | no | questions a visitor can ask on the landing page without signing in, default `4` per visit (a reload starts a new trial) |
+| `GUEST_TRIAL_USD` | no | most one guest trial may cost, default `0.08` |
+| `GUEST_TRIALS_PER_IP_DAY` | no | guest trials per IP address per day, default `10` |
+| `GUEST_POOL_DAILY_USD` | no | what all guests together may spend per day, default `1` |
 | `DAILY_LIMIT_USD` | recommended | overall spending stop per day (AI + voice, all users) |
 | `FREE_POOL_DAILY_USD` | recommended | what all free users together may spend per day; paid users go on |
-| `FREE_DAILY_USD` | no | free allowance per user per day, default `0.03` (≈ 3 lessons) |
+| `FREE_DAILY_USD` | no | free allowance per user per day, default `0.3` with payments off, `0.03` with payments on |
 | `WELCOME_CREDIT_USD` | no | one-time credit at sign-up, default `0.10` (≈ 10 lessons) |
 | `PLUS_MONTHLY_USD`, `PRO_MONTHLY_USD` | no | monthly allowances, default `3` and `8` |
 | `OVERDRAFT_USD` | no | how far a reply already started may go past the allowance, default `0.03` |

@@ -14,8 +14,15 @@
   "cleanUrls": true,
   "rewrites": [
     {
-      "source": "/api/:route(login|logout|me|plans|checkout|portal|account|lessons|memory)",
+      "source": "/api/:route(login|logout|me|plans|checkout|portal|account|lessons|memory|guest)",
       "destination": "/api/router?route=:route"
+    }
+  ],
+  "redirects": [
+    {
+      "source": "/pricing",
+      "destination": "/",
+      "permanent": false
     }
   ]
 }

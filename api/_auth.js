@@ -149,6 +149,36 @@ export async function requireUser(request) {
   return uid ? getUser(uid) : null;
 }
 
+// ---------- guests (the trial on the landing page) ----------
+// A signed cookie lt_g = { gid, exp } names the trial; its counts live in lt:guest:<gid> (see _usage.js).
+const GUEST_COOKIE = "lt_g";
+
+export async function guestCookie(gid, request) {
+  const payload = b64url(enc.encode(JSON.stringify({ gid, exp: Date.now() + DAY * 1000 })));
+  const secure = new URL(request.url).protocol === "https:" ? "; Secure" : "";
+  // No Max-Age: a session cookie. Each page load starts a new trial anyway.
+  return `${GUEST_COOKIE}=${payload}.${await hmac(payload)}; Path=/api; HttpOnly; SameSite=Lax${secure}`;
+}
+
+async function guestOf(request) {
+  const raw = request.headers.get("cookie") ?? "";
+  const m = raw.match(new RegExp(`(?:^|;\\s*)${GUEST_COOKIE}=([^;]+)`));
+  if (!m) return null;
+  const [payload, sig] = m[1].split(".");
+  if (!payload || !sig || !sameStr(sig, await hmac(payload))) return null;
+  try {
+    const { gid, exp } = JSON.parse(fromB64url(payload).toString());
+    if (typeof gid !== "string" || !/^[\w-]{8,64}$/.test(gid) || !(exp > Date.now())) return null;
+    const [exists] = await redis([["EXISTS", `lt:guest:${gid}`]]);
+    return exists ? { id: `guest_${gid}`, gid, guest: true, plan: "guest", email: "", name: "" } : null;
+  } catch { return null; }
+}
+
+// The signed-in user, else the guest of a running trial, else null. For the tutor's own endpoints.
+export async function requireUserOrGuest(request) {
+  return (await requireUser(request)) ?? (storeKind() ? guestOf(request) : null);
+}
+
 export const publicUser = (u) => u && { id: u.id, email: u.email, name: u.name, picture: u.picture, plan: u.plan, created: u.created };
 
 export const unauthorized = () => Response.json({ error: "sign in required", login: "/login" }, { status: 401 });

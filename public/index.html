@@ -22,7 +22,7 @@
 <meta name="twitter:image" content="https://YOUR-DOMAIN/assets/og.png" />
 <link rel="stylesheet" href="/assets/site.css" />
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Live Tutor","applicationCategory":"EducationalApplication","operatingSystem":"Web browser","url":"https://YOUR-DOMAIN/","description":"An AI tutor that explains by voice while it draws interactive pages on a board, and reacts to what the student does on them.","offers":[{"@type":"Offer","name":"Free","price":"0","priceCurrency":"USD"},{"@type":"Offer","name":"Plus","price":"7","priceCurrency":"USD"},{"@type":"Offer","name":"Pro","price":"15","priceCurrency":"USD"}]}
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Live Tutor","applicationCategory":"EducationalApplication","operatingSystem":"Web browser","url":"https://YOUR-DOMAIN/","description":"An AI tutor that explains by voice while it draws interactive pages on a board, and reacts to what the student does on them.","offers":[{"@type":"Offer","name":"Free","price":"0","priceCurrency":"USD"}]}
 </script>
 </head>
 <body>
@@ -30,7 +30,7 @@
 <div class="wrap">
   <nav class="nav" aria-label="Main">
     <a class="brand" href="/"><img src="/favicon.svg" alt="" width="28" height="28" />Live Tutor</a>
-    <div class="links"><a href="#how">How it works</a><a href="#subjects">Subjects</a><a href="#pricing">Pricing</a><a href="#faq">FAQ</a></div>
+    <div class="links"><a href="#how">How it works</a><a href="#subjects">Subjects</a><a href="#try">Try it</a><a href="#faq">FAQ</a></div>
     <a class="btn" href="/login" data-auth-cta>Sign in</a>
   </nav>
 </div>
@@ -41,16 +41,32 @@
       <h1>A tutor that <em>talks</em>, <em>draws</em> and watches you learn.</h1>
       <p class="lead">Ask anything, out loud or by typing. Live Tutor explains by voice while it draws interactive pages on a board, points at each part as it speaks, and reacts when you drag, slide or answer on them.</p>
       <div class="ctas">
-        <a class="btn big" href="/login" data-auth-cta>Start free with Google</a>
-        <a class="btn big ghost" href="#how">See how it works</a>
+        <a class="btn big" href="#try" data-try>Try it now, no sign-up</a>
+        <a class="btn big ghost" href="/login" data-auth-cta>Sign in free with Google</a>
       </div>
-      <p class="fine hide-signed-in">No card needed. <span data-welcome>10</span> free lessons to start, then about <span data-free-day>3</span> a day.</p>
-      <figure class="shot" style="max-width:1000px">
-        <picture><source media="(max-width: 600px)" srcset="/assets/board-parabola-board.webp" width="904" height="736" /><img src="/assets/board-parabola.webp" width="1280" height="760" fetchpriority="high"
-          alt="Live Tutor explaining the parabola y = ax² + c: a graph with sliders for a and c on the board, the tutor's character beside the curve, and the spoken explanation as subtitles and in the chat." /></picture>
-        <figcaption>A real lesson: “Show me how a and c change the parabola.” The tutor drew this page in a few seconds, explained it part by part, then handed over the sliders.</figcaption>
-      </figure>
+      <p class="fine hide-signed-in">Ask <span data-guest-rounds>4</span> questions right here without an account. Signing in is free and keeps your lessons.</p>
     </header>
+
+    <section id="try" class="try" aria-labelledby="try-t">
+      <h2 id="try-t" class="sr-only">Try the tutor</h2>
+      <p class="try-hint">Pick a question, or type your own in the tutor below.</p>
+      <ul class="chips" aria-label="Example questions to ask the tutor">
+        <li><button type="button" data-ask>Why is a² + b² = c²?</button></li>
+        <li><button type="button" data-ask>Solve 2x + 3 = 11 with me</button></li>
+        <li><button type="button" data-ask>What is a derivative, really?</button></li>
+        <li><button type="button" data-ask>Why does the moon have phases?</button></li>
+        <li><button type="button" data-ask>How does a lens make an image?</button></li>
+        <li><button type="button" data-ask>Inside a plant cell</button></li>
+      </ul>
+      <div class="try-frame">
+        <!-- The real tutor, as a guest (a few questions per visit, counted by the server). site.js sets the src. -->
+        <iframe id="tutorFrame" title="Live Tutor" allow="microphone; autoplay" data-src="/app?guest=1&amp;embed=1"></iframe>
+        <figure class="shot try-shot" hidden>
+          <img src="/assets/board-parabola.webp" width="1280" height="760" alt="A real lesson: the parabola y = ax² + c with sliders for a and c, the tutor's character beside the curve." />
+          <figcaption>You're signed in: the questions open in your tutor. <a href="/app">Open the tutor</a></figcaption>
+        </figure>
+      </div>
+    </section>
 
     <section id="how" aria-labelledby="how-t">
       <h2 id="how-t">How it works</h2>
@@ -90,32 +106,25 @@
         <figure class="shot"><img src="/assets/board-photosynthesis.webp" width="904" height="656" loading="lazy" alt="Photosynthesis diagram: a plant with sunlight, carbon dioxide, water, oxygen and sugar arrows" /><figcaption><b>Science.</b> How photosynthesis works, step by step.</figcaption></figure>
         <figure class="shot"><img src="/assets/board-supply-demand.webp" width="904" height="656" loading="lazy" alt="Supply and demand graph with a slider that shifts the demand curve and the equilibrium price shown" /><figcaption><b>Economics.</b> Shift demand and watch the price move.</figcaption></figure>
       </div>
-      <ul class="chips" aria-label="Example questions">
-        <li>Why is a² + b² = c²?</li><li>Solve 2x + 3 = 11 with me</li><li>What is a derivative, really?</li><li>Why does the moon have phases?</li>
-        <li>How does a lens make an image?</li><li>Inside a plant cell</li><li>What happens when demand drops?</li><li>Quiz me on fractions</li><li>Explain the French passé composé</li>
+      <ul class="chips" aria-label="Example questions: click one and the tutor answers it">
+        <li><button type="button" data-ask>Why is a² + b² = c²?</button></li>
+        <li><button type="button" data-ask>Solve 2x + 3 = 11 with me</button></li>
+        <li><button type="button" data-ask>What is a derivative, really?</button></li>
+        <li><button type="button" data-ask>Why does the moon have phases?</button></li>
+        <li><button type="button" data-ask>How does a lens make an image?</button></li>
+        <li><button type="button" data-ask>Inside a plant cell</button></li>
+        <li><button type="button" data-ask>What happens when demand drops?</button></li>
+        <li><button type="button" data-ask>Quiz me on fractions</button></li>
+        <li><button type="button" data-ask>Explain the French passé composé</button></li>
       </ul>
     </section>
 
-    <section id="pricing" aria-labelledby="price-t">
-      <h2 id="price-t">Simple pricing</h2>
-      <p class="sec-sub">Start free. Upgrade when you want more lessons and natural voices. Cancel anytime.</p>
-      <div class="plans" id="plans">
-        <!-- Static fallback: site.js replaces it with /api/plans (the single source is api/_plans.js). -->
-        <article class="card plan" data-plan="free"><h3>Free</h3><div class="price">$0<small> forever</small></div><p class="allow">About 3 lessons a day</p>
-          <ul class="ticks"><li>10 extra lessons when you sign up</li><li>Browser voice</li><li>Lessons saved to your account</li></ul><a class="btn" href="/login">Start free with Google</a></article>
-        <article class="card plan best" data-plan="plus"><span class="tag">Recommended</span><h3>Plus</h3><div class="price">$7<small> / month</small></div><p class="allow">Up to about 300 lessons a month</p>
-          <ul class="ticks"><li>About 100 lessons a month with natural voices (300 with the browser voice)</li><li>Natural voices</li><li>Everything in Free</li></ul><a class="btn accent" href="/login?next=%2Faccount%3Fplan%3Dplus">Choose Plus</a></article>
-        <article class="card plan" data-plan="pro"><h3>Pro</h3><div class="price">$15<small> / month</small></div><p class="allow">Up to about 800 lessons a month</p>
-          <ul class="ticks"><li>About 3x the Plus usage</li><li>Natural voices</li><li>Priority for new features</li></ul><a class="btn ghost" href="/login?next=%2Faccount%3Fplan%3Dpro">Choose Pro</a></article>
-      </div>
-      <p class="plans-note">Prices in US dollars; local taxes may apply. A “lesson” is a typical explanation with a few pages; long lessons and natural voices use more. See the <a href="/refunds">refund policy</a>.</p>
-    </section>
 
     <section id="faq" aria-labelledby="faq-t">
       <h2 id="faq-t">Questions</h2>
       <div class="faq">
         <details><summary>Which languages does it speak?</summary>
-          <p>You can write or talk to the tutor in most major languages and it answers in yours. The natural voices (paid plans) speak English, Chinese, Cantonese, Japanese, Korean, Malay, Arabic, Indonesian, Thai and Vietnamese, plus more with the OpenAI voices; for other languages it uses your device's own voice. Speech input follows your browser's language.</p></details>
+          <p>You can write or talk to the tutor in most major languages and it answers in yours. The natural voices (when signed in) speak English, Chinese, Cantonese, Japanese, Korean, Malay, Arabic, Indonesian, Thai and Vietnamese, plus more with the OpenAI voices; for other languages it uses your device's own voice. Speech input follows your browser's language.</p></details>
         <details><summary>Which browsers and devices work?</summary>
           <p>Any recent browser on a computer, tablet or phone. Talking to the tutor (speech input) needs Chrome, Edge or Safari; in other browsers you type, and the tutor still speaks. The board adapts to your screen.</p></details>
         <details><summary>Do I need to install anything?</summary>
@@ -126,8 +135,8 @@
           <p>It is usually right and it checks its own drawings, but like any AI it can make mistakes. If something looks wrong, say so: it looks again and fixes it. For exams and anything important, double-check with your teacher or textbook.</p></details>
         <details><summary>Who is it for?</summary>
           <p>Students from about 13 years old, adults learning something new, and parents helping with homework. Children under 13 can use it with a parent's account and supervision.</p></details>
-        <details><summary>Can I cancel anytime?</summary>
-          <p>Yes. Cancel from your account page whenever you like; you keep your plan until the end of the period you paid for, and you are not charged again. Your free daily lessons continue.</p></details>
+        <details><summary>Is it free?</summary>
+          <p>Yes. Try a few questions right on this page, then sign in with Google to keep going for free, with a fair daily limit while Live Tutor is in beta. Your lessons are saved to your account.</p></details>
       </div>
     </section>
 
@@ -142,7 +151,7 @@
 <div class="wrap">
   <footer class="foot">
     <span>© 2026 <span class="ph">[PLACEHOLDER: company name]</span></span>
-    <nav aria-label="Legal"><a href="/pricing">Pricing</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/refunds">Refunds</a><a href="mailto:[PLACEHOLDER: contact email]">Contact</a></nav>
+    <nav aria-label="Legal"><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="mailto:[PLACEHOLDER: contact email]">Contact</a></nav>
   </footer>
 </div>
 <script src="/assets/site.js" defer></script>

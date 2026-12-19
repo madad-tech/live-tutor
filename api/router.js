@@ -11,8 +11,9 @@ import * as portal from "./_routes/portal.js";
 import * as account from "./_routes/account.js";
 import * as lessons from "./_routes/lessons.js";
 import * as memory from "./_routes/memory.js";
+import * as guest from "./_routes/guest.js";
 
-export const ROUTES = { login, logout, me, plans, checkout, portal, account, lessons, memory };
+export const ROUTES = { login, logout, me, plans, checkout, portal, account, lessons, memory, guest };
 
 function routeOf(request) {
   const url = new URL(request.url);

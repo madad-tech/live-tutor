@@ -11,7 +11,7 @@
 // simple moves and its own default character.
 
 import { tokenCost, recordStep, overLimit, validSession } from "./_lib.js";
-import { requireUser } from "./_auth.js";
+import { requireUserOrGuest } from "./_auth.js";
 import { allowance, canContinue, charge, rateLimit, tooMany } from "./_usage.js";
 
 const API_URL = process.env.DEEPSEEK_BASE_URL || "https://api.deepseek.com/chat/completions";
@@ -204,7 +204,7 @@ async function draw(request, body, user) {
 }
 
 export async function POST(request) {
-  const user = await requireUser(request);
+  const user = await requireUserOrGuest(request);
   if (!user) return Response.json({ error: "sign in required" }, { status: 401 });
   const raw = await request.text();
   if (raw.length > 2_000_000) return Response.json({ error: "too large" }, { status: 413 });

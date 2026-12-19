@@ -158,3 +158,9 @@ main.monOpen #monTab { display: none; }
 #limitBanner[hidden] { display: none; }
 #limitBanner:not([hidden]) { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 #limitBanner a { display: inline-block; background: #1d3557; color: #fff; border-radius: 8px; padding: 4px 12px; text-decoration: none; font-weight: 600; }
+/* Embedded in the landing page (/app?guest=1&embed=1): no agent monitor, tighter frame. */
+body.embed #monTab, body.embed #monitor { display: none !important; }
+body.embed main { padding: 8px; gap: 8px; }
+#limitBanner a[hidden] { display: none; }
+body.guest #newLesson, body.guest #lessonsBtn { display: none !important; }
+body.guest #costTotal, body.guest .msg.cost { display: none !important; }

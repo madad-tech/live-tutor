@@ -35,7 +35,7 @@
       <div id="usage"></div>
     </section>
 
-    <section>
+    <section id="plansSection">
       <h2 class="acct-h2">Plans</h2>
       <p id="payNote" class="muted" hidden></p>
       <div id="plans" class="acct-plans"></div>
@@ -103,6 +103,8 @@ async function load() {
     if (obj && obj.free) plans = obj;
   }
   render();
+  // Payments off (everything free for now): no plans to show.
+  if (pl.ok && pl.j?.payments === false) $("plansSection").hidden = true;
 }
 
 function render() {

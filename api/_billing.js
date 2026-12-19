@@ -21,7 +21,7 @@
 // Index lt:billcust:<customerId> -> uid. Processed webhook ids: lt:billevt:<id> (3 days).
 
 import { redis } from "./_lib.js";
-import { PLANS } from "./_plans.js";
+import { PLANS, PAYMENTS } from "./_plans.js";
 import { getUser, updateUser, userByEmail } from "./_auth.js";
 
 const provider = () => (process.env.BILLING_PROVIDER || "").toLowerCase();
@@ -334,11 +334,11 @@ export function appOrigin(request) {
 }
 
 export const providerName = () => (current() ? provider() : null);
-export const configured = () => !!current()?.configured();
+export const configured = () => PAYMENTS() && !!current()?.configured();
 
 function need() {
   const p = current();
-  if (!p || !p.configured()) throw new BillingError("payments are not set up yet", 501);
+  if (!p || !p.configured() || !PAYMENTS()) throw new BillingError("payments are not set up yet", 501);
   return p;
 }
 
