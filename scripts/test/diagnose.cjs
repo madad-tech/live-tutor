@@ -38,7 +38,8 @@ async function run(browser, name, turns) {
   const p = await browser.newPage(typeof dev === "string" ? require("playwright").devices[dev] : dev);
   const errs = [];
   p.on("pageerror", (e) => errs.push(e.message + " @ " + String(e.stack ?? "").split("\n").slice(1, 3).map((l) => l.trim()).join(" < ")));
-  if (MODEL) await p.addInitScript((m) => localStorage.setItem("lt-model", m), MODEL);
+  // Top page only: the papers' sandboxed frames have no localStorage (it would throw a page error there).
+  if (MODEL) await p.addInitScript((m) => { if (window === window.top) localStorage.setItem("lt-model", m); }, MODEL);
   await p.goto(`http://localhost:${PORT}/`);
   if (!VOICE) await p.uncheck("#voiceOut");
   else if (VOICE !== "app") await p.selectOption("#voice", VOICE);

@@ -13,6 +13,7 @@ export const PRICES = {
   "gpt-5.4-mini": { hit: 0.075, miss: 0.75, out: 4.5 },
   "gpt-5.5": { hit: 0.5, miss: 5, out: 30 },
   // Alibaba Token Plan: paid by the monthly plan, not per token.
+  "qwen4-max": { hit: 0, miss: 0, out: 0, plan: true },
   "qwen3.7-plus": { hit: 0, miss: 0, out: 0, plan: true },
   "qwen3.6-flash": { hit: 0, miss: 0, out: 0, plan: true },
   // Gemini models have no price here yet: their cost shows as $0.

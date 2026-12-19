@@ -20,6 +20,7 @@ const MODELS = {
   "gpt-4.1-mini": "openai",
   "gpt-5.4-mini": "openai",
   "gpt-5.5": "openai",
+  "qwen4-max": "alibaba",
   "qwen3.7-plus": "alibaba",
   "qwen3.6-flash": "alibaba",
 };
