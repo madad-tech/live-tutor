@@ -2,7 +2,7 @@
 // The AI talks (its text is spoken) and draws by writing HTML "papers" with tools,
 // like a coding agent: write_file, read_file, edit_file, view_file. The tools run here,
 // in the browser, and you watch each paper being written live.
-import { runTool, listFiles, getFile, getActive, setActive, onPapersChange, paperDoc, partialJsonString, filledSpot, countMatches, forgetReads, exportPapers, importPapers, paperImage, emptySpots, setBoardCapture, usesMath, mathLoaded, loadMath, getBoardSize, setBoardSize, paperSize, setToldSize, getWriteSize, paperView, checkPaper, setDeferMinor } from "./papers.js";
+import { runTool, listFiles, getFile, getActive, setActive, onPapersChange, paperDoc, partialJsonString, filledSpot, countMatches, forgetReads, exportPapers, importPapers, paperImage, emptySpots, setBoardCapture, usesMath, mathLoaded, loadMath, getBoardSize, setBoardSize, paperSize, setToldSize, getWriteSize, paperView, checkPaper, setDeferMinor, setImageFetcher } from "./papers.js";
 import { createCharacter, checkPlan, checkDraws } from "./character.js";
 
 const $ = (id) => document.getElementById(id);
@@ -175,6 +175,8 @@ const monArgs = (name, a, raw) => {
   if (name === "point") return { sum: `${a.effect ?? ""} ${a.selector ?? JSON.stringify(a.region ?? "")}${a.final ? " · final" : ""} — “${a.say ?? ""}”`, detail: JSON.stringify(a, null, 2) };
   if (name === "write_file") return { sum: `${a.path} · ${String(a.content ?? "").split("\n").length} lines`, detail: a.content ?? "" };
   if (name === "edit_file") return { sum: `${a.path} · “${String(a.old_string ?? "").slice(0, 50)}”`, detail: `[replace]\n${a.old_string}\n[with]\n${a.new_string}` };
+  if (name === "web_search") return { sum: `“${a.query ?? ""}”${a.images ? " + images" : ""}`, detail: JSON.stringify(a, null, 2) };
+  if (name === "read_page") return { sum: `${a.url ?? ""}${a.question ? ` — “${a.question}”` : ""}`, detail: JSON.stringify(a, null, 2) };
   return { sum: a.path ?? raw.slice(0, 80), detail: JSON.stringify(a, null, 2) };
 };
 function monSummary(cost) {
@@ -185,9 +187,37 @@ function addMsg(cls, text = "") {
   const el = document.createElement("div");
   el.className = "msg " + cls;
   el.textContent = text;
+  if (cls === "sources") linkSources(el, text);
   logEl.append(el);
   logEl.scrollTop = logEl.scrollHeight;
   return el;
+}
+
+// The web pages the tutor used, under its reply: "Sources: Title (https://…) · Title (https://…)".
+// The text is what is saved with the lesson; the links are made again when it loads.
+function linkSources(el, text) {
+  el.textContent = "";
+  el.dataset.text = text; // saved with the lesson, links included
+  const re = /(.*?) \((https?:\/\/[^\s)]+)\)(?: · |$)/g;
+  const head = /^Sources: /.exec(text);
+  el.append(head ? "Sources: " : "");
+  let m, i = 0;
+  re.lastIndex = head ? head[0].length : 0;
+  while ((m = re.exec(text)) && m[0]) {
+    const a = document.createElement("a");
+    a.href = m[2];
+    a.textContent = m[1] || new URL(m[2]).hostname;
+    a.title = m[2];
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    i++;
+    el.append(a);
+  }
+}
+function showSources(t) {
+  if (!t.sources?.length || t.sourcesShown) return;
+  t.sourcesShown = true;
+  addMsg("sources", "Sources: " + t.sources.slice(0, 6).map((r) => `${String(r.title || "").replace(/[()]/g, "").slice(0, 70)} (${r.url.replace(/\(/g, "%28").replace(/\)/g, "%29").replace(/\s/g, "%20")})`).join(" · "));
 }
 
 // ---------- the paper on the board ----------
@@ -1259,7 +1289,7 @@ function feedSpeech(t, delta, flush = false) {
 }
 
 // ---------- one model step: stream the reply, show writing live ----------
-const ACTIVITY = { write_file: "Drawing", edit_file: "Editing", read_file: "Reading", view_file: "Looking at", point: "Explaining", direct: "Directing" };
+const ACTIVITY = { write_file: "Drawing", edit_file: "Editing", read_file: "Reading", view_file: "Looking at", point: "Explaining", direct: "Directing", web_search: "Searching the web", read_page: "Reading a web page" };
 
 const SILENT = "[silent]";
 
@@ -1384,6 +1414,7 @@ async function runCall(t, call) {
   let args = null;
   try { args = JSON.parse(call.function.arguments || "{}"); } catch {}
   t.activity = ACTIVITY[name] ? `${ACTIVITY[name]} ${args?.path ?? ""}`.trim() : name;
+  if (name === "web_search" && args?.query) t.activity = `${ACTIVITY[name]}: ${String(args.query).slice(0, 60)}`;
   updateStatus();
   if (name === "write_file" && liveWrite?.path === args?.path) liveWrite = null;
   if (name === "write_file" && typeof args?.path === "string" && getFile(args.path) == null) pageCharacter(args.path, String(args.content ?? ""), true);
@@ -1400,7 +1431,9 @@ async function runCall(t, call) {
         ? directTool(t, args)
         : name === "view_file"
           ? await viewTool(t, args)
-          : await runTool(name, args);
+          : name === "web_search" || name === "read_page"
+            ? await webTool(t, name, args)
+            : await runTool(name, args);
   {
     const r = call.result?.text ?? "";
     const bad = /^(Error|Not run|Problem)|\n(Layout problems|The page has errors)/.test(r);
@@ -1451,6 +1484,40 @@ async function viewTool(t, args) {
   return { text: `Not shown: no screenshot is needed here (view_file is for when the student asks you to check something or says it looks wrong). The automatic check of ${args.path} finds ${found ? "these problems:\n" + found : "no script errors and no layout problems"}. Carry on.`, ok: !found };
 }
 
+// web_search and read_page run on the server (/api/search: the key stays there). The links found are
+// shown under the reply as its sources; each search's cost is added to the reply's.
+async function webTool(t, name, args) {
+  const body = name === "web_search" ? { tool: name, query: args.query, images: args.images === true } : { tool: name, url: args.url, question: args.question };
+  let res, data;
+  try {
+    res = await api("/api/search", body, t.controller.signal);
+    data = await res.json().catch(() => ({}));
+  } catch (e) {
+    if (t.controller.signal.aborted) return { text: "Not run: the user interrupted." };
+    return { text: "Error: the search service could not be reached. Answer from what you know, and say you couldn't check." };
+  }
+  if (!res.ok) return { text: `Error: ${data.error ?? `the search failed (${res.status})`}. Answer from what you know, and say you couldn't check.` };
+  if (data.cost) addCost(t, data.cost);
+  t.sources ??= [];
+  const add = (r) => { if (r.url && !t.sources.some((x) => x.url === r.url)) t.sources.push(r); };
+  if (name === "read_page") {
+    const known = t.sources.findIndex((x) => x.url === args.url);
+    const r = known >= 0 ? t.sources.splice(known, 1)[0] : { title: "", url: data.url || args.url };
+    t.sources.unshift(r); // pages it read come first
+    return { text: `Page ${data.url || args.url}${args.question ? ` (parts about "${args.question}")` : ""}:\n${data.text || "(no text found on this page)"}` };
+  }
+  const results = data.results ?? [];
+  results.slice(0, 3).forEach(add);
+  const lines = results.map((r, i) => `${i + 1}. ${r.title}\n   ${r.url}\n   ${r.text}`);
+  const pics = (data.images ?? []).map((im) => `- ${im.url}${im.about ? ` — ${im.about}` : ""}`);
+  return { text: `Search results for "${args.query}"${data.mock ? " (TEST MODE: not real results)" : ""}:\n${lines.join("\n") || "(no results)"}${pics.length ? `\nPictures (put the exact link in <img src> to show one on a paper):\n${pics.join("\n")}` : ""}` };
+}
+setImageFetcher(async (url) => {
+  const res = await api("/api/search", { tool: "image", url });
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? `could not be loaded (${res.status})`);
+  return res.blob();
+});
+
 const cleanCall = (c) => ({ id: c.id, type: "function", function: { name: c.function.name, arguments: c.function.arguments }, ...(c.extra_content ? { extra_content: c.extra_content } : {}) });
 
 // Keep only the latest renders in the conversation, so requests stay small.
@@ -1493,7 +1560,7 @@ function compactHistory() {
 // ---------- saving the lesson (this browser only) ----------
 function saveLesson() {
   compactHistory();
-  const log = [...logEl.children].filter((e) => !e.classList.contains("interim")).map((e) => [e.className.replace(/^msg ?/, ""), e.textContent]);
+  const log = [...logEl.children].filter((e) => !e.classList.contains("interim")).map((e) => [e.className.replace(/^msg ?/, ""), e.dataset.text ?? e.textContent]);
   try {
     localStorage.setItem("lt-lesson", JSON.stringify({ id: lessonId, history, papers: exportPapers(), log, cast: { ...character.exportCast(), about: castAbout } }));
   } catch (e) {
@@ -1780,6 +1847,7 @@ async function ask(userText, { auto = false } = {}) {
     trace("done");
     chClose(true);
     releaseFixes();
+    showSources(t);
     showCost(t);
     turn = null;
     liveWrite = null;
@@ -1799,6 +1867,7 @@ function interrupt() {
   chOpen = null;
   mon("err", "interrupted", `after ${t.usage.steps} requests · $${t.usage.usd.toFixed(4)}`).set({ ms: performance.now() - t.t0 });
   releaseFixes();
+  showSources(t);
   showCost(t);
 
   // Calls that already ran while the message was streaming stay in the conversation.

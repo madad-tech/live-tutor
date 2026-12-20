@@ -18,6 +18,10 @@ The tutor draws like a coding agent writing files. Each drawing is a **paper**: 
 | `view_file(path, times?)` | Render the paper (1000×600, after its scripts ran) and look at a screenshot. For an animation, `times` (up to 6 moments in ms) gives one image with the moments side by side |
 | `direct(path, direction)` | A stage direction for the character, in plain words ("walk along #curve down to the vertex, then look surprised", "look confused, scratching your head"), for the sentences that follow. Returns at once |
 | `point(path, say, selector or region, effect, label?, final?)` | Explain one part: say a sentence while that part is highlighted. Effects: `highlight` (spotlight), `circle`, `arrow`, `underline`, `glow`. `final` marks the last point of the reply |
+| `web_search(query, images?)` | Search the web (Tavily) for current or exact facts: up to 5 results with title, link and a short extract; with `images: true` also a few pictures. Only offered when `TAVILY_API_KEY` is set |
+| `read_page(url, question?)` | Read the parts of one web page that answer a question (up to about 4,000 characters) |
+
+**Looking things up.** With a Tavily key, the tutor searches when it needs current or exact information (news, current figures, facts it isn't sure about), when you ask it to look something up, or when a real photo helps (an animal, a monument). It doesn't search for ordinary school topics. It says "Let me check that" first, so there's no silence (a search takes about 0.6-0.9 s). The links it found are shown under its reply as **Sources** and are never read aloud. A picture from a search can go on a paper: the paper keeps the link in `<img src>`, and the app downloads the picture through `/api/search` (papers can't reach the network), makes it smaller (1000 px at most) and puts it into the page as it's shown; pictures are saved with the lesson. Searches and page reads are counted in the cost line, the admin page and the daily limit.
 
 **Lessons build up on the board.** When you ask for an explanation, the AI teaches like a teacher at a board, in stages. It writes the first stage (for example the axes) and explains it with `point` calls, one per sentence. Then it adds the next stage with `edit_file` (the curve), explains that, and so on. Tool calls run as soon as each one is complete, while the AI is still writing the next ones, so the lesson starts within seconds. The board follows the voice: each stage appears when the explanation reaches it.
 
@@ -158,6 +162,8 @@ Optional environment variables:
 | `QWEN_VOICE_PRICE` | `0.2` | US$ per 10,000 characters shown for the Qwen voice (set `0` if your Alibaba Token Plan covers it) |
 | `OPENAI_TTS_MODEL` | `gpt-4o-mini-tts` | OpenAI speech model |
 | `DAILY_LIMIT_USD` | (unset) | Spending limit per day (UTC), AI and voice together, e.g. `2`. Once it's reached, the tutor answers that it's out of budget until tomorrow and the voice falls back to the browser's free voice. Needs the storage below |
+| `TAVILY_API_KEY` | (unset) | Turns on web search for the tutor (`web_search`, `read_page`, pictures from the web). Get a key at tavily.com: the free plan gives 1,000 credits a month (a search or reading a page is 1 credit) |
+| `TAVILY_CREDIT_PRICE` | `0.008` | US$ per Tavily credit used for the cost shown (pay-as-you-go price; set `0` while you're within the free plan) |
 | `ACCESS_CODE` | (unset) | If set, the app asks for this code once (it's kept in the browser) and refuses requests without it. Without it, anyone with the link can use your DeepSeek account |
 
 Each push to `main` redeploys automatically.

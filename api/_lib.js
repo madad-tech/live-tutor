@@ -49,6 +49,14 @@ export const ELEVEN_V3_PRICE = Number(process.env.ELEVENLABS_V3_PRICE) || 0.8;
 // Qwen Audio 3.0 TTS Plus: $0.20 per 10k characters pay-as-you-go. Set QWEN_VOICE_PRICE=0 if the Token Plan covers it.
 export const QWEN_VOICE_PRICE = process.env.QWEN_VOICE_PRICE != null && process.env.QWEN_VOICE_PRICE !== "" ? Number(process.env.QWEN_VOICE_PRICE) : 0.2;
 
+// Tavily (web search and page reading): $0.008 per credit pay-as-you-go; a basic search is 1 credit,
+// reading up to 5 pages 1 credit. The free plan's 1,000 credits a month cost nothing: set TAVILY_CREDIT_PRICE=0 then.
+export const TAVILY_CREDIT_PRICE = process.env.TAVILY_CREDIT_PRICE != null && process.env.TAVILY_CREDIT_PRICE !== "" ? Number(process.env.TAVILY_CREDIT_PRICE) : 0.008;
+
+// The web tools (web_search, read_page) are offered only with a Tavily key, or canned in test mode.
+export const searchMock = () => process.env.MOCK === "1" || process.env.SEARCH_MOCK === "1";
+export const searchEnabled = () => searchMock() || !!process.env.TAVILY_API_KEY;
+
 export function voiceCost(text, provider = "deepseek") {
   const chars = [...text].reduce((n, c) => n + (provider === "deepseek" && /[㐀-鿿豈-﫿]/.test(c) ? 2 : 1), 0);
   const price = provider === "openai" ? OPENAI_VOICE_PRICE : provider === "elevenlabs" ? ELEVEN_VOICE_PRICE : provider === "elevenlabs-v3" ? ELEVEN_V3_PRICE : provider === "qwen" ? QWEN_VOICE_PRICE : VOICE_PRICE;

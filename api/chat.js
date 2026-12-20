@@ -3,7 +3,7 @@
 // The browser runs the tools and calls this again until the tutor is done.
 // Runs as a Vercel Function; scripts/dev-server.mjs reuses it for local development.
 
-import { tokenCost, newInput, recordStep, overLimit, accessOk, validSession } from "./_lib.js";
+import { tokenCost, newInput, recordStep, overLimit, accessOk, validSession, searchEnabled } from "./_lib.js";
 
 // The AI providers (all OpenAI-compatible). The key of each comes from its env var.
 const PROVIDERS = {
@@ -129,6 +129,47 @@ How a paper should look:
 - Correctness first: right after <!DOCTYPE html>, write a short HTML comment listing the facts the drawing must get right, then make every part match them, e.g. <!-- facts: demand slopes down, supply slopes up; a demand shift right moves the curve right, so price and quantity both rise --> or <!-- facts: each square is built outward on its own side of the right triangle: a² on a, b² on b, c² on the hypotenuse, away from the triangle -->. For maths and science drawings, compute positions from these rules in code.
 - Layout: nothing may overlap or be cut off. Start every page with a short layout plan as an HTML comment, one line per region with its box on the board, e.g. on 1000 x 600 <!-- layout: title 20,10 960x50 | drawing 20,70 600x510 | panel 640,70 340x510 --> or on 600 x 900 <!-- layout: title 20,10 560x60 | drawing 20,80 560x520 | panel 20,620 560x260 -->, and keep each part inside its box. Text panels and controls go beside the drawing (below it on an upright board), never on top of it. Labels in a drawing: use LT.label; a label you place by hand goes in empty space next to what it names, never on top of lines, curves, arrows or other labels. A label must contrast with what is behind it. Keep moving things clear of labels. After each write_file or edit_file you are told about overlaps, hidden or cut-off text and lines through labels: fix them before going on.
 - Nothing from the network loads: no external images, fonts, scripts, stylesheets or fetch. Use system fonts and draw everything yourself.`;
+
+// Added when the web tools are on (TAVILY_API_KEY): the same text for every request, so it stays cached.
+const SEARCH_SYSTEM = `
+
+Looking things up on the web:
+- web_search(query, images?) gives up to 5 results (title, link, short extract); with images: true also a few pictures (links with a description). read_page(url, question) reads the parts of one page that answer your question: use it when you need an exact figure or detail that the extracts don't give.
+- Search only when you need current or exact information: recent events and news, current figures (populations, prices, records, who holds an office now), facts you aren't sure about, or when the student asks you to look something up. Search for images when a real photo or picture helps more than a drawing (an animal, a plant, a place, a monument, a painting, a historical person). Never search for ordinary school topics you already know (maths, basic science, grammar): explain and draw those yourself.
+- Say a short sentence first ("Let me check that."), then search, then answer from what you found, with the date or year of a figure. Write the query in the language that gives the best results, usually the student's. Name a source in a few words when it matters ("according to the UN"), but never read links or web addresses aloud: the sources are shown to the student under your reply.
+- A picture from web_search can go on a paper, the one exception to "nothing from the network loads": put its exact link in <img src="..." alt="..."> with a size from your layout plan (e.g. object-fit: contain), and the app puts the picture into the page. Only links that web_search gave you. If a write or edit result says a picture could not be loaded, use another one or draw instead.`;
+const WEB_TOOLS = [
+  {
+    type: "function",
+    function: {
+      name: "web_search",
+      description: "Search the web for current or exact information (or pictures). Returns up to 5 results with title, link and a short extract. Not for things you already know.",
+      parameters: {
+        type: "object",
+        properties: {
+          query: { type: "string", description: "What to search for, in the language that gives the best results." },
+          images: { type: "boolean", description: "true to also get a few pictures (links with a description) you can put on a paper with <img src>." },
+        },
+        required: ["query"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "read_page",
+      description: "Read one web page (a link from web_search): returns the parts that answer your question, up to about 4,000 characters.",
+      parameters: {
+        type: "object",
+        properties: {
+          url: { type: "string", description: "The page's full link." },
+          question: { type: "string", description: "What you are looking for on the page, e.g. \"population in 2026\"." },
+        },
+        required: ["url"],
+      },
+    },
+  },
+];
 
 const TOOLS = [
   {
@@ -418,8 +459,8 @@ export async function POST(request) {
         stream_options: { include_usage: true },
         ...(provider === "openai" ? { max_completion_tokens: 32000 } : { max_tokens: 32000 }),
         ...thinkingParams(provider, effort, model),
-        messages: [{ role: "system", content: SYSTEM }, ...forProvider(provider, messages)],
-        tools: TOOLS,
+        messages: [{ role: "system", content: searchEnabled() ? SYSTEM + SEARCH_SYSTEM : SYSTEM }, ...forProvider(provider, messages)],
+        tools: searchEnabled() ? [...TOOLS, ...WEB_TOOLS] : TOOLS,
       }),
       signal: upstream.signal,
     });
