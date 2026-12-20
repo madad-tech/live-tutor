@@ -1476,6 +1476,13 @@ async function viewTool(t, args) {
   // Not on a page it hasn't explained yet (unless asked): looking right after writing was a habit that
   // kept the student waiting (moon phases: view, then a full rewrite, 12 s of silence).
   const early = !t.checkAsked && typeof args?.path === "string" && !t.pointed.has(args.path);
+  // One look at a page with a picture from the web: the model can't know where the parts of a photo
+  // are (to label or point at them) without seeing it.
+  const photo = typeof args?.path === "string" && !t.photoViewed?.has(args.path) && /<img\b[^>]*\ssrc\s*=\s*["']https?:/i.test(getFile(args.path) ?? "");
+  if (photo && !t.auto) {
+    (t.photoViewed ??= new Set()).add(args.path);
+    return runTool("view_file", args);
+  }
   if ((t.views < limit && !early) || typeof args?.path !== "string" || getFile(args.path) == null) {
     t.views++;
     return runTool("view_file", args);
