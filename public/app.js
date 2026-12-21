@@ -2,7 +2,7 @@
 // The AI talks (its text is spoken) and draws by writing HTML "papers" with tools,
 // like a coding agent: write_file, read_file, edit_file, view_file. The tools run here,
 // in the browser, and you watch each paper being written live.
-import { runTool, listFiles, getFile, getActive, setActive, onPapersChange, paperDoc, partialJsonString, filledSpot, countMatches, forgetReads, exportPapers, importPapers, paperImage, emptySpots, setBoardCapture, usesMath, mathLoaded, loadMath, getBoardSize, setBoardSize, paperSize, setToldSize, getWriteSize, paperView, checkPaper, setDeferMinor, setImageFetcher } from "./papers.js";
+import { runTool, listFiles, getFile, getActive, setActive, onPapersChange, paperDoc, partialJsonString, filledSpot, countMatches, forgetReads, exportPapers, importPapers, paperImage, emptySpots, setBoardCapture, usesMath, mathLoaded, loadMath, getBoardSize, setBoardSize, paperSize, setToldSize, getWriteSize, paperView, checkPaper, setDeferMinor, setImageFetcher, setLayoutFixer, layoutReport, pagePicture, applyEdits, saveFixed } from "./papers.js";
 import { createCharacter, checkPlan, checkDraws } from "./character.js";
 
 const $ = (id) => document.getElementById(id);
@@ -1436,7 +1436,7 @@ async function runCall(t, call) {
             : await runTool(name, args);
   {
     const r = call.result?.text ?? "";
-    const bad = /^(Error|Not run|Problem)|\n(Layout problems|The page has errors)/.test(r);
+    const bad = /^(Error|Not run|Problem)|\n(Layout problems|The page has errors|Hidden parts)/.test(r);
     const a = monArgs(name, args, call.function.arguments || "");
     m.set({ cls: "tool " + (bad ? "bad" : "ok"), sum: (bad ? "✗ " : "✓ ") + a.sum, ms: performance.now() - m.t,
       detail: (r ? `RESULT:\n${r}${call.result?.image ? "\n(+ screenshot sent as an image)" : ""}\n\n` : "") + "ARGUMENTS:\n" + a.detail });
@@ -1481,7 +1481,105 @@ async function viewTool(t, args) {
     return runTool("view_file", args);
   }
   const found = await checkPaper(args.path);
+  if (fixJobs.has(args.path)) return { text: `Not shown: no screenshot is needed here. The layout fixer is fixing the layout of ${args.path} right now, and the board updates by itself. Carry on.`, ok: true };
   return { text: `Not shown: no screenshot is needed here (view_file is for when the student asks you to check something or says it looks wrong). The automatic check of ${args.path} finds ${found ? "these problems:\n" + found : "no script errors and no layout problems"}. Carry on.`, ok: !found };
+}
+
+// ---------- the layout fixer (LIV-40) ----------
+// The tutor fixed layout problems badly: it moved the same label back and forth for many requests
+// while the student waited. Layout problems found after its write_file/edit_file now go to a separate
+// fixer request (/api/fix, with only the page, a picture and the problems in view), when the reply ends
+// or is interrupted (mid-reply its fixes clashed with the next stages): the tutor is told the layout is
+// handled and carries on teaching. The fixer gets the page, a picture of it and
+// the problems; its edits are applied to the page as it is by then (parts the tutor changed meanwhile
+// are skipped), and kept only if the check finds fewer problems and no new script errors. Then the board
+// and the points waiting to be spoken show the fixed page. "lt-fixer" = "off" in localStorage turns it off (for A/B tests).
+const fixerOn = () => localStorage.getItem("lt-fixer") !== "off";
+const fixJobs = new Map(); // path -> { again }: a fix running on that page (one at a time per page)
+const MAX_FIX_CALLS = 4; // per reply
+const FIX_ROUNDS = 2; // per page and request
+let fixCalls = 0;
+// Pages are fixed once the reply has drawn them (at its end or when it's interrupted): fixed in the
+// middle of a reply, the next stage the tutor drew collided with what the fixer had just moved.
+const toFix = new Set();
+setLayoutFixer((path) => {
+  if (!fixerOn()) return false;
+  const job = fixJobs.get(path);
+  if (job) { job.again = true; return true; } // the tutor changed the page meanwhile: check again after
+  if (fixCalls >= MAX_FIX_CALLS) return false; // the tutor gets the problems, as before
+  toFix.add(path);
+  if (!turn) startFixes();
+  return true;
+});
+function startFixes() {
+  for (const path of toFix) {
+    if (fixJobs.has(path)) { fixJobs.get(path).again = true; continue; }
+    const j = { again: true };
+    fixJobs.set(path, j);
+    (async () => {
+      for (let round = 0; j.again && round < FIX_ROUNDS && fixCalls < MAX_FIX_CALLS; round++) {
+        j.again = false;
+        const left = await fixRound(path).catch((e) => (console.warn("fixer:", e), -1));
+        if (left > 0) j.again = true; // better but not clean: one more round
+      }
+    })().finally(() => fixJobs.delete(path));
+  }
+  toFix.clear();
+}
+
+// One request to the fixer. Answers how many problems are left after a kept fix (0 when clean, -1 when
+// the fix wasn't kept or nothing was sent).
+async function fixRound(path, tried = null) {
+  const lesson = lessonId, size = paperSize(path), t0 = performance.now();
+  const seen = getFile(path);
+  if (seen == null || (tried && seen !== tried.content)) return -1;
+  const before = tried?.before ?? await layoutReport(seen, size);
+  if (!before.layout.length) return 0; // already fine (the tutor's later edit fixed it)
+  fixCalls++;
+  const m = mon("fix", "fix", `⏳ ${path}${tried ? " (2nd try)" : ""} · ${before.layout.length} problem${before.layout.length > 1 ? "s" : ""}`, "PROBLEMS:\n- " + before.layout.join("\n- "));
+  trace("fix", { path, problems: before.layout.length });
+  const image = await pagePicture(seen, size).catch(() => null);
+  let data = null;
+  try {
+    const res = await api("/api/fix", { path, content: seen, problems: "- " + before.layout.join("\n- "), image, board: size, tried: tried && { answer: tried.answer, left: tried.left } });
+    data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(data?.error ?? `the fixer answered ${res.status}`);
+  } catch (e) {
+    m.set({ cls: "fix bad", sum: `✗ ${path} · ${e.message}`, ms: performance.now() - t0 });
+    trace("fixfail", { path, ms: Math.round(performance.now() - t0) });
+    return -1;
+  }
+  if (lesson !== lessonId) return trace("fixfail", { path, ms: 0 }), -1; // a new lesson started meanwhile
+  if (data.cost) addCost(turn, data.cost);
+  const cost = data.cost ? ` · $${data.cost.toFixed(5)}` : "";
+  const editsText = (data.edits ?? []).map((e) => `[replace]\n${e.old}\n[with]\n${e.new}`).join("\n\n");
+  const cur = getFile(path);
+  const { content, applied, failed } = cur == null ? { applied: 0 } : applyEdits(cur, data.edits);
+  if (!applied) {
+    m.set({ cls: "fix bad", sum: `✗ ${path} · ${data.edits?.length ? "edits didn't match the page" : "no edits"}${cost}`, ms: performance.now() - t0, detail: m.detail + (editsText ? "\n\nEDITS:\n" + editsText : "") });
+    trace("fixfail", { path, ms: Math.round(performance.now() - t0) });
+    return -1;
+  }
+  const was = cur === seen ? before : await layoutReport(cur, size);
+  const after = await layoutReport(content, size);
+  const kept = after.layout.length < was.layout.length && after.errors.length <= was.errors.length && saveFixed(path, cur, content);
+  const detail = m.detail + `\n\nEDITS (${applied} applied${failed ? `, ${failed} skipped` : ""}):\n${editsText}` + (after.layout.length ? "\n\nLEFT AFTER THE FIX:\n- " + after.layout.join("\n- ") : "") + (after.errors.length > was.errors.length ? "\n\nNEW SCRIPT ERRORS:\n- " + after.errors.join("\n- ") : "");
+  m.set({ cls: "fix " + (kept ? "ok" : "bad"), sum: `${kept ? "✓" : "✗ not kept:"} ${path} · ${applied} edit${applied > 1 ? "s" : ""} · ${was.layout.length} → ${after.layout.length} problems${cost}`, ms: performance.now() - t0, detail });
+  trace("fixed", { path, kept, before: was.layout.length, after: after.layout.length, ms: Math.round(performance.now() - t0) });
+  if (!kept) {
+    // One more try, shown what its edits caused (in offline tests a second answer often differed a lot).
+    if (!tried && cur === seen && fixCalls < MAX_FIX_CALLS && lesson === lessonId) {
+      const answer = data.edits.map((e) => `<<<<<<< SEARCH\n${e.old}\n=======\n${e.new}\n>>>>>>> REPLACE`).join("\n\n");
+      const left = [...after.layout, ...(after.errors.length > was.errors.length ? after.errors.map((e) => "script error: " + e) : [])];
+      return fixRound(path, { content: seen, before, answer, left: "- " + left.join("\n- ") });
+    }
+    return -1;
+  }
+  // Points still waiting to be spoken show the fixed page instead of the faulty one.
+  for (const item of speechQueue) if (item.point?.path === path && item.point.content === cur) item.point.content = content;
+  for (const sc of scenes) if (sc.board?.path === path && sc.board.content === cur) sc.board.content = content;
+  showActive();
+  return after.layout.length;
 }
 
 // web_search and read_page run on the server (/api/search: the key stays there). The links found are
@@ -1653,6 +1751,7 @@ setDeferMinor((path) => !!turn && !turn.auto && !turn.pointed.has(path));
 async function ask(userText, { auto = false } = {}) {
   interrupt();
   forgetReads(); // older paper contents are no longer in the conversation
+  fixCalls = 0;
   if (!auto) autoStreak = 0;
   const board = takeStudentEvents();
   let content = auto
@@ -1805,7 +1904,7 @@ async function ask(userText, { auto = false } = {}) {
         let text = result.text;
         // A page it has already talked about needs fixing: it rewrote such pages and explained them
         // all over again.
-        if (EDITS.has(call.function.name) && /\n(Layout problems|The page has errors)/.test(text)) {
+        if (EDITS.has(call.function.name) && /\n(Layout problems|The page has errors|Hidden parts)/.test(text)) {
           text += t.pointed.has(argsOf(call)?.path)
             ? "\nThe student is already hearing what you said about this page: fix it quietly with small edits that keep the same ids, and don't say any of it again."
             : "\nFix it quietly: don't tell the student about it.";
@@ -1847,6 +1946,7 @@ async function ask(userText, { auto = false } = {}) {
     trace("done");
     chClose(true);
     releaseFixes();
+    startFixes();
     showSources(t);
     showCost(t);
     turn = null;
@@ -1867,6 +1967,7 @@ function interrupt() {
   chOpen = null;
   mon("err", "interrupted", `after ${t.usage.steps} requests · $${t.usage.usd.toFixed(4)}`).set({ ms: performance.now() - t.t0 });
   releaseFixes();
+  startFixes();
   showSources(t);
   showCost(t);
 

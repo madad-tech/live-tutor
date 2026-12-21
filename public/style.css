@@ -113,6 +113,8 @@ main.monOpen #monTab { display: none; }
 .mon pre { margin: 4px 0 2px; max-height: 300px; overflow: auto; background: #1e1e2e; color: #cdd6f4; padding: 6px; border-radius: 6px; font-size: 11px; white-space: pre-wrap; word-break: break-word; }
 .mon.user { border-color: #457b9d; background: #e3f2fd; }
 .mon.board { border-color: #2a9d8f; }
+.mon.fix { border-color: #8e44ad; background: #f6effa; }
+.mon.fix.bad { background: #fdf0f0; }
 .mon.step { border-color: #9aa3b2; background: #fff; }
 .mon.said { border-color: #457b9d; }
 .mon.tool { border-color: #f4a261; }

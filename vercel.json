@@ -9,6 +9,9 @@
     },
     "api/choreo.js": {
       "maxDuration": 30
+    },
+    "api/fix.js": {
+      "maxDuration": 120
     }
   },
   "cleanUrls": true

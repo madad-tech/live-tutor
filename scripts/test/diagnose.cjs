@@ -20,6 +20,8 @@ const VOICE = args.includes("--voice") ? (args[args.indexOf("--voice") + 1]?.sta
 const DEVICE = opt("--device", "laptop");
 // --model: the AI model picked in the app's dropdown ("model" or "model:effort").
 const MODEL = opt("--model", null);
+// --fixer off: layout problems go back to the tutor, as before the layout fixer (for A/B runs).
+const FIXER = opt("--fixer", "on");
 const DEVICES = { laptop: { viewport: { width: 1400, height: 800 } }, phone: "iPhone 13", "phone-land": "iPhone 13 landscape", tablet: "iPad (gen 7)" };
 const file = args.find((a) => a.endsWith(".json"));
 const SESSIONS = file ? JSON.parse(fs.readFileSync(file, "utf8")) : {
@@ -40,6 +42,7 @@ async function run(browser, name, turns) {
   p.on("pageerror", (e) => errs.push(e.message + " @ " + String(e.stack ?? "").split("\n").slice(1, 3).map((l) => l.trim()).join(" < ")));
   // Top page only: the papers' sandboxed frames have no localStorage (it would throw a page error there).
   if (MODEL) await p.addInitScript((m) => { if (window === window.top) localStorage.setItem("lt-model", m); }, MODEL);
+  if (FIXER === "off") await p.addInitScript(() => { if (window === window.top) localStorage.setItem("lt-fixer", "off"); });
   await p.goto(`http://localhost:${PORT}/`);
   if (!VOICE) await p.uncheck("#voiceOut");
   else if (VOICE !== "app") await p.selectOption("#voice", VOICE);
@@ -84,12 +87,19 @@ async function run(browser, name, turns) {
     const heard = tr.filter((e) => e.ev === "item" && e.text).map((e) => e.text);
     out.push({ firstSay: firstSay && (firstSay - t0t) / 1000, silence: gaps.reduce((a, g) => a + g[1], 0), gaps, boardSwaps: boards.filter((b) => !b.live).length, liveFrames: boards.filter((b) => b.live).length, q, firstText, workDone, total: Date.now() - t0 - 2000, cost: await p.$$eval(".msg.cost", (e) => e.at(-1)?.textContent), said: (await p.$$eval(".msg.tutor", (e) => e.at(-1).textContent)).slice(0, 300), heard, repeats: repeatsIn(heard) });
   }
+  // The layout fixer works in the background, after the reply: wait for it (2 minutes at most).
+  const fixT0 = Date.now();
+  while (Date.now() - fixT0 < 120000 && (await p.evaluate(() => { const tr = window.ltTrace; return tr.filter((e) => e.ev === "fix").length > tr.filter((e) => e.ev === "fixed").length + tr.filter((e) => e.ev === "fixfail").length; }))) await p.waitForTimeout(500);
+  const fixes = await p.evaluate(() => window.ltTrace.filter((e) => e.ev === "fixed" || e.ev === "fixfail"));
   const id = await p.evaluate(() => JSON.parse(localStorage.getItem("lt-lesson")).id);
   // What the automatic checks still find in the final papers (script errors, overlaps, cut-off text).
   const left = await p.evaluate(async () => { const m = await import("/papers.js"); const o = {}; for (const f of m.listFiles()) o[f] = await m.checkPaper(f); return o; });
+  // The final papers, to look at or to try the layout fixer on again (scripts/test/fixer.cjs).
+  const papers = await p.evaluate(async () => { const m = await import("/papers.js"); return m.listFiles().map((f) => ({ path: f, size: m.paperSize(f), content: m.getFile(f) })); });
+  for (const x of papers) fs.writeFileSync(path.join(OUT, `${name}-${x.path.replace(/[^\w.-]/g, "_")}.json`), JSON.stringify(x));
   const board = await p.evaluate(async () => { const m = await import("/papers.js"); return m.listFiles().map((f) => f + " " + m.paperSize(f).w + "x" + m.paperSize(f).h).join(", "); });
   await p.close();
-  return { name, id, turns: out, errs, left, board };
+  return { name, id, turns: out, errs, left, board, fixes };
 }
 
 // Sentences the student heard twice in one reply (same test as the app's saidBefore: all the meaning
@@ -125,6 +135,9 @@ function repeatsIn(heard) {
   for (const r of results) {
     console.log(`\n===== ${r.name} [${DEVICE}: ${r.board || "no papers"}]${r.errs.length ? "  PAGE ERRORS: " + r.errs.join(" | ") : ""}`);
     for (const [f, v] of Object.entries(r.left ?? {})) console.log(` final ${f}: ${v ? v.replace(/\n/g, " | ") : "no problems found"}`);
+    for (const x of r.fixes ?? []) console.log(` fixer on ${x.path}: ${x.ev === "fixfail" ? "failed" : `${x.before} → ${x.after} problems, ${x.kept ? "kept" : "NOT kept"}`}, ${(x.ms / 1000).toFixed(1)}s`);
+    const fixUsd = r.steps.filter((st) => st.kind === "fix").reduce((a, st) => a + (st.cost ?? 0), 0);
+    if (fixUsd) console.log(` fixer cost: $${fixUsd.toFixed(4)} (${r.steps.filter((st) => st.kind === "fix").length} requests)`);
     for (const t of r.turns) console.log(` Q: ${t.q}\n   first text ${s(t.firstText)} | work done ${s(t.workDone)} | all spoken ${s(t.total)} | ${t.cost}\n   heard: first audio ${t.firstSay != null ? t.firstSay.toFixed(1) + "s" : "-"} | silent gaps ${t.silence.toFixed(1)}s${t.gaps.length ? " (" + t.gaps.map((g) => g[1].toFixed(1) + "s at " + g[0].toFixed(0) + "s").join(", ") + ")" : ""} | board: ${t.boardSwaps} changes, ${t.liveFrames} live frames\n   said: ${t.said.slice(0, 200)}${t.repeats?.length ? `\n   ⚠ heard twice: ${t.repeats.map((x) => `"${x.slice(0, 70)}"`).join(", ")}` : ""}`);
     const results = new Map();
     for (const st of r.steps) for (const m of st.input ?? []) if (m.role === "tool") results.set(m.id, m.content);

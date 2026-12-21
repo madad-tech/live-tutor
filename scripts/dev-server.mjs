@@ -1,5 +1,5 @@
 // Local dev server only (Vercel ignores this folder): serves public/ and routes POST /api/chat,
-// /api/choreo, /api/search and /api/tts to the same handlers Vercel runs. Run: npm run dev   (or `npm run mock` to try the UI without a key)
+// /api/choreo, /api/fix, /api/search and /api/tts to the same handlers Vercel runs. Run: npm run dev   (or `npm run mock` to try the UI without a key)
 import http from "node:http";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -9,6 +9,7 @@ import { POST as chatPOST } from "../api/chat.js";
 import { POST as ttsPOST } from "../api/tts.js";
 import { POST as choreoPOST } from "../api/choreo.js";
 import { POST as searchPOST } from "../api/search.js";
+import { POST as fixPOST } from "../api/fix.js";
 import { GET as adminGET } from "../api/admin.js";
 
 process.env.LT_DEV ??= "1"; // keep the admin page's data in memory while developing
@@ -53,6 +54,7 @@ http
   .createServer((req, res) => {
     if (req.method === "POST" && req.url === "/api/chat") return bridge(chatPOST, req, res).catch(() => res.end());
     if (req.method === "POST" && req.url === "/api/choreo") return bridge(choreoPOST, req, res).catch(() => res.end());
+    if (req.method === "POST" && req.url === "/api/fix") return bridge(fixPOST, req, res).catch(() => res.end());
     if (req.method === "POST" && req.url === "/api/search") return bridge(searchPOST, req, res).catch(() => res.end());
     if (req.method === "POST" && req.url === "/api/tts") return bridge(ttsPOST, req, res).catch(() => res.end());
     if (req.method === "GET" && req.url.startsWith("/api/admin")) return bridge(adminGET, req, res).catch(() => res.end());

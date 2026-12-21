@@ -10,7 +10,14 @@
   var B = window.LT_BOARD || { w: innerWidth || 1000, h: innerHeight || 600 };
   LT.board = { w: B.w, h: B.h, upright: B.h > B.w };
 
-  function $(t) { return typeof t === "string" ? document.querySelector(t) : t; }
+  /* A selector's element. Pages sometimes give a gradient or a clip path the same id as the shape
+     ("#nucleolus" for both): the shape is wanted, not the definition. */
+  function $(t) {
+    if (typeof t !== "string") return t;
+    var all = document.querySelectorAll(t);
+    for (var i = 0; i < all.length; i++) if (!all[i].closest("defs,linearGradient,radialGradient,clipPath,mask,pattern,marker,symbol,filter")) return all[i];
+    return all[0] || null;
+  }
   function mk(name, attrs, parent) {
     var e = document.createElementNS(NS, name);
     for (var k in attrs) if (attrs[k] != null) e.setAttribute(k, attrs[k]);

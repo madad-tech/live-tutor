@@ -164,6 +164,7 @@ Optional environment variables:
 | `DAILY_LIMIT_USD` | (unset) | Spending limit per day (UTC), AI and voice together, e.g. `2`. Once it's reached, the tutor answers that it's out of budget until tomorrow and the voice falls back to the browser's free voice. Needs the storage below |
 | `TAVILY_API_KEY` | (unset) | Turns on web search for the tutor (`web_search`, `read_page`, pictures from the web). Get a key at tavily.com: the free plan gives 1,000 credits a month (a search or reading a page is 1 credit) |
 | `TAVILY_CREDIT_PRICE` | `0.008` | US$ per Tavily credit used for the cost shown (pay-as-you-go price; set `0` while you're within the free plan) |
+| `FIX_EFFORT` | `off` | Thinking for the layout fixer (a separate DeepSeek request that fixes overlapping or cut-off parts of a page after each reply): `off`, `low`, `high` or `max`. Off is fastest (2-7 s, about $0.001) and fixed as much in tests |
 | `ACCESS_CODE` | (unset) | If set, the app asks for this code once (it's kept in the browser) and refuses requests without it. Without it, anyone with the link can use your DeepSeek account |
 
 Each push to `main` redeploys automatically.

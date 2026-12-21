@@ -241,6 +241,8 @@ if(d.type==="lt-errors"&&document.fonts)await Promise.race([document.fonts.ready
 let fixed=[];if(d.type==="lt-errors"&&d.fix&&window.LT&&LT._fix)try{/* move labels that sit on lines or text; only ones the app can write back: with an id, or a unique <text> in the file. Undone if the check gets worse. */const pre=layout();fixed=LT._fix(t=>{if(t.id)return true;let n=0,i=-1;while((i=d.src.indexOf(">"+t.textContent+"</text>",i+1))>=0)n++;return n===1},pre.E);if(fixed.length&&layout().P.length>pre.P.length){for(const f of fixed){f.el.setAttribute("x",f.ox);f.el.setAttribute("y",f.oy)}fixed=[]}fixed=fixed.map(({el,...f})=>f)}catch(_){fixed=[]}
 let fz=null;if(d.type==="lt-errors")try{fz=fit()}catch(_){}
 const lay=d.type==="lt-errors"&&d.layout?layout():{P:[],B:[]};
+/* parts with an id and something in them that can't be seen once the page has loaded (opacity 0, visibility hidden): the tutor pointed at such parts and the student saw nothing */const hiddenParts=()=>{const out=[];for(const e of document.querySelectorAll("body [id]")){if(out.length>=6)break;if(e.closest("defs,#lt-ov,template")||/^(script|style|stop|tspan|option|lineargradient|radialgradient|clippath|mask|filter|marker|pattern|symbol)$/i.test(e.tagName))continue;if(!e.childElementCount&&!e.textContent.trim()&&!(e instanceof SVGGeometryElement))continue;const r=e.getBoundingClientRect();if(r.width*r.height<100)continue;const s=getComputedStyle(e);if(!(+s.opacity<0.05||s.visibility==="hidden"))continue;let up=e.parentElement,top=true;for(;up&&up!==document.body;up=up.parentElement){const u=getComputedStyle(up);if(+u.opacity<0.05||u.visibility==="hidden"){top=false;break}}if(top)out.push(e)}return out};
+let hidden=[];if(d.type==="lt-errors"&&d.layout){let h=hiddenParts();if(h.length){await new Promise(r=>setTimeout(r,1300));const h2=hiddenParts();h=h.filter(e=>h2.includes(e))}hidden=h.map(e=>{const r=e.getBoundingClientRect();return"#"+e.id+" ("+(+getComputedStyle(e).opacity<0.05?"opacity 0":"visibility hidden")+") at x "+Math.round(r.left)+", y "+Math.round(r.top)})}
 if(fz&&d.layout){const nm=z=>z.id?"#"+z.id:z.tagName.toLowerCase()+(typeof z.className==="string"&&z.className.trim()?"."+z.className.trim().split(" ")[0]:"")+(z.closest("[id]")?" in #"+z.closest("[id]").id:"");if(fz.zoom<0.85)lay.P.push("the page is bigger than the board ("+innerWidth+" x "+innerHeight+"), so it is shown zoomed out to "+Math.round(fz.zoom*100)+"%: make the parts smaller or shorten the text so it fits");if(fz.box&&fz.font<0.8)lay.P.push("the text in "+nm(fz.box)+" doesn't fit in its box, so it is shown at "+Math.round(fz.font*100)+"% of its size: shorten it or give the box more room")}
 if(d.type==="lt-errors"&&d.layout&&(rafs>3||document.getAnimations().length||document.querySelector("animate,animateTransform,animateMotion"))){await new Promise(r=>setTimeout(r,1600));for(const m of layout().P)if(!lay.P.includes(m))lay.P.push(m+" (a moment later, while things move)")}
 /* the page with all its text hidden, to see what lies under each label */
@@ -250,7 +252,7 @@ for(const el of [...document.querySelectorAll("input,select")].slice(0,20)){try{
 for(const b of [...document.querySelectorAll("button")].slice(0,12)){try{b.click()}catch(_){}}
 /* every handle: can it be grabbed at its centre, and does a drag move it? */for(const h of [...document.querySelectorAll("[data-lt-drag]")].slice(0,10)){try{const hn=h.id?"#"+h.id:"<"+h.tagName.toLowerCase()+">",r=h.getBoundingClientRect();if(r.width*r.height===0){lay.P.push("the draggable "+hn+" has no size, so the student can't grab it");continue}/* its centre, or the centre of a shape inside it (a group's centre may be empty space) */const pts=[[r.left+r.width/2,r.top+r.height/2],...[...h.querySelectorAll("circle,rect,ellipse,path,polygon,text")].slice(0,4).map(z=>{const q=z.getBoundingClientRect();return[q.left+q.width/2,q.top+q.height/2]})];if(pts.every(([x,y])=>x<0||y<0||x>innerWidth||y>innerHeight)){lay.P.push("the draggable "+hn+" is outside the board");continue}let cx,cy,st,why=null;for(const[x,y]of pts){const s2=document.elementsFromPoint(x,y),bar=s2.findIndex(z=>/^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(z.tagName)),got=s2.find(z=>z.closest&&z.closest("[data-lt-drag]")),gi=s2.indexOf(got);if(got&&got.closest("[data-lt-drag]")===h&&!(bar>=0&&bar<gi)){cx=x;cy=y;st=s2;break}if(!why){const o=bar>=0&&(gi<0||bar<gi)?s2[bar]:got&&got.closest("[data-lt-drag]");why=o?": "+(o.id?"#"+o.id:"<"+o.tagName.toLowerCase()+">")+" is on top of it":" (it lets the pointer through)"}}if(!st){lay.P.push("the draggable "+hn+" can't be grabbed"+why);continue}const top=st[0],pe=(t,x,y)=>top.dispatchEvent(new PointerEvent(t,{bubbles:true,cancelable:true,clientX:x,clientY:y,pointerId:7,isPrimary:true}));let moved=false;for(const[dx,dy]of[[24,24],[-24,-24]]){pe("pointerdown",cx,cy);pe("pointermove",cx+dx/2,cy+dy/2);pe("pointermove",cx+dx,cy+dy);pe("pointerup",cx+dx,cy+dy);const q=h.getBoundingClientRect();if(Math.abs(q.left-r.left)+Math.abs(q.top-r.top)>1){moved=true;break}}if(!moved)lay.P.push("dragging "+hn+" doesn't move it (check its data-lt-drag, data-lt-min/max bounds and that nothing resets its position)")}catch(_){}}
 await new Promise(r=>setTimeout(r,300));tryingControls=false}
-if(d.type==="lt-errors")return parent.postMessage({type:"lt-result",id:d.id,errors:errs.slice(0,10),layout:lay.P,boxes:lay.B,bare,fixed,empty:emptyIds()},"*");
+if(d.type==="lt-errors")return parent.postMessage({type:"lt-result",id:d.id,errors:errs.slice(0,10),layout:lay.P,hidden,boxes:lay.B,bare,fixed,empty:emptyIds()},"*");
 if(d.type==="lt-empty")return parent.postMessage({type:"lt-result",id:d.id,ids:emptyIds()},"*");
 if(d.type==="lt-boxes")return parent.postMessage({type:"lt-result",id:d.id,errors:errs.slice(0,10),...boxes(),...snap()},"*");
 if(d.type==="lt-count"){let n=-1;try{n=document.querySelectorAll(d.selector).length}catch(_){}return parent.postMessage({type:"lt-result",id:d.id,count:n},"*")}
@@ -559,22 +561,43 @@ export function setDeferMinor(fn) { deferMinor = fn; }
 // The page moves things with its own pointer code: those drags never reach the tutor.
 const ownDragCode = (content) => !/data-lt-drag/.test(content) && /addEventListener\(\s*["'](pointerdown|mousedown|touchstart)["']|\bon(pointerdown|mousedown|touchstart)\s*=/i.test(content);
 
+// What the checks find in a page: script errors, layout problems, parts that can't be seen, and the
+// labels moved automatically (written back with fix.save).
+async function collectProblems(content, { fix = false, size = board } = {}) {
+  const { errors, layout = [], hidden = [], boxes = [], bare, fixed = [], empty = [] } = await inspectPage(content, "lt-errors", { exercise: true, layout: true, fix: !!fix, src: fix ? content : undefined }, size);
+  let note = "";
+  if (fixed.length && fix) {
+    const r = applyFixes(content, fixed);
+    if (r.done.length) {
+      note = `\nMoved ${r.done.length} label${r.done.length > 1 ? "s" : ""} automatically to clear spots (the file is updated): ` +
+        r.done.map((f) => `${f.id ? "#" + f.id : `"${f.text}"`} x="${f.ox}" y="${f.oy}" → x="${f.x}" y="${f.y}"`).join("; ") + ".";
+      fix.save(r.content);
+    }
+  }
+  if (bare) layout.push(...(await legibility(bare, boxes).catch(() => [])).filter((m) => !layout.some((l) => l.startsWith(m.split(" is ")[0]))));
+  if (ownDragCode(content)) layout.push("the page moves things with its own pointerdown/mousedown code, so the student's drags never reach you and the check can't test them: use data-lt-drag on each handle and listen to its lt-move event instead");
+  return { errors, layout, hidden, empty, note };
+}
+
+// The layout fixer (LIV-40): when the app sets it, layout problems found after the tutor's own
+// write_file/edit_file go to a thinking model in the background instead of back to the tutor, which
+// spent many requests moving labels back and forth. It returns true when it takes them.
+let layoutFixer = null;
+export function setLayoutFixer(fn) { layoutFixer = fn; }
+// Drag-code warnings are about how the page works, not where things are: they stay with the tutor.
+const NOT_LAYOUT = /own pointerdown\/mousedown code|draggable .* (has no size|can't be grabbed|doesn't move)/;
+
 async function pageProblems(content, { all = false, fix = false, size = board, path = null } = {}) {
   try {
-    const { errors, layout = [], boxes = [], bare, fixed = [], empty = [] } = await inspectPage(content, "lt-errors", { exercise: true, layout: true, fix: !!fix, src: fix ? content : undefined }, size);
-    let note = "";
-    if (fixed.length && fix) {
-      const r = applyFixes(content, fixed);
-      if (r.done.length) {
-        note = `\nMoved ${r.done.length} label${r.done.length > 1 ? "s" : ""} automatically to clear spots (the file is updated): ` +
-          r.done.map((f) => `${f.id ? "#" + f.id : `"${f.text}"`} x="${f.ox}" y="${f.oy}" → x="${f.x}" y="${f.y}"`).join("; ") + ".";
-        fix.save(r.content);
-      }
-    }
-    if (bare) layout.push(...(await legibility(bare, boxes).catch(() => [])).filter((m) => !layout.some((l) => l.startsWith(m.split(" is ")[0]))));
-    if (ownDragCode(content)) layout.push("the page moves things with its own pointerdown/mousedown code, so the student's drags never reach you and the check can't test them: use data-lt-drag on each handle and listen to its lt-move event instead");
+    const { errors, layout, hidden, empty, note } = await collectProblems(content, { fix, size });
     if (path && !all && empty.length && deferMinor(path)) layout.splice(0, layout.length, ...layout.filter((m) => !MINOR.test(m)));
     let out = note + (errors.length ? `\nThe page has errors when it runs:\n- ${errors.join("\n- ")}` : "");
+    if (hidden.length) out += `\nHidden parts: these have content but can't be seen once the page has loaded, so the student sees nothing there and pointing at them shows nothing:\n- ${hidden.join("\n- ")}\nMake them visible (remove the opacity 0 or visibility hidden), unless a button the student presses is meant to show them.`;
+    const forFixer = layout.filter((m) => !NOT_LAYOUT.test(m));
+    if (path && !all && layoutFixer && forFixer.length && layoutFixer(path, forFixer)) {
+      out += `\nLayout: the check found ${forFixer.length} layout problem${forFixer.length > 1 ? "s" : ""} (things overlapping or cut off). The layout fixer fixes ${forFixer.length > 1 ? "them" : "it"} by itself when this reply ends, keeping every id, word and stage. Don't fix the layout yourself and don't mention it: carry on.`;
+      layout.splice(0, layout.length, ...layout.filter((m) => NOT_LAYOUT.test(m)));
+    }
     const fresh = layout.filter((m) => { const key = m.replace(/ at x \d+, y \d+| by \d+px|\(\d+% of it\)/g, ""); const n = (reported.get(key) ?? 0) + 1; reported.set(key, n); return all || n <= 2; });
     if (fresh.length) out += `\nLayout problems (move or resize things so nothing overlaps or is cut off; positions in board pixels, ${sizeText(size)}):\n- ${fresh.join("\n- ")}`;
     // Two parts drawn in the same place: often the next state of the same thing (an equation's next
@@ -585,6 +608,46 @@ async function pageProblems(content, { all = false, fix = false, size = board, p
   } catch (e) {
     return `\nProblem: ${e.message}.`;
   }
+}
+// A tool result that needs the tutor's attention (a fixer note or a moved label doesn't).
+export const needsWork = (text) => /\n(Layout problems|The page has errors|Hidden parts|Problem:)/.test(text ?? "");
+
+// For the layout fixer: a page's layout problems now, and script errors (to refuse a fix that adds one).
+export async function layoutReport(content, size) {
+  const { errors, layout } = await collectProblems(content, { size });
+  return { errors, layout: layout.filter((m) => !NOT_LAYOUT.test(m)) };
+}
+// A picture of a page as it loads (what the fixer sees), as a JPEG data URL at board size.
+export async function pagePicture(content, size) {
+  return captureToJpeg(await inspectPage(content, "lt-snap", {}, size));
+}
+// The fixer's edits applied to a page: each old text found exactly once (or once, ignoring spaces at the
+// ends of lines). Edits that no longer match (the tutor changed that part meanwhile) are skipped.
+export function applyEdits(content, edits) {
+  let out = content, applied = 0, failed = 0;
+  for (const e of edits ?? []) {
+    if (typeof e?.old !== "string" || typeof e?.new !== "string" || !e.old.trim()) { failed++; continue; }
+    let old = e.old;
+    if (out.split(old).length !== 2) {
+      const loose = looseFind(out, old);
+      if (!loose || loose === "many") { failed++; continue; }
+      old = loose;
+    }
+    out = out.replace(old, () => e.new);
+    applied++;
+  }
+  return { content: out, applied, failed };
+}
+// Save the fixed page, if it is still the version the fix was made on. The tutor keeps its right to
+// edit without reading again (its edits that touch moved lines fail and tell it to read).
+export function saveFixed(path, from, content) {
+  if (files.get(path) !== from) return false;
+  const v = version.get(path);
+  files.set(path, content);
+  version.set(path, v + 1);
+  if (readAt.get(path) === v) readAt.set(path, v + 1);
+  onChange();
+  return true;
 }
 
 // How many elements match a CSS selector in a paper: -1 if the selector is invalid.
@@ -709,7 +772,7 @@ export const tools = {
     readAt.set(path, version.get(path)); // it knows exactly what it just wrote
     const pics = await loadImages(content); // before the check: the board shows the page once it's checked
     const problems = await pageProblems(content, { fix: fixer(path), size, path });
-    return { text: `Wrote ${path} (${content.split("\n").length} lines).${problems}${pics}`, ok: !problems && !pics };
+    return { text: `Wrote ${path} (${content.split("\n").length} lines).${problems}${pics}`, ok: !needsWork(problems) && !pics };
   },
 
   async read_file({ path }) {
@@ -745,7 +808,7 @@ export const tools = {
     readAt.set(path, version.get(path)); // it knows its own edit
     const pics = await loadImages(updated);
     const problems = await pageProblems(updated, { fix: fixer(path), size: paperSize(path), path });
-    return { text: `Edited ${path}.${problems}${pics}`, ok: !problems && !pics };
+    return { text: `Edited ${path}.${problems}${pics}`, ok: !needsWork(problems) && !pics };
   },
 
   async view_file({ path, times }) {
