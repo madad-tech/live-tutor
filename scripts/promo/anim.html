@@ -1,0 +1,565 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+@font-face{font-family:"DM Sans";src:url(fonts/dmsans.woff2) format("woff2");font-weight:100 1000}
+@font-face{font-family:"Caveat";src:url(fonts/caveat.woff2) format("woff2");font-weight:400 700}
+html,body{margin:0;width:1920px;height:1080px;overflow:hidden;background:#000}
+#stage{position:absolute;inset:0;overflow:hidden;background:#F7F3EA}
+svg{position:absolute;inset:0;width:1920px;height:1080px}
+.layer{position:absolute;inset:0}
+.real img{position:absolute;inset:0;width:1920px;height:1080px;object-fit:cover}
+#grain{position:absolute;inset:-40px;pointer-events:none;mix-blend-mode:multiply}
+#black{position:absolute;inset:0;background:#0d1714;pointer-events:none}
+.hand{font-family:Caveat,cursive;font-weight:700}
+.ui{font-family:"DM Sans",sans-serif}
+</style></head>
+<body>
+<div id="stage">
+  <!-- paper world -->
+  <svg id="world" viewBox="0 0 1920 1080">
+    <defs>
+      <filter id="cut" x="-20%" y="-20%" width="140%" height="140%">
+        <feDropShadow dx="0" dy="5" stdDeviation="4" flood-color="#1F3A33" flood-opacity=".22"/>
+      </filter>
+      <filter id="cutSm" x="-20%" y="-20%" width="140%" height="140%">
+        <feDropShadow dx="0" dy="3" stdDeviation="2" flood-color="#1F3A33" flood-opacity=".2"/>
+      </filter>
+      <filter id="boil" x="-5%" y="-5%" width="110%" height="110%">
+        <feTurbulence id="boilT" type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="1" result="n"/>
+        <feDisplacementMap in="SourceGraphic" in2="n" scale="3.5" xChannelSelector="R" yChannelSelector="G"/>
+      </filter>
+      <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="#1F3A33" stroke-opacity=".06" stroke-width="1.5"/></pattern>
+      <clipPath id="boardClip"><rect x="102" y="102" width="1336" height="876" rx="10"/></clipPath>
+    </defs>
+    <g id="cam">
+      <!-- desk + app frame -->
+      <rect x="-2000" y="-2000" width="6000" height="6000" fill="#F7F3EA"/>
+      <g id="frame">
+        <rect x="80" y="80" width="1380" height="920" rx="30" fill="#1F3A33" filter="url(#cut)"/>
+        <g id="panel" filter="url(#cut)">
+          <rect x="1490" y="80" width="370" height="920" rx="26" fill="#FFFDF8"/>
+          <g transform="translate(1516,104) scale(.44)"><path fill="#1F3A33" d="M12.1 33.6 L40.5 23.35 L32.6 56.1 L59.5 76.65 L30.8 87.1 L6.1 65.8 Z M40.5 23.35 L69.2 12.9 L93.9 34.2 L87.9 66.4 L59.5 76.65 L67.4 43.9 Z"/></g>
+          <text x="1570" y="136" class="ui" font-size="24" font-weight="700" fill="#1F3A33">Live Tutor</text>
+          <circle cx="1782" cy="128" r="6" id="dot" fill="#7FB59A"/>
+          <text x="1795" y="135" class="ui" font-size="17" fill="#6b7d76" id="status">Ready</text>
+          <g id="chat"></g>
+          <rect x="1510" y="880" width="330" height="96" rx="16" fill="#F7F3EA" stroke="#1F3A33" stroke-width="2"/>
+          <text x="1530" y="918" class="ui" font-size="19" fill="#1F3A33" id="typing"></text>
+          <rect x="1748" y="928" width="78" height="36" rx="10" fill="#1F3A33"/>
+          <text x="1787" y="952" class="ui" font-size="17" font-weight="700" fill="#F7F3EA" text-anchor="middle">Send</text>
+        </g>
+      </g>
+      <rect id="boardPaper" x="102" y="102" width="1336" height="876" rx="10" fill="#FFFDF8"/>
+      <g clip-path="url(#boardClip)">
+        <rect x="102" y="102" width="1336" height="876" fill="url(#grid)" id="gridR"/>
+        <g id="lesson"></g>
+      </g>
+      <g id="mascotHolder"></g>
+      <g id="subs"></g>
+    </g>
+    <g id="overlay"></g>
+  </svg>
+  <!-- real footage -->
+  <div class="layer real" id="realA"><img id="imgA"></div>
+  <div class="layer real" id="realSplit">
+    <div class="layer" id="sL" style="filter:drop-shadow(-6px 0 10px rgba(0,0,0,.35))"><div class="layer" id="sLc"><img id="imgSL" style="position:absolute;inset:0;width:1920px;height:1080px"></div></div>
+    <div class="layer" id="sR" style="filter:drop-shadow(6px 0 10px rgba(0,0,0,.35))"><div class="layer" id="sRc"><img id="imgSR" style="position:absolute;inset:0;width:1920px;height:1080px"></div></div>
+  </div>
+  <svg id="top" viewBox="0 0 1920 1080"></svg>
+  <canvas id="grain" width="2000" height="1160"></canvas>
+  <div id="black"></div>
+</div>
+<script>
+const NS = "http://www.w3.org/2000/svg";
+const $ = (id) => document.getElementById(id);
+const el = (tag, attrs = {}, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const lerp = (a, b, t) => a + (b - a) * t;
+const ease = (t) => (t = clamp(t), t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+const easeOut = (t) => (t = clamp(t), 1 - Math.pow(1 - t, 3));
+const easeIn = (t) => (t = clamp(t), t * t * t);
+const back = (t) => { t = clamp(t); const c1 = 1.9, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); };
+const elastic = (t) => { t = clamp(t); if (t === 0 || t === 1) return t; return Math.pow(2, -10 * t) * Math.sin((t * 10 - .75) * (2 * Math.PI / 3)) + 1; };
+const seg = (t, a, b) => clamp((t - a) / (b - a));
+const G = "#1F3A33", PAPER = "#F7F3EA", CREAM = "#FFFDF8", YEL = "#F2C94C", CHALK = "#EEF3EF";
+
+// ---------- timeline ----------
+const T = {
+  A: [0, 5.0], B: [5.0, 10.2], split1: [9.45, 10.35], C: [10.0, 16.9], zoom: [15.9, 17.0],
+  D: [17.0, 28.6], E: [28.6, 36.0], portal: [35.2, 36.4], F1: [35.2, 40.6], F2: [40.6, 45.9], split2: [45.3, 46.1], G: [45.3, 52.5],
+};
+const VO = [
+  { t: 0.9, d: 2.88, s: "Some questions can't wait for tomorrow's class." },
+  { t: 5.7, d: 2.72, s: "So ask. Out loud, or just type it." },
+  { t: 11.5, d: 3.76, s: "Live Tutor answers with its voice, and draws while it talks." },
+  { t: 17.9, d: 4.96, s: "It builds the idea one step at a time, and points at each part as it explains." },
+  { t: 29.4, d: 3.44, s: "Now move something on the board… and it sees what you did." },
+  { t: 41.2, d: 3.6, s: "Any subject. Any language. Whenever you're stuck." },
+  { t: 47.0, d: 3.44, s: "Live Tutor. A tutor that draws while it talks." },
+];
+window.TIMELINE = { T, VO, DUR: 52.5 };
+window.ENV = window.ENV || []; // voice loudness per frame (30 fps), filled by the renderer
+const env = (t) => window.ENV[Math.round(t * 30)] || 0;
+
+// ---------- mascot geometry (logo viewBox 0..100) ----------
+const HALF_L = [[12.1, 33.6], [40.5, 23.35], [32.6, 56.1], [59.5, 76.65], [30.8, 87.1], [6.1, 65.8]];
+const HALF_R = [[40.5, 23.35], [69.2, 12.9], [93.9, 34.2], [87.9, 66.4], [59.5, 76.65], [67.4, 43.9]];
+const HEX = [[12.1, 33.6], [69.2, 12.9], [93.9, 34.2], [87.9, 66.4], [30.8, 87.1], [6.1, 65.8]];
+const WIN = [[40.5, 23.35], [67.4, 43.9], [59.5, 76.65], [32.6, 56.1]];
+const N = 96;
+function resamplePoly(pts, n) {
+  const P = pts.concat([pts[0]]); let L = 0; const segL = [];
+  for (let i = 0; i < pts.length; i++) { const d = Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]); segL.push(d); L += d; }
+  // start at the point nearest straight up from the centre
+  const out = []; let si = 0, acc = 0;
+  for (let k = 0; k < n; k++) { const target = (k / n) * L; while (acc + segL[si] < target) { acc += segL[si]; si++; } const f = (target - acc) / segL[si]; out.push([lerp(P[si][0], P[si + 1][0], f), lerp(P[si][1], P[si + 1][1], f)]); }
+  let best = 0, bv = 1e9; for (let k = 0; k < n; k++) { const a = Math.atan2(out[k][1] - 50, out[k][0] - 50); const dv = Math.abs(a + Math.PI / 2); if (dv < bv) { bv = dv; best = k; } }
+  return out.slice(best).concat(out.slice(0, best));
+}
+const polar = (f, cx = 50, cy = 50) => Array.from({ length: N }, (_, k) => { const a = -Math.PI / 2 + (k / N) * 2 * Math.PI; const r = f(a); return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; });
+const SH = {
+  hex: resamplePoly(HEX, N), win: resamplePoly(WIN, N),
+  star: polar((a) => { const k = ((a + Math.PI / 2) / (2 * Math.PI / 5)) % 1; const x = Math.abs(k - .5) * 2; return lerp(56, 25, Math.pow(1 - x, 1.2)) ; }),
+  circle: polar(() => 42), winC: polar(() => 20),
+  blob: polar((a) => 42 + 5 * Math.sin(3 * a) + 3 * Math.cos(2 * a)),
+  pointer: polar((a) => 39 + 30 * Math.pow(Math.max(0, Math.cos(a)), 12), 42, 50), winP: polar(() => 21, 42, 50),
+  heart: polar((a) => { const th = a + Math.PI / 2; return 30 + 14 * Math.abs(Math.sin(th)) * (th < Math.PI ? 1 : 1) - 8 * Math.cos(th); }),
+};
+// star window smaller
+SH.winS = polar(() => 15);
+const mixPts = (A, B, t) => A.map((p, i) => [lerp(p[0], B[i][0], t), lerp(p[1], B[i][1], t)]);
+const ptsPath = (P) => "M" + P.map((p) => p[0].toFixed(2) + " " + p[1].toFixed(2)).join("L") + "Z";
+const polyPath = (P) => "M" + P.map((p) => p.join(" ")).join("L") + "Z";
+
+// mascot state -> svg
+function mascot(parent, s) {
+  // s: x,y (centre on screen), size (px for 100 units), rot, shape: {name, w} morph target, sep, look:[dx,dy], blink 0..1, mouth 0..1, smile, squash, alpha, shadow, hold
+  const g = el("g", { transform: `translate(${s.x} ${s.y}) rotate(${s.rot || 0}) scale(${(s.size || 160) / 100 * (1 + (s.squash || 0) * .12)} ${(s.size || 160) / 100 * (1 - (s.squash || 0) * .12)}) translate(-50 -50)`, opacity: s.alpha ?? 1 }, parent);
+  if (s.ground !== false) el("ellipse", { cx: 50, cy: 104 + (s.lift || 0) * 0 , rx: 34 * (1 - (s.lift || 0) / 140), ry: 5, fill: G, opacity: .12 * (1 - (s.lift || 0) / 120) }, g);
+  const body = el("g", { transform: `translate(0 ${-(s.lift || 0)})`, filter: "url(#cut)" }, g);
+  const m = s.morph || 0, tgt = s.shape || "star";
+  if (m < 0.001) {
+    const sep = s.sep || 0, sr = s.sepRot || 0;
+    el("path", { d: polyPath(HALF_L), fill: G, stroke: CREAM, "stroke-width": 1.4, "stroke-linejoin": "round", transform: `translate(${-sep} ${sep * .25}) rotate(${-sr} 30 55)` }, body);
+    el("path", { d: polyPath(HALF_R), fill: G, stroke: CREAM, "stroke-width": 1.4, "stroke-linejoin": "round", transform: `translate(${sep} ${-sep * .25}) rotate(${sr} 70 45)` }, body);
+  } else {
+    const winT = tgt === "pointer" ? SH.winP : tgt === "star" ? SH.winS : SH.winC;
+    el("path", { d: ptsPath(mixPts(SH.hex, SH[tgt], m)) + ptsPath(mixPts(SH.win, winT, m)), fill: G, "fill-rule": "evenodd", stroke: CREAM, "stroke-width": 1.4, "stroke-linejoin": "round" }, body);
+  }
+  // face lives in the window
+  const fc = tgt === "pointer" ? [lerp(50, 42, m), 50] : [50, 50];
+  const face = el("g", { class: "face", transform: `translate(${fc[0]} ${fc[1]}) rotate(${lerp(-20, 0, m)}) ` }, body);
+  const lk = s.look || [0, 0], bl = clamp(1 - (s.blink || 0), .08, 1);
+  for (const ex of [-7.5, 7.5]) {
+    el("ellipse", { cx: ex + lk[0] * 2.2, cy: -3 + lk[1] * 2.2, rx: 3.3, ry: 4.4 * bl, fill: G }, face);
+    if (bl > .5) el("circle", { cx: ex + lk[0] * 2.2 + 1.1, cy: -4.4 + lk[1] * 2.2, r: 1.1, fill: CREAM }, face);
+  }
+  const mo = clamp(s.mouth || 0), sm = s.smile ?? 1;
+  if (mo > .08) el("ellipse", { cx: lk[0] * 1.2, cy: 6.5, rx: 3.2 + mo * 1.2, ry: 1.2 + mo * 3.6, fill: G }, face);
+  else el("path", { d: `M${-4 + lk[0]} 5.5 Q${lk[0]} ${5.5 + 4 * sm} ${4 + lk[0]} 5.5`, fill: "none", stroke: G, "stroke-width": 1.8, "stroke-linecap": "round" }, face);
+  if (s.cheeks) for (const ex of [-11, 11]) el("ellipse", { cx: ex, cy: 3.5, rx: 2.6, ry: 1.5, fill: "#E9A28A", opacity: s.cheeks }, face);
+  return g;
+}
+
+// ---------- lesson geometry ----------
+const S = 56, C0 = [860, 620];
+function tri(a) { // a = vertical leg in units, b = 4
+  const C = C0, B = [C[0] - 4 * S, C[1]], A = [C[0], C[1] - a * S];
+  return { A, B, C };
+}
+const tileTargets = (() => {
+  const { A, B } = tri(3); const u = [(A[0] - B[0]) / 5, (A[1] - B[1]) / 5]; const v = [u[1], -u[0]];
+  // outward normal: away from C
+  const out = []; for (let j = 0; j < 5; j++) for (let i = 0; i < 5; i++) out.push([B[0] + (i + .5) * u[0] + (j + .5) * v[0], B[1] + (i + .5) * u[1] + (j + .5) * v[1]]);
+  return { pts: out, ang: Math.atan2(u[1], u[0]) * 180 / Math.PI, u, v };
+})();
+const tileSources = (() => {
+  const out = [];
+  for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) out.push({ p: [C0[0] + (i + .5) * S, C0[1] - 3 * S + (j + .5) * S], c: YEL });
+  for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) out.push({ p: [C0[0] - 4 * S + (i + .5) * S, C0[1] + (j + .5) * S], c: "#9CCBB2" });
+  return out;
+})();
+// assign: yellow tiles fill an L of the 5x5, green the rest, ordered so it reads nicely
+const order = (() => { const idx = [...Array(25).keys()]; idx.sort((p, q) => { const pi = p % 5, pj = Math.floor(p / 5), qi = q % 5, qj = Math.floor(q / 5); return Math.max(pi, pj) - Math.max(qi, qj) || p - q; }); return idx; })();
+// first 9 in order (inner 3x3 block) for yellow, rest for green -> 9 + 16 = 25
+function handPath(d, t, attrs, parent) { const p = el("path", Object.assign({ d, fill: "none", stroke: G, "stroke-width": 5, "stroke-linecap": "round", "stroke-linejoin": "round", pathLength: 1, "stroke-dasharray": 1, "stroke-dashoffset": 1 - clamp(t), filter: "url(#boil)" }, attrs), parent); return p; }
+function handText(txt, x, y, size, t, parent, attrs = {}) {
+  if (t <= 0) return;
+  const g = el("g", {}, parent);
+  const id = "c" + Math.random().toString(36).slice(2);
+  const cp = el("clipPath", { id }, g); el("rect", { x: x - 10, y: y - size * 1.2, width: (attrs.w || txt.length * size * .5) * clamp(t) + 10, height: size * 1.6 }, cp);
+  const tx = el("text", Object.assign({ x, y, "font-size": size, fill: G, class: "hand", "clip-path": `url(#${id})` }, attrs), g); tx.textContent = txt;
+}
+function sq(p1, p2, p3, p4, fill, t, parent, extra = {}) {
+  // grows from edge p1-p2 outward
+  const q3 = [lerp(p2[0], p3[0], t), lerp(p2[1], p3[1], t)], q4 = [lerp(p1[0], p4[0], t), lerp(p1[1], p4[1], t)];
+  return el("path", Object.assign({ d: polyPath([p1, p2, q3, q4]), fill, stroke: G, "stroke-width": 3, "stroke-linejoin": "round", filter: "url(#cutSm)" }, extra), parent);
+}
+
+// ---------- chat panel ----------
+function bubble(parent, x, y, w, lines, who, alpha = 1, size = 17) {
+  const g = el("g", { opacity: alpha }, parent);
+  const h = lines.length * (size * 1.45) + 22;
+  el("rect", { x, y, width: w, height: h, rx: 14, fill: who === "me" ? "#DDE8E2" : "#F3EEE2" }, g);
+  lines.forEach((l, i) => { const t = el("text", { x: x + 14, y: y + 14 + size + i * size * 1.45, "font-size": size, fill: G, class: "ui" }, g); t.textContent = l; });
+  return h;
+}
+function wrap(s, n) { const w = s.split(" "), out = []; let cur = ""; for (const x of w) { if ((cur + " " + x).trim().length > n) { out.push(cur.trim()); cur = x; } else cur += " " + x; } if (cur.trim()) out.push(cur.trim()); return out; }
+
+// ---------- grain ----------
+(function grain() {
+  const c = $("grain"), x = c.getContext("2d"), im = x.createImageData(c.width, c.height); let s = 7;
+  const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < im.data.length; i += 4) { const v = 200 + rnd() * 55; im.data[i] = v; im.data[i + 1] = v - 3; im.data[i + 2] = v - 10; im.data[i + 3] = 255; }
+  x.putImageData(im, 0, 0);
+})();
+
+// ---------- real clips ----------
+const CLIPS = window.CLIPS || {};
+async function setImg(img, clip, frame) {
+  const n = CLIPS[clip]; if (!n) { img.style.visibility = "hidden"; return; }
+  img.style.visibility = "visible";
+  const f = Math.max(0, Math.min(n - 1, Math.floor(frame)));
+  const src = `frames/${clip}/${String(f + 1).padStart(4, "0")}.jpg`;
+  if (img.dataset.src !== src) { img.dataset.src = src; img.src = src; await img.decode().catch(() => {}); }
+}
+// zigzag split polygons (logo cut, scaled to the screen)
+const Z = (() => { const m = (p) => [(p[0] - 50) * 24 + 960, (p[1] - 50) * 24 + 540]; return [m([40.5 - 6, 23.35 - 30]), m([40.5, 23.35]), m([32.6, 56.1]), m([59.5, 76.65]), m([59.5 + 22, 76.65 + 17])]; })();
+const polyCss = (P) => "polygon(" + P.map((p) => `${p[0]}px ${p[1]}px`).join(",") + ")";
+const LEFTP = [[-400, -400], [Z[0][0], -400], ...Z, [Z[4][0], 1600], [-400, 1600]];
+const RIGHTP = [[Z[0][0], -400], [2400, -400], [2400, 1600], [Z[4][0], 1600], ...Z.slice().reverse()];
+
+// ---------- the frame ----------
+window.seek = async function (t) {
+  const W = $("world"), lesson = $("lesson"), mh = $("mascotHolder"), ov = $("overlay"), top = $("top"), chat = $("chat"), subs = $("subs");
+  for (const g of [lesson, mh, ov, top, chat, subs]) g.innerHTML = "";
+  $("boilT").setAttribute("seed", Math.floor(t * 8) % 50 + 1);
+  // grain jitters at 12 fps like stop motion
+  const gs = Math.floor(t * 12); $("grain").style.transform = `translate(${-(gs * 37 % 40)}px, ${-(gs * 53 % 40)}px)`;
+  let grainOp = .14;
+
+  // ---- camera ----
+  const z = ease(seg(t, ...T.zoom));
+  let cs = lerp(1.55, 1, z), cx = lerp(760, 960, z), cy = lerp(560, 540, z);
+  if (t > T.E[1] - 1.2) { } // keep
+  $("cam").setAttribute("transform", `translate(960 540) scale(${cs}) translate(${-cx} ${-cy})`);
+  $("frame").setAttribute("opacity", z);
+  $("gridR").setAttribute("opacity", lerp(.45, 1, z));
+  $("boardPaper").setAttribute("fill", z > 0 ? CREAM : PAPER);
+
+  // ---- lesson content (C, D, E) ----
+  const sayLive = (i) => t >= VO[i].t && t <= VO[i].t + VO[i].d;
+  const talk = (() => { for (const v of VO) if (t >= v.t && t <= v.t + v.d + .05) return env(t); return 0; })();
+  const tA = t < T.E[0] + 1.4 ? 3 : lerp(3, 4, ease(seg(t, 30.3, 31.9)));
+  const { A, B, C } = tri(tA);
+  // triangle drawn by mascot in C: 13.6..15.4
+  const triT = seg(t, 13.4, 15.2);
+  if (t > 13.3 && t < T.portal[1]) {
+    const tg = el("g", {}, lesson);
+    if (triT > 0) {
+      el("path", { d: polyPath([A, B, C]), fill: "#FBE7B0", opacity: seg(t, 15.0, 15.6) * .9 }, tg);
+      handPath(`M${B[0]} ${B[1]} L${C[0]} ${C[1]} L${A[0]} ${A[1]} Z`, triT, {}, tg);
+      if (t > 15.0) el("path", { d: `M${C[0] - 26} ${C[1]} v-26 h26`, fill: "none", stroke: G, "stroke-width": 3, opacity: seg(t, 15.0, 15.4) }, tg);
+    }
+  }
+  // D: squares, tiles, equation
+  const sqA = back(seg(t, 18.2, 19.1)), sqB = back(seg(t, 19.4, 20.3)), sqC = seg(t, 20.6, 21.5);
+  const fadeSq = 1 - seg(t, 28.4, 29.0);
+  const tileStart = 21.6, tileDur = .55, tileGap = .1;
+  if (t > 18 && fadeSq > 0) {
+    const g = el("g", { opacity: fadeSq }, lesson);
+    // c square outline (dashed hand line)
+    if (sqC > 0) { const v = tileTargets.v; const P = [B, A, [A[0] + 5 * v[0], A[1] + 5 * v[1]], [B[0] + 5 * v[0], B[1] + 5 * v[1]]]; el("path", { d: polyPath(P), fill: "#EEF3EF", opacity: .9 * sqC }, g); handPath(polyPath(P), sqC, { "stroke-dasharray": "1", "stroke-width": 4 }, g); }
+    // source squares (fade their fill as tiles leave)
+    const leftA = 9 - clamp(Math.floor((t - tileStart) / tileGap) + 1, 0, 9), leftAll = 25 - clamp(Math.floor((t - tileStart) / tileGap) + 1, 0, 25);
+    if (sqA > 0) sq([C0[0], C0[1]], [C0[0], C0[1] - 3 * S], [C0[0] + 3 * S, C0[1] - 3 * S], [C0[0] + 3 * S, C0[1]], "none", sqA, g, { "stroke-dasharray": "8 7", "stroke-width": 2.5 });
+    if (sqB > 0) sq([C0[0] - 4 * S, C0[1]], [C0[0], C0[1]], [C0[0], C0[1] + 4 * S], [C0[0] - 4 * S, C0[1] + 4 * S], "none", sqB, g, { "stroke-dasharray": "8 7", "stroke-width": 2.5 });
+    // tiles
+    for (let k = 0; k < 25; k++) {
+      const src = tileSources[k];
+      const isA = k < 9;
+      const grow = isA ? sqA : sqB;
+      if (grow <= 0) continue;
+      const slot = tileTargets.pts[order[k]];
+      const st = tileStart + k * tileGap, p = ease(seg(t, st, st + tileDur));
+      // positions grow with their square
+      let sx = src.p[0], sy = src.p[1];
+      if (isA) sx = C0[0] + (src.p[0] - C0[0]) * grow; else sy = C0[1] + (src.p[1] - C0[1]) * grow;
+      const x = lerp(sx, slot[0], p), y = lerp(sy, slot[1], p) - Math.sin(p * Math.PI) * 60;
+      const ang = lerp(0, tileTargets.ang, p) + Math.sin(p * Math.PI) * (isA ? -25 : 25);
+      const sz = (S - 4) * (isA ? 1 : 1) * Math.min(1, grow * 1.1);
+      el("rect", { x: -sz / 2, y: -sz / 2, width: sz, height: sz, rx: 4, fill: src.c, stroke: G, "stroke-width": 2, transform: `translate(${x} ${y}) rotate(${ang})`, filter: p > 0 && p < 1 ? "url(#cut)" : "url(#cutSm)" }, g);
+    }
+    // labels
+    handText("a²", C0[0] + 1.5 * S - 20, C0[1] - 1.5 * S + 16, 52, seg(t, 18.9, 19.3), g, { w: 50 });
+    handText("b²", C0[0] - 2 * S - 20, C0[1] + 2 * S + 16, 52, seg(t, 20.1, 20.5), g, { w: 50 });
+    const cc = [B[0] + 2.5 * tileTargets.u[0] + 2.5 * tileTargets.v[0], B[1] + 2.5 * tileTargets.u[1] + 2.5 * tileTargets.v[1]];
+    handText("c²", cc[0] - 22, cc[1] + 16, 60, seg(t, 21.3, 21.6) * (1 - seg(t, 21.6, 22)), g, { w: 56 });
+    // equation
+    const eqx = 1090;
+    handText("a² + b² = c²", eqx, 330, 76, seg(t, 24.6, 25.6), g, { w: 330 });
+    handText("9 + 16 = 25", eqx, 430, 62, seg(t, 25.7, 26.5), g, { w: 280, fill: "#3E7A5E" });
+    if (t > 26.4) el("path", { d: `M${eqx - 6} 455 q150 14 300 -4`, fill: "none", stroke: YEL, "stroke-width": 8, "stroke-linecap": "round", pathLength: 1, "stroke-dasharray": 1, "stroke-dashoffset": 1 - seg(t, 26.4, 26.9) }, g);
+  }
+  // E: side labels + drag handle + note
+  if (t > T.E[0] - .2 && t < T.portal[1]) {
+    const g = el("g", { opacity: seg(t, 28.6, 29.2) }, lesson);
+    const c = Math.sqrt(tA * tA + 16);
+    const lab = (txt, x, y, s = 44, fill = G) => { const e = el("text", { x, y, "font-size": s, fill, class: "hand", "text-anchor": "middle" }, g); e.textContent = txt; };
+    lab(`a = ${tA.toFixed(1)}`, C[0] + 74, (A[1] + C[1]) / 2 + 12, 44, "#B5544A");
+    lab(`b = 4`, (B[0] + C[0]) / 2, C[1] + 54, 44, "#3E7A5E");
+    lab(`c = ${c.toFixed(2)}`, (A[0] + B[0]) / 2 - 70, (A[1] + B[1]) / 2 - 6, 44, G);
+    // handle
+    const pulse = 1 + .25 * Math.max(0, Math.sin((t - 29) * 6)) * (1 - seg(t, 30.1, 30.3));
+    el("circle", { cx: A[0], cy: A[1], r: 26 * pulse, fill: "#3B82C4", opacity: .18 }, g);
+    el("circle", { cx: A[0], cy: A[1], r: 13, fill: "#3B82C4", stroke: CREAM, "stroke-width": 3, filter: "url(#cutSm)" }, g);
+    // equation card (computed live)
+    const card = el("g", { transform: `translate(1080 250)` }, g);
+    el("rect", { x: 0, y: 0, width: 330, height: 210, rx: 18, fill: "#F3EEE2", filter: "url(#cutSm)" }, card);
+    const lt = (s, y, size, fill = G) => { const e = el("text", { x: 24, y, "font-size": size, fill, class: "hand" }, card); e.textContent = s; };
+    lt(`${tA.toFixed(1)}² + 4² = ${(tA * tA + 16).toFixed(1)}`, 62, 46);
+    lt(`c = √${(tA * tA + 16).toFixed(1)}`, 122, 46);
+    lt(`c ≈ ${c.toFixed(2)}`, 182, 52, "#3E7A5E");
+    // tutor's reaction note
+    if (t > 32.3) { const n = el("g", { transform: `translate(1080 520) rotate(-2)`, opacity: easeOut(seg(t, 32.3, 32.7)) }, g); el("rect", { x: 0, y: 0, width: 330, height: 120, rx: 6, fill: "#FCEBA6", filter: "url(#cut)" }, n); const a1 = el("text", { x: 22, y: 50, "font-size": 40, class: "hand", fill: G }, n); a1.textContent = "You made a = 4!"; const a2 = el("text", { x: 22, y: 96, "font-size": 34, class: "hand", fill: G }, n); a2.textContent = "c grew to √32 ≈ 5.66"; }
+    // hand cursor
+    const hIn = easeOut(seg(t, 29.2, 30.0));
+    const hx = lerp(1500, A[0] + 6, hIn), hy = lerp(1000, A[1] + 8, hIn);
+    const hOut = easeIn(seg(t, 32.0, 32.8));
+    const press = seg(t, 30.0, 30.15) * (1 - seg(t, 31.9, 32.05));
+    const cur = el("g", { transform: `translate(${lerp(hx, 1600, hOut)} ${lerp(hy, 1100, hOut)}) scale(${1 - press * .1}) rotate(-12)`, filter: "url(#cut)" }, g);
+    el("path", { d: "M0 0 L0 46 L12 35 L21 56 L30 52 L21 32 L37 32 Z", fill: CREAM, stroke: G, "stroke-width": 3, "stroke-linejoin": "round" }, cur);
+  }
+
+  // ---- mascot ----
+  let M = null;
+  const blinkAt = (bt) => { let b = 0; for (const k of [11.9, 14.2, 19.6, 23.8, 27.2, 33.9, 38.0, 48.6]) b = Math.max(b, 1 - Math.abs(t - k) / .09); return clamp(b); };
+  if (t >= 10.1 && t < T.portal[1] + .1) {
+    // fly-in halves 10.1 -> 11.2
+    const fly = seg(t, 10.15, 11.15), snap = seg(t, 11.15, 11.6);
+    const base = { x: 760, y: 560, size: 270, rot: 0, look: [0, 0], blink: blinkAt(), mouth: talk * 1.4, cheeks: 0, shape: "star", morph: 0 };
+    if (t < 11.15) {
+      // two separated halves flying in
+      const g = el("g", { transform: `translate(${base.x} ${base.y}) scale(${base.size / 100}) translate(-50 -50)` }, mh);
+      const e = easeOut(fly);
+      el("path", { d: polyPath(HALF_L), fill: G, stroke: CREAM, "stroke-width": 1.4, filter: "url(#cut)", transform: `translate(${lerp(-420, 0, e)} ${lerp(-160, 0, e)}) rotate(${lerp(-160, 0, e)} 30 55)` }, g);
+      el("path", { d: polyPath(HALF_R), fill: G, stroke: CREAM, "stroke-width": 1.4, filter: "url(#cut)", transform: `translate(${lerp(420, 0, e)} ${lerp(140, 0, e)}) rotate(${lerp(150, 0, e)} 70 45)` }, g);
+    } else {
+      const s = Object.assign({}, base);
+      s.squash = (1 - elastic(snap)) * -1.6;
+      s.blink = t < 11.45 ? 1 : blinkAt();
+      s.lift = Math.max(0, Math.sin(seg(t, 12.0, 12.6) * Math.PI)) * 40;
+      s.look = [Math.sin(t * .8) * .3, 0];
+      // separate brackets while "voice" talks (11.5-15.3): breathing < >
+      s.sep = t > 11.6 && t < 13.2 ? Math.sin(seg(t, 11.6, 13.2) * Math.PI) * 9 : 0;
+      s.sepRot = s.sep * .8;
+      s.cheeks = .6 * seg(t, 11.6, 12);
+      // drawing the triangle: follows the pen tip 13.4-15.2
+      if (t > 13.0) {
+        const e = ease(seg(t, 13.0, 13.4));
+        s.x = lerp(760, 500, e); s.y = lerp(560, 740, e); s.size = lerp(270, 180, e);
+        // pen position along triangle
+        const L = [B, C, A, B]; const pt = (() => { const u = triT * 3, i = Math.min(2, Math.floor(u)), f = u - i; return [lerp(L[i][0], L[i + 1][0], f), lerp(L[i][1], L[i + 1][1], f)]; })();
+        const dx = pt[0] - s.x, dy = pt[1] - s.y, dd = Math.hypot(dx, dy);
+        s.look = [dx / dd, dy / dd];
+        if (triT > 0 && triT < 1) { const g2 = el("g", { filter: "url(#cutSm)" }, ov); }
+        mascotPen = triT > 0 && triT < 1 ? pt : null;
+      }
+      // board: point at squares (pointer shape), celebrate (star)
+      if (t > 17.0) {
+        const keys = [ // [time, x, y, size, shape, morph, rot]
+          [17.0, 430, 760, 170, "pointer", 0, 0],
+          [18.0, 430, 760, 170, "pointer", 0, 0],
+          [18.6, 1160, 610, 150, "pointer", 1, 200],
+          [19.5, 1160, 610, 150, "pointer", 1, 200],
+          [20.1, 620, 900, 150, "pointer", 1, -20],
+          [21.0, 620, 900, 150, "pointer", 1, -20],
+          [21.6, 300, 560, 150, "circle", .8, 0],
+          [24.3, 300, 560, 150, "circle", .8, 0],
+          [24.9, 1000, 330, 140, "pointer", 1, 0],
+          [26.4, 1000, 330, 140, "pointer", 1, 0],
+          [26.9, 1250, 720, 190, "star", 1, 0],
+          [27.9, 1250, 720, 190, "star", 1, 0],
+          [28.5, 1250, 720, 170, "star", 0, 0],
+          [29.2, 330, 830, 170, "circle", 0, 0],
+          [30.6, 330, 830, 170, "circle", 0, 0],
+          [31.3, 330, 830, 170, "blob", .9, -10],
+          [32.4, 330, 830, 170, "blob", .9, -10],
+          [32.9, 330, 830, 200, "star", 1, 0],
+          [34.0, 330, 830, 200, "star", 1, 0],
+          [34.6, 560, 600, 180, "heart", 0, 0],
+          [99, 560, 600, 180, "heart", 0, 0],
+        ];
+        let i = 0; while (i < keys.length - 2 && t >= keys[i + 1][0]) i++;
+        const k0 = keys[i], k1 = keys[i + 1], f = ease(seg(t, k0[0], k1[0]));
+        s.x = lerp(k0[1], k1[1], f); s.y = lerp(k0[2], k1[2], f); s.size = lerp(k0[3], k1[3], f);
+        // morph: through shape changes, go via 0 when target shape differs
+        if (k0[4] === k1[4]) { s.shape = k1[4]; s.morph = lerp(k0[5], k1[5], f); s.rot = lerp(k0[6], k1[6], f); }
+        else { if (f < .5) { s.shape = k0[4]; s.morph = k0[5] * (1 - f * 2); } else { s.shape = k1[4]; s.morph = k1[5] * (f * 2 - 1); } s.rot = lerp(k0[6], k1[6], f); }
+        s.lift = Math.max(0, Math.sin(seg(t, 26.9, 27.5) * Math.PI)) * 70 + Math.max(0, Math.sin(seg(t, 32.9, 33.4) * Math.PI)) * 50;
+        s.sep = 0; s.cheeks = .6;
+        s.look = s.shape === "pointer" && s.morph > .5 ? [1, 0] : [0, .2];
+        if (t > 29.2 && t < 32.6) { const dx = A[0] - s.x, dy = A[1] - s.y, dd = Math.hypot(dx, dy); s.look = [dx / dd, dy / dd]; }
+        s.smile = t > 31.2 && t < 32.6 ? -.2 : 1;
+        if (t > 32.9 && t < 34.2) s.rot = Math.sin((t - 32.9) * 9) * 8;
+        if (t > 27.4 && t < 28.4) s.rot = Math.sin((t - 27.4) * 12) * 6;
+      }
+      // portal: mascot grows towards camera, the window becomes the real footage
+      if (t > T.portal[0]) {
+        const p = easeIn(seg(t, T.portal[0] + .1, T.portal[1]));
+        s.x = lerp(s.x, 960, ease(seg(t, T.portal[0], T.portal[0] + .3)));
+        s.y = lerp(s.y, 540, ease(seg(t, T.portal[0], T.portal[0] + .3)));
+        s.size = s.size * Math.pow(60, p); s.ground = p < .05; s.blink = clamp(seg(t, T.portal[0], T.portal[0] + .25)) ; s.lift = 0; s.shape = "heart"; s.morph = 0; s.rot = 0; s.squash = 0;
+        window.__portal = { x: s.x, y: s.y, size: s.size, p };
+      } else window.__portal = null;
+      if (t > 11.1 && t < 12.3) {
+        const k = seg(t, 11.12, 12.3);
+        for (let i = 0; i < 14; i++) {
+          const a = i / 14 * Math.PI * 2 + .3, sp = 260 + (i * 73 % 120);
+          const x = 760 + Math.cos(a) * sp * easeOut(k), y = 560 + Math.sin(a) * sp * easeOut(k) + 260 * k * k;
+          const col = [YEL, "#9CCBB2", "#E9A28A", G][i % 4];
+          el("path", { d: "M-9 -6 L10 -3 L-2 9 Z", fill: col, opacity: 1 - seg(t, 11.8, 12.3), transform: `translate(${x} ${y}) rotate(${i * 47 + t * 400 * (i % 2 ? 1 : -1)})`, filter: "url(#cutSm)" }, mh);
+        }
+      }
+      M = mascot(mh, s);
+      if (s.shape === "pointer" && s.morph > .6 && t > 17) { }
+    }
+  }
+  // pen held by mascot while drawing
+  if (t > 13.3 && t < 15.3 && typeof mascotPen !== "undefined" && mascotPen) {
+    const pt = mascotPen; const pg = el("g", { transform: `translate(${pt[0]} ${pt[1]}) rotate(-35)`, filter: "url(#cut)" }, mh);
+    el("rect", { x: -7, y: -86, width: 14, height: 70, rx: 3, fill: YEL, stroke: G, "stroke-width": 2.5 }, pg);
+    el("path", { d: "M-7 -16 L7 -16 L0 0 Z", fill: "#E8D3A8", stroke: G, "stroke-width": 2.5, "stroke-linejoin": "round" }, pg);
+    el("rect", { x: -7, y: -94, width: 14, height: 10, rx: 3, fill: "#E9A28A", stroke: G, "stroke-width": 2.5 }, pg);
+  }
+
+  // ---- chat panel + subtitles (board scenes) ----
+  if (z > 0 && t < T.portal[1]) {
+    const q = "Why does a² + b² = c²?";
+    const typed = q.slice(0, Math.floor(seg(t, 16.0, 17.1) * q.length));
+    $("typing").textContent = t < 17.25 ? typed + (Math.floor(t * 3) % 2 ? "|" : "") : "Type, or press the mic and talk…";
+    $("typing").setAttribute("fill", t < 17.25 ? G : "#8a9a93");
+    let y = 180;
+    if (t > 17.25) y += bubble(chat, 1590, y, 250, ["Why does a² + b² = c²?"], "me", easeOut(seg(t, 17.25, 17.5))) + 16;
+    const full = "Each side gets a square. Look: the yellow one is a², nine tiles. The green one is b², sixteen. Slide them all onto the long side… 9 + 16 = 25. They fill c² exactly!";
+    if (t > 17.7) { const n = Math.floor(seg(t, 17.7, 27) * full.length); y += bubble(chat, 1510, y, 320, wrap(full.slice(0, n), 32), "tutor", 1, 17) + 16; }
+    if (t > 30.05) y += bubble(chat, 1590, y, 250, ["✋ moved the point"], "me", easeOut(seg(t, 30.05, 30.3)), 16) + 16;
+    if (t > 32.3) { const s2 = "You made a = 4! Now c is √32, about 5.66."; const n = Math.floor(seg(t, 32.3, 33.8) * s2.length); y += bubble(chat, 1510, y, 320, wrap(s2.slice(0, n), 32), "tutor", 1, 17); }
+    const busy = (t > 17.2 && t < 28) || (t > 30.1 && t < 34);
+    $("status").textContent = busy ? (t < 18 ? "Thinking…" : "Speaking") : "Ready"; $("dot").setAttribute("fill", busy ? YEL : "#7FB59A");
+    // subtitle chip like the app's
+    for (const i of [3, 4]) if (t > VO[i].t - .1 && t < VO[i].t + VO[i].d + .5) {
+      const a = seg(t, VO[i].t - .1, VO[i].t + .15) * (1 - seg(t, VO[i].t + VO[i].d + .2, VO[i].t + VO[i].d + .5));
+      const txt = VO[i].s; const w = Math.min(1240, txt.length * 13.2 + 60);
+      const sg = el("g", { opacity: a }, subs);
+      el("rect", { x: 770 - w / 2, y: 924, width: w, height: 50, rx: 25, fill: G, opacity: .92 }, sg);
+      // words lit up to the current one
+      const words = txt.split(" "), litN = Math.ceil(seg(t, VO[i].t, VO[i].t + VO[i].d) * words.length);
+      const te = el("text", { x: 770, y: 956, "font-size": 22, class: "ui", "text-anchor": "middle" }, sg);
+      words.forEach((wd, k) => { const ts = el("tspan", { fill: k < litN ? CHALK : "#7d948b" }, te); ts.textContent = (k ? " " : "") + wd; });
+    }
+  } else $("typing").textContent = "";
+
+  // ---- real footage ----
+  const rA = $("realA"), sp = $("realSplit");
+  let showA = false, clipA = null, frA = 0, filt = "none", clipPath = "none";
+  if (t < T.B[0]) { showA = true; clipA = "stuck"; frA = t * 30; }
+  else if (t < T.split1[0] + .01) { showA = true; clipA = "pencil"; frA = (t - T.B[0]) * 30 * .95; }
+  else if (t >= T.portal[0] + .1 && t < T.F2[0]) { showA = true; clipA = "smile"; frA = (t - T.portal[0]) * 30 + 6; }
+  else if (t >= T.F2[0] && t < T.split2[0] + .01) { showA = true; clipA = "world"; frA = (t - T.F2[0]) * 30 * .93; }
+  rA.style.display = showA ? "block" : "none";
+  rA.style.opacity = 1; rA.style.clipPath = "none"; rA.style.filter = "none";
+  if (showA) await setImg($("imgA"), clipA, frA);
+  // A->B cross dissolve
+  if (t >= T.B[0] && t < T.B[0] + .25) rA.style.opacity = 1;
+  // paperize just before split1
+  if (clipA === "pencil") { const pz = seg(t, 8.9, 9.45); rA.style.filter = `sepia(${.45 * pz}) contrast(${1 + .15 * pz}) saturate(${1 - .3 * pz})`; grainOp = .14 + .2 * pz; }
+  // portal reveal: smile clip seen through the mascot's window
+  if (clipA === "smile" && window.__portal && window.__portal.p < 1) {
+    const P = window.__portal, sc = P.size / 100;
+    const win = SH.win.map((q) => [P.x + (q[0] - 50) * sc, P.y + (q[1] - 50) * sc]);
+    rA.style.clipPath = polyCss(win);
+  }
+      if (clipA === "world") $("realA").style.zIndex = 2;
+  // split transitions (real halves slide apart along the logo cut)
+  let splitClip = null, sp0 = 0, sFr = 0;
+  if (t >= T.split1[0] && t < T.split1[1]) { splitClip = "pencil"; sp0 = seg(t, ...T.split1); sFr = (t - T.B[0]) * 30 * .95; }
+  if (t >= T.split2[0] && t < T.split2[1]) { splitClip = "world"; sp0 = seg(t, ...T.split2); sFr = (t - T.F2[0]) * 30 * .93; }
+  sp.style.display = splitClip ? "block" : "none";
+  if (splitClip) {
+    await setImg($("imgSL"), splitClip, sFr); await setImg($("imgSR"), splitClip, sFr);
+    const e = easeIn(sp0) * .6 + ease(sp0) * .4;
+    $("sLc").style.clipPath = polyCss(LEFTP); $("sRc").style.clipPath = polyCss(RIGHTP);
+    $("sL").style.transform = `translate(${-1300 * e}px, ${-260 * e}px) rotate(${-8 * e}deg)`;
+    $("sR").style.transform = `translate(${1300 * e}px, ${260 * e}px) rotate(${8 * e}deg)`;
+    const f = splitClip === "pencil" ? `sepia(.45) contrast(1.15) saturate(.7)` : "none";
+    $("imgSL").style.filter = f; $("imgSR").style.filter = f;
+    // the cut line flashes first
+    if (sp0 < .25) el("path", { d: "M" + Z.map((p) => p.join(" ")).join("L"), fill: "none", stroke: CREAM, "stroke-width": 10 * (1 - sp0 * 4) + 2, "stroke-linecap": "round", "stroke-linejoin": "round", opacity: 1 }, top);
+    if (splitClip === "pencil") grainOp = .3;
+  }
+  // under split1 the world shows; before split1 the world is hidden by realA anyway
+  // ---- F overlays: paper stickers over the real footage ----
+  if (t > T.F2[0] + .2 && t < T.split2[1]) {
+    const st = [
+      { t: 41.3, x: 300, y: 250, r: -8, txt: "a² + b² = c²", f: "hand", s: 54 },
+      { t: 41.8, x: 1560, y: 210, r: 6, txt: "Bonjour !", f: "hand", s: 56 },
+      { t: 42.3, x: 1640, y: 760, r: -5, txt: "مرحبا", f: "ui", s: 52 },
+      { t: 42.8, x: 260, y: 820, r: 7, txt: "H₂O", f: "hand", s: 60 },
+      { t: 43.2, x: 1290, y: 120, r: -4, txt: "你好", f: "ui", s: 48 },
+      { t: 43.6, x: 560, y: 120, r: 5, txt: "1492 ⛵", f: "hand", s: 52 },
+      { t: 44.0, x: 1500, y: 470, r: 9, txt: "¿por qué?", f: "hand", s: 50 },
+    ];
+    for (const k of st) {
+      if (t < k.t) continue;
+      const p = back(seg(t, k.t, k.t + .35)), w = k.txt.length * k.s * (k.f === "ui" ? .62 : .5) + 40;
+      const g = el("g", { transform: `translate(${k.x} ${k.y + Math.sin((t - k.t) * 2 + k.x) * 4}) rotate(${k.r}) scale(${p})`, filter: "url(#cut)" }, top);
+      el("rect", { x: -w / 2, y: -k.s * .75, width: w, height: k.s * 1.4, rx: 14, fill: CREAM, stroke: G, "stroke-width": 2 }, g);
+      const tx = el("text", { x: 0, y: k.s * .28, "font-size": k.s, "text-anchor": "middle", fill: G, class: k.f === "hand" ? "hand" : "ui", "font-weight": 600 }, g); tx.textContent = k.txt;
+    }
+    // little mascot peeking from the bottom edge
+    const pk = easeOut(seg(t, 42.0, 42.6));
+    const mg = el("g", {}, top);
+    mascot(mg, { x: 1720, y: 1080 + 90 - 150 * pk, size: 190, rot: -8 + Math.sin(t * 3) * 3, look: [-.8, -.3], blink: (() => { let b = 0; for (const k of [43.5, 44.9]) b = Math.max(b, 1 - Math.abs(t - k) / .09); return clamp(b); })(), mouth: 0, cheeks: .6, ground: false });
+  }
+  // ---- G: end card ----
+  if (t >= T.G[0]) {
+    const g = el("g", {}, ov);
+    // green paper underneath the split
+    el("rect", { x: 0, y: 0, width: 1920, height: 1080, fill: G }, g);
+    el("rect", { x: 0, y: 0, width: 1920, height: 1080, fill: "url(#grid)", opacity: .0 }, g);
+    // chalk dust doodles
+    const dd = seg(t, 46.0, 47.4);
+    const doodle = (d, a) => el("path", { d, fill: "none", stroke: CHALK, "stroke-width": 4, "stroke-linecap": "round", opacity: .14, pathLength: 1, "stroke-dasharray": 1, "stroke-dashoffset": 1 - a, filter: "url(#boil)" }, g);
+    doodle("M180 860 l180 0 l0 -135 Z", dd); doodle("M1600 200 m-60 0 a60 60 0 1 0 120 0 a60 60 0 1 0 -120 0", dd); doodle("M1540 880 q60 -90 120 0 t120 0", dd); doodle("M220 180 l40 40 m0 -40 l-40 40 M300 200 h50", dd);
+    // mascot hops in, then becomes the logo next to the wordmark
+    const hop = seg(t, 45.9, 46.7), toLogo = ease(seg(t, 47.6, 48.4));
+    const xs = lerp(960, 640, toLogo), ys = lerp(540, 540, toLogo);
+    const lift = hop < 1 ? Math.sin(hop * Math.PI) * 160 : Math.max(0, Math.sin(seg(t, 46.9, 47.3) * Math.PI)) * 30;
+    const sz = lerp(300, 190, toLogo);
+    const mg = el("g", {}, g);
+    // on green, the mascot is cream
+    const s = { x: lerp(-200, xs, easeOut(hop)), y: ys, size: sz, lift, look: [lerp(.6, 0, seg(t, 46.6, 47)), 0], blink: Math.max(seg(t, 48.0, 48.35), (() => { let b = 0; for (const k of [47.25]) b = Math.max(b, 1 - Math.abs(t - k) / .09); return clamp(b); })()), mouth: (t > VO[6].t && t < VO[6].t + VO[6].d) ? env(t) * 1.3 * (1 - toLogo) : 0, cheeks: .5 * (1 - toLogo), ground: false, smile: 1 };
+    const mm = mascot(mg, s);
+    // recolour: body cream on green
+    mm.querySelectorAll("path,ellipse,circle").forEach((e) => { if (e.getAttribute("fill") === G) e.setAttribute("fill", CHALK); else if (e.getAttribute("fill") === CREAM) e.setAttribute("fill", G); if (e.getAttribute("stroke") === G) e.setAttribute("stroke", CHALK); if (e.getAttribute("stroke") === CREAM) e.setAttribute("stroke", G); });
+    // face fades as it becomes the logo
+    mm.querySelectorAll(".face *").forEach((e) => e.setAttribute("opacity", 1 - seg(t, 48.0, 48.4)));
+    // wordmark
+    const wm = seg(t, 47.9, 48.6);
+    const wg = el("g", { opacity: wm, transform: `translate(${lerp(40, 0, easeOut(wm))} 0)` }, g);
+    const w1 = el("text", { x: 760, y: 572, "font-size": 104, class: "ui", "font-weight": 500, fill: CHALK, "letter-spacing": -1.5 }, wg); w1.textContent = "Live Tutor";
+    const tg = seg(t, 48.7, 49.4);
+    const tl = el("text", { x: 764, y: 650, "font-size": 40, class: "ui", fill: YEL, opacity: tg }, g); tl.textContent = "A tutor that draws while it talks.";
+    if (t > 49.4) el("path", { d: "M766 672 q230 12 600 -2", fill: "none", stroke: YEL, "stroke-width": 5, "stroke-linecap": "round", pathLength: 1, "stroke-dasharray": 1, "stroke-dashoffset": 1 - seg(t, 49.4, 50.0), opacity: .7 }, g);
+    grainOp = .1;
+  }
+  // world clip must sit above the end card until split2
+  // ---- black fades ----
+  $("black").style.opacity = Math.max(1 - seg(t, 0, .7), seg(t, 51.6, 52.5));
+  $("grain").style.opacity = grainOp;
+  return true;
+};
+var mascotPen = null;
+</script>
+</body></html>
