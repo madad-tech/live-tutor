@@ -48,7 +48,7 @@ const files = args.filter((a, i) => !a.startsWith("-") && !/^--(port|effort|max|
       const t0 = Date.now();
       const ask = () => fetch("https://api.deepseek.com/chat/completions", {
         method: "POST",
-        headers: { "content-type": "application/json", authorization: `Bearer ${process.env.DEEPSEEK_API_KEY || "sk-x"}` },
+        headers: { "content-type": "application/json", authorization: `Bearer ${process.env.DEEPSEEK_API_KEY || "dummy"}` },
         body: JSON.stringify({ model: "deepseek-flash", max_tokens: EFFORT === "off" ? 4000 : 12000, ...(EFFORT === "off" ? { thinking: { type: "disabled" } } : { reasoning_effort: EFFORT }),
           ...(prefix ? { messages: branchMessages(prefix.messages, { content, problems, image, board: size, path, tried }), tools: prefix.tools } : { messages: fixMessages({ content, problems, image, board: size, path, tried }) }) }),
       }).then((r) => r.json());
