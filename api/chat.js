@@ -586,3 +586,24 @@ function relay(body, upstream, record, started, headers, asked = MODEL) {
     },
   }), { headers });
 }
+
+// The start of a tutor request (system prompt, tools, the lesson so far) exactly as POST sends it to
+// DeepSeek, so the layout fixer (api/fix.js, branch mode) can continue the tutor's conversation and
+// get it from DeepSeek's cache. Tool calls left without a result get one, as DeepSeek requires.
+export function tutorPrefix(list) {
+  const messages = cleanMessages(list);
+  if (!messages) return null;
+  const out = [];
+  for (let i = 0; i < messages.length; i++) {
+    out.push(messages[i]);
+    const calls = messages[i].role === "assistant" ? messages[i].tool_calls ?? [] : [];
+    if (!calls.length) continue;
+    const answered = new Set();
+    while (messages[i + 1]?.role === "tool") { answered.add(messages[i + 1].tool_call_id); out.push(messages[++i]); }
+    for (const c of calls) if (!answered.has(c.id)) out.push({ role: "tool", tool_call_id: c.id, content: "Not run." });
+  }
+  return {
+    messages: [{ role: "system", content: searchEnabled() ? SYSTEM + SEARCH_SYSTEM : SYSTEM }, ...forProvider("deepseek", out)],
+    tools: searchEnabled() ? [...TOOLS, ...WEB_TOOLS] : TOOLS,
+  };
+}

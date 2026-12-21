@@ -9,6 +9,7 @@
 // if the check got better (public/app.js, "the layout fixer").
 
 import { tokenCost, recordStep, overLimit, accessOk, validSession } from "./_lib.js";
+import { tutorPrefix } from "./chat.js";
 
 const API_URL = process.env.DEEPSEEK_BASE_URL || "https://api.deepseek.com/chat/completions";
 const MODEL = process.env.FIX_MODEL || "deepseek-flash"; // must accept images
@@ -62,6 +63,34 @@ export function fixMessages({ content, problems, image, board, path, tried }) {
   ];
 }
 
+// (No tool_choice "none": DeepSeek then leaves the tools out of the prompt, which breaks the cache right
+// after the system prompt. The message says not to call tools; a tool call counts as no edits.)
+// Branch mode: the tutor's own conversation (same system prompt, tools and lesson, so DeepSeek bills it
+// at the cached price) followed by one message that turns it into the fixer for a moment. It knows
+// what the page is for and what comes next; the fresh mode only sees the page.
+export function branchMessages(prefix, { content, problems, image, board, path, tried }) {
+  const rules = FIX_SYSTEM.slice(FIX_SYSTEM.indexOf("Fix every listed problem"));
+  const text = [
+    `[Layout fixer] Pause the lesson: for this one answer you are the layout fixer of ${path}, the page you wrote (the student doesn't see this answer). An automatic check found layout problems on it; positions are in board pixels (board ${board.w} x ${board.h}, x to the right, y down from the top left). A picture of the page as it is now is attached. Don't call tools and don't talk to the student.`,
+    "",
+    rules,
+    "",
+    "Problems the check found:",
+    problems,
+    "",
+    "The file as it is now:",
+    withLineNumbers(content),
+  ].join("\n");
+  return [
+    ...prefix,
+    { role: "user", content: [...(image ? [{ type: "image_url", image_url: { url: image } }] : []), { type: "text", text }] },
+    ...(tried ? [
+      { role: "assistant", content: tried.answer },
+      { role: "user", content: `[Layout fixer] Those edits were undone: after them the check found these problems, no fewer than before:\n${tried.left || "(new script errors)"}\n\nTry again on the same file (as numbered above). Fix the original problems without causing these: move things to clear space, not onto other parts. Answer only with edits.` },
+    ] : []),
+  ];
+}
+
 // The SEARCH/REPLACE blocks of an answer.
 export function parseEdits(text) {
   const edits = [];
@@ -76,7 +105,7 @@ const num = (v) => (Number.isFinite(Number(v)) ? Math.round(Number(v)) : 0);
 export async function POST(request) {
   if (!accessOk(request)) return Response.json({ error: "access code required" }, { status: 401 });
   const raw = await request.text();
-  if (raw.length > 2_000_000) return Response.json({ error: "too large" }, { status: 413 });
+  if (raw.length > 4_000_000) return Response.json({ error: "too large" }, { status: 413 }); // Vercel: 4.5 MB
   let body;
   try { body = JSON.parse(raw); } catch { return Response.json({ error: "bad json" }, { status: 400 }); }
   const content = typeof body?.content === "string" ? body.content : "";
@@ -88,11 +117,18 @@ export async function POST(request) {
   const path = String(body?.path ?? "page.html").slice(0, 80);
   const tried = typeof body?.tried?.answer === "string" && body.tried.answer.trim()
     ? { answer: body.tried.answer.slice(0, 20000), left: String(body.tried.left ?? "").split("\n").slice(0, 8).join("\n").slice(0, 4000) } : null;
+  const prefix = Array.isArray(body?.history) ? tutorPrefix(body.history) : null; // branch mode
+  // FIX_DUMP=dir (local tests only): keep each request, to replay it in both modes (scripts/test/fixer.cjs).
+  if (process.env.FIX_DUMP && !tried) {
+    const fs = await import("node:fs");
+    fs.mkdirSync(process.env.FIX_DUMP, { recursive: true });
+    fs.writeFileSync(`${process.env.FIX_DUMP}/${Date.now()}-${path.replace(/[^\w.-]/g, "_")}.json`, JSON.stringify({ path: body.path, content, problems, image, size: board, history: body.history ?? null }));
+  }
   const session = validSession(body?.session);
   const country = request.headers.get("x-vercel-ip-country") || "";
   const started = Date.now();
   // Recorded as a note ("[...]"), so the admin page doesn't show it as the student's words.
-  const input = [{ role: "user", content: `[Layout fixer request for ${path}${image ? ", with its picture" : ""}${tried ? ", second try" : ""}]\nProblems:\n${problems}` }];
+  const input = [{ role: "user", content: `[Layout fixer request for ${path}${image ? ", with its picture" : ""}${tried ? ", second try" : ""}${prefix ? ", branched from the tutor's conversation" : ""}]\nProblems:\n${problems}` }];
   const record = (step) => recordStep(session, { t: started, ms: Date.now() - started, model: MODEL, effort: EFFORT, kind: "fix", input, ...step }, country).catch((e) => console.error("record:", e.message));
 
   if (await overLimit()) {
@@ -112,7 +148,7 @@ export async function POST(request) {
     res = await fetch(API_URL, {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${process.env.DEEPSEEK_API_KEY}` },
-      body: JSON.stringify({ model: MODEL, max_tokens: EFFORT === "off" ? 4000 : 12000, ...(EFFORT === "off" ? { thinking: { type: "disabled" } } : { reasoning_effort: EFFORT }), messages: fixMessages({ content, problems, image, board, path, tried }) }),
+      body: JSON.stringify({ model: MODEL, max_tokens: EFFORT === "off" ? 4000 : 12000, ...(EFFORT === "off" ? { thinking: { type: "disabled" } } : { reasoning_effort: EFFORT }), ...(prefix ? { messages: branchMessages(prefix.messages, { content, problems, image, board, path, tried }), tools: prefix.tools } : { messages: fixMessages({ content, problems, image, board, path, tried }) }) }),
       signal: AbortSignal.timeout(EFFORT === "off" ? 40000 : 110000),
     });
     data = await res.json().catch(() => null);
@@ -132,7 +168,7 @@ export async function POST(request) {
   await record({
     model, usage: { hit: cost.hit, miss: cost.miss, out: cost.out }, cost: cost.usd, finish: data.choices?.[0]?.finish_reason,
     output: { reasoning: msg.reasoning_content ? String(msg.reasoning_content).slice(0, 20000) : undefined, content: text.slice(0, 20000), tool_calls: [] },
-    ...(edits.length || /\bNONE\b/.test(text) ? {} : { error: "no edits in the answer" }),
+    ...(edits.length || /\bNONE\b/.test(text) ? {} : { error: msg.tool_calls?.length ? `called ${msg.tool_calls.map((c) => c.function?.name).join(", ")} instead of answering edits` : "no edits in the answer" }),
   });
   return Response.json({ edits, cost: cost.usd, ms: Date.now() - started, usage: { hit: cost.hit, miss: cost.miss, out: cost.out } });
 }

@@ -1493,8 +1493,11 @@ async function viewTool(t, args) {
 // handled and carries on teaching. The fixer gets the page, a picture of it and
 // the problems; its edits are applied to the page as it is by then (parts the tutor changed meanwhile
 // are skipped), and kept only if the check finds fewer problems and no new script errors. Then the board
-// and the points waiting to be spoken show the fixed page. "lt-fixer" = "off" in localStorage turns it off (for A/B tests).
-const fixerOn = () => localStorage.getItem("lt-fixer") !== "off";
+// and the points waiting to be spoken show the fixed page. "lt-fixer" in localStorage (for A/B tests):
+// "off" = no fixer (the tutor gets the problems), "fresh" = the fixer sees only the page, anything else
+// = branch: the fixer continues the tutor's conversation (cached, and it knows what the page is for).
+const fixMode = () => ["off", "fresh"].includes(localStorage.getItem("lt-fixer")) ? localStorage.getItem("lt-fixer") : "branch";
+const fixerOn = () => fixMode() !== "off";
 const fixJobs = new Map(); // path -> { again }: a fix running on that page (one at a time per page)
 const MAX_FIX_CALLS = 4; // per reply
 const FIX_ROUNDS = 2; // per page and request
@@ -1512,14 +1515,17 @@ setLayoutFixer((path) => {
   return true;
 });
 function startFixes() {
+  // The conversation as the tutor last sent it, before compaction changes it (which would miss the cache).
+  let snap = toFix.size && fixMode() === "branch" ? structuredClone(history) : null;
+  if (snap && JSON.stringify(snap).length > 3_000_000) snap = null; // too big to send (Vercel: 4.5 MB): the fresh fixer
   for (const path of toFix) {
-    if (fixJobs.has(path)) { fixJobs.get(path).again = true; continue; }
-    const j = { again: true };
+    if (fixJobs.has(path)) { Object.assign(fixJobs.get(path), { again: true, snap }); continue; }
+    const j = { again: true, snap };
     fixJobs.set(path, j);
     (async () => {
       for (let round = 0; j.again && round < FIX_ROUNDS && fixCalls < MAX_FIX_CALLS; round++) {
         j.again = false;
-        const left = await fixRound(path).catch((e) => (console.warn("fixer:", e), -1));
+        const left = await fixRound(path, null, j.snap).catch((e) => (console.warn("fixer:", e), -1));
         if (left > 0) j.again = true; // better but not clean: one more round
       }
     })().finally(() => fixJobs.delete(path));
@@ -1529,7 +1535,7 @@ function startFixes() {
 
 // One request to the fixer. Answers how many problems are left after a kept fix (0 when clean, -1 when
 // the fix wasn't kept or nothing was sent).
-async function fixRound(path, tried = null) {
+async function fixRound(path, tried = null, snap = null) {
   const lesson = lessonId, size = paperSize(path), t0 = performance.now();
   const seen = getFile(path);
   if (seen == null || (tried && seen !== tried.content)) return -1;
@@ -1541,7 +1547,7 @@ async function fixRound(path, tried = null) {
   const image = await pagePicture(seen, size).catch(() => null);
   let data = null;
   try {
-    const res = await api("/api/fix", { path, content: seen, problems: "- " + before.layout.join("\n- "), image, board: size, tried: tried && { answer: tried.answer, left: tried.left } });
+    const res = await api("/api/fix", { path, content: seen, problems: "- " + before.layout.join("\n- "), image, board: size, tried: tried && { answer: tried.answer, left: tried.left }, ...(snap ? { history: snap } : {}) });
     data = await res.json().catch(() => null);
     if (!res.ok) throw new Error(data?.error ?? `the fixer answered ${res.status}`);
   } catch (e) {
@@ -1571,7 +1577,7 @@ async function fixRound(path, tried = null) {
     if (!tried && cur === seen && fixCalls < MAX_FIX_CALLS && lesson === lessonId) {
       const answer = data.edits.map((e) => `<<<<<<< SEARCH\n${e.old}\n=======\n${e.new}\n>>>>>>> REPLACE`).join("\n\n");
       const left = [...after.layout, ...(after.errors.length > was.errors.length ? after.errors.map((e) => "script error: " + e) : [])];
-      return fixRound(path, { content: seen, before, answer, left: "- " + left.join("\n- ") });
+      return fixRound(path, { content: seen, before, answer, left: "- " + left.join("\n- ") }, snap);
     }
     return -1;
   }

@@ -20,7 +20,7 @@ const VOICE = args.includes("--voice") ? (args[args.indexOf("--voice") + 1]?.sta
 const DEVICE = opt("--device", "laptop");
 // --model: the AI model picked in the app's dropdown ("model" or "model:effort").
 const MODEL = opt("--model", null);
-// --fixer off: layout problems go back to the tutor, as before the layout fixer (for A/B runs).
+// --fixer off|fresh|branch: off = layout problems go back to the tutor (as before the fixer); fresh = the fixer sees only the page; branch (default) = it continues the tutor's conversation.
 const FIXER = opt("--fixer", "on");
 const DEVICES = { laptop: { viewport: { width: 1400, height: 800 } }, phone: "iPhone 13", "phone-land": "iPhone 13 landscape", tablet: "iPad (gen 7)" };
 const file = args.find((a) => a.endsWith(".json"));
@@ -42,7 +42,7 @@ async function run(browser, name, turns) {
   p.on("pageerror", (e) => errs.push(e.message + " @ " + String(e.stack ?? "").split("\n").slice(1, 3).map((l) => l.trim()).join(" < ")));
   // Top page only: the papers' sandboxed frames have no localStorage (it would throw a page error there).
   if (MODEL) await p.addInitScript((m) => { if (window === window.top) localStorage.setItem("lt-model", m); }, MODEL);
-  if (FIXER === "off") await p.addInitScript(() => { if (window === window.top) localStorage.setItem("lt-fixer", "off"); });
+  if (FIXER !== "on") await p.addInitScript((v) => { if (window === window.top) localStorage.setItem("lt-fixer", v); }, FIXER);
   await p.goto(`http://localhost:${PORT}/`);
   if (!VOICE) await p.uncheck("#voiceOut");
   else if (VOICE !== "app") await p.selectOption("#voice", VOICE);
