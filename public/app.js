@@ -90,6 +90,7 @@ function showCost(t) {
   const s = t.usage;
   if (!s || t.costShown || !s.steps) return;
   t.costShown = true;
+  return; // costs are not shown in the app (the admin page has them)
   const input = s.hit + s.miss;
   addMsg("cost", `${s.steps} step${s.steps > 1 ? "s" : ""} · ${fmtTok(input)} in (${fmtTok(s.hit)} cached) · ${fmtTok(s.out)} out · ${fmtUsd(s.usd)}`);
 }
@@ -159,10 +160,40 @@ function startGuest() {
   }).catch(() => false));
 }
 // Credits: what users see instead of money (1 credit = $0.0001 of AI + voice, counted by the server).
+// Shown as a stick of chalk that wears down: full length = the day's credits (or the guest's lesson).
 const fmtCredits = (n) => Math.max(0, Math.round(n)).toLocaleString("en-US");
+let meterShown = null;
+function setMeter(left, total, label, title) {
+  const box = document.getElementById("credits");
+  if (!box || left == null || Number.isNaN(left)) return;
+  box.hidden = false;
+  const frac = total > 0 ? Math.max(0, Math.min(1, left / total)) : 0;
+  box.style.setProperty("--fill", (frac * 100).toFixed(1) + "%");
+  box.classList.toggle("low", frac < 0.2);
+  box.classList.toggle("empty", left <= 0);
+  document.getElementById("usageLine").textContent = label;
+  box.title = title;
+  const num = document.getElementById("crLeft");
+  const from = meterShown ?? left;
+  // The number counts down to the new value, and the credits used float up beside it.
+  if (meterShown != null && left < meterShown) {
+    const used = box.querySelector(".crUsed");
+    used.textContent = "−" + fmtCredits(meterShown - left);
+    used.classList.remove("go"); void used.offsetWidth; used.classList.add("go");
+  }
+  meterShown = left;
+  const t0 = performance.now(), dur = 700;
+  const step = (now) => {
+    const k = Math.min(1, (now - t0) / dur), v = from + (left - from) * (1 - (1 - k) ** 3);
+    num.textContent = fmtCredits(v);
+    if (k < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+const GUEST_CREDITS = 200;
 function showGuestLeft(n) {
-  const el = document.getElementById("usageLine");
-  if (el && n != null && !Number.isNaN(n)) { el.textContent = n > 0 ? `${fmtCredits(n)} free credits left · sign in (free) for credits every day` : "Free lesson used · sign in (free) for credits every day"; el.title = "Without signing in, each visit gets credits for about one lesson."; }
+  if (n == null || Number.isNaN(n)) return;
+  setMeter(n, GUEST_CREDITS, n > 0 ? "free credits · sign in for more every day" : "free credits · sign in (free) to keep going", "Without signing in, each visit gets credits for about one lesson. Signing in is free and gives credits every day.");
 }
 // After each request the server says how many credits were left before it.
 function showCreditsLeft(n) {
@@ -171,8 +202,7 @@ function showCreditsLeft(n) {
 }
 if (GUEST) {
   document.body.classList.add("guest");
-  const ul = document.getElementById("usageLine");
-  if (ul) ul.textContent = "One free lesson · sign in (free) for credits every day";
+  showGuestLeft(GUEST_CREDITS);
   for (const id of ["newLesson", "lessonsBtn"]) { const el = document.getElementById(id); if (el) el.hidden = true; } // other code still wires them
 }
 if (EMBED) document.body.classList.add("embed");
@@ -185,13 +215,12 @@ function showAccount(j) {
   if (!j?.usage) return;
   account = j;
   document.body.classList.toggle("admin", !!j.admin); // costs, tokens and the agent monitor: admins only
-  const u = j.usage, el = document.getElementById("usageLine");
-  if (el && u.creditsLeft != null) {
+  const u = j.usage;
+  if (u.creditsLeft != null) {
     const when = u.period === "month" ? "this month" : "today";
-    el.textContent = u.busy ? "Free lessons are full today"
-      : u.creditsLeft <= 0 ? `No credits left ${when} · they come back ${u.period === "month" ? "next month" : "tomorrow"}`
-      : `${fmtCredits(u.creditsLeft)} credits left ${when}`;
-    el.title = `${fmtCredits(u.credits)} credits a ${u.period === "month" ? "month" : "day"}${u.welcomeCredits > 0 ? `, plus ${fmtCredits(u.welcomeCredits)} welcome credits` : ""}. A lesson uses about 50-150. Resets ${new Date(u.resetsAt).toLocaleString()}.`;
+    const total = Math.max(u.creditsLeft, (u.credits || 0) + (u.welcomeCredits || 0));
+    const label = u.busy ? "free lessons are full today" : u.creditsLeft <= 0 ? `credits left · back ${u.period === "month" ? "next month" : "tomorrow"}` : `credits left ${when}`;
+    setMeter(u.busy ? 0 : u.creditsLeft, total, label, `${fmtCredits(u.credits)} credits a ${u.period === "month" ? "month" : "day"}${u.welcomeCredits > 0 ? `, plus ${fmtCredits(u.welcomeCredits)} welcome credits` : ""}. A lesson uses about 50-150. Resets ${new Date(u.resetsAt).toLocaleString()}.`);
   }
   // Natural voices are paid: shown as "(Plus)" and disabled on the free plan.
   const paidVoices = j.plan?.voices === "all";
@@ -239,7 +268,7 @@ $("monCopy").addEventListener("click", async (e) => {
   try { await navigator.clipboard.writeText(text); e.target.textContent = "✓"; } catch { e.target.textContent = "✗"; }
   setTimeout(() => (e.target.textContent = "📋"), 1200);
 });
-if (localStorage.getItem("lt-monitor")) monSetOpen(true);
+localStorage.removeItem("lt-monitor"); // the agent monitor is gone from the app (the admin page shows every step)
 const monClock = () => { const d = new Date(); return d.toTimeString().slice(0, 8); };
 // Adds an entry at the top; returns it so it can be updated (e.g. a tool call when its result comes).
 function mon(cls, kind, sum, detail = "") {
@@ -1691,7 +1720,7 @@ function restoreLesson(saved) {
   if (saved.id) lessonId = saved.id;
   history.push(...saved.history);
   compactHistory(); // also converts lessons saved in the older format
-  for (const [cls, text] of saved.log ?? []) addMsg(cls, text);
+  for (const [cls, text] of saved.log ?? []) if (cls !== "cost") addMsg(cls, cls === "tutor" && /^Hi! Ask me anything/.test(text) ? GREETING : text);
   importPapers(saved.papers);
   character.importCast(saved.cast);
   castAbout = saved.cast?.about ?? "";

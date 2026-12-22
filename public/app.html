@@ -70,8 +70,11 @@
         <label class="opt"><input type="checkbox" id="bargeIn" checked /> Talking interrupts the tutor</label>
         <label class="opt" hidden><input type="checkbox" id="watch" /> The tutor reacts to what I do on the board</label>
       </div>
-      <div class="opt" id="usageLine" title="What is left of your plan's allowance"></div>
-      <div class="opt" id="costTotal" title="DeepSeek cost of every reply in this browser. Click to reset.">Total cost: $0.0000</div>
+      <div id="credits" hidden>
+        <div class="crTrack" aria-hidden="true"><div class="crFill"><span class="crTip"></span></div></div>
+        <div class="crText"><b id="crLeft">0</b> <span id="usageLine"></span><span class="crUsed" aria-hidden="true"></span></div>
+      </div>
+      <div id="costTotal" hidden></div>
     </form>
   </aside>
 
@@ -82,7 +85,7 @@
       <button type="button" id="monClose" title="Close">✕</button></div>
     <div id="monList"><div class="monEmpty">What the agent does appears here, newest first: requests, what it says, each tool call with its arguments and result, automatic notes, student actions, errors.</div></div>
   </aside>
-  <button type="button" id="monTab" title="Monitor the agent">Agent ▸</button>
+  <button type="button" id="monTab" hidden></button>
 
   <!-- My lessons: lessons saved to the account, and the tutor's notes about the student (app.js "lessons on the account") -->
   <div id="lessonsPanel" hidden>
