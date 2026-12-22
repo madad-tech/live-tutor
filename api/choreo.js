@@ -49,7 +49,7 @@ const DRAW_SYSTEM = `You draw a small animated character for a teaching board, a
 - id="eye-l" and id="eye-r": each eye (the app squashes it to blink). Optional id="pupil-l" and id="pupil-r" inside (moved a little to look around).
 - id="mouth": the mouth at rest. id="mouth-open": the same mouth wide open (shown while it talks, hidden otherwise).
 - id="arm-l" and id="arm-r": each arm hanging beside the body, with data-pivot="x y" at the shoulder; on arm-r also data-hand="x y" at the hand, where it holds objects.
-Style: a friendly mascot that suits the lesson, flat colours, bold dark outlines (#1d3557, 2 to 3 wide), readable on white and on dark boards, simple shapes. Only svg, g, path, circle, ellipse, rect, line, polyline, polygon, defs, linearGradient, radialGradient, stop, text. No style attributes or elements, no scripts, images or links. Answer with the SVG only, no explanation.`;
+Style: a friendly mascot that suits the lesson, flat colours, bold dark outlines (#1d3557, 2 to 3 wide), readable on white and on dark boards, simple shapes. Keep the face clean and professional: eyes, mouth and eyebrows only, never blush, rosy cheeks or cheek dots. Only svg, g, path, circle, ellipse, rect, line, polyline, polygon, defs, linearGradient, radialGradient, stop, text. No style attributes or elements, no scripts, images or links. Answer with the SVG only, no explanation.`;
 
 const drawAsk = (c) =>
   c.kind === "page"

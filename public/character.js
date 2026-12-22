@@ -34,7 +34,6 @@ export const DEFAULT_CHARACTER = `<svg xmlns="${NS}" viewBox="${VB}" data-head="
 <path d="M0 -38 L31 -21 L31 21 L0 38 L-31 21 L-31 -21 Z" fill="#1f3a33" stroke="#1f3a33" stroke-width="9" stroke-linejoin="round"/>
 <path d="M-24 25 L-12 31 L0 23 L12 31 L24 25" stroke="#335a50" stroke-width="3" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
 <path d="M-22 -26 L-4 -35" stroke="#eef3ef" stroke-width="2.5" stroke-linecap="round" opacity=".35"/>
-<ellipse cx="-19" cy="9" rx="4" ry="2.6" fill="#f2c94c" opacity=".75"/><ellipse cx="19" cy="9" rx="4" ry="2.6" fill="#f2c94c" opacity=".75"/>
 <g id="eye-l"><ellipse cx="-10.5" cy="-4" rx="7.5" ry="8.5" fill="#eef3ef"/><circle id="pupil-l" cx="-10" cy="-3.5" r="4" fill="#1f3a33"/><circle cx="-8.7" cy="-5.2" r="1.3" fill="#fff"/></g>
 <g id="eye-r"><ellipse cx="10.5" cy="-4" rx="7.5" ry="8.5" fill="#eef3ef"/><circle id="pupil-r" cx="11" cy="-3.5" r="4" fill="#1f3a33"/><circle cx="12.3" cy="-5.2" r="1.3" fill="#fff"/></g>
 <path id="mouth" d="M-7.5 11 Q0 17 7.5 11" stroke="#eef3ef" stroke-width="2.6" fill="none" stroke-linecap="round"/>
