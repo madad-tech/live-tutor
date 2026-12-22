@@ -6,8 +6,19 @@
 // Per 1M tokens at peak time; off-peak is half price.
 // Peak: 01:00-04:00 and 06:00-10:00 UTC, Monday to Friday.
 export const PRICES = {
-  "deepseek-flash": { hit: 0.006, miss: 0.3, out: 1.2 },
-  "deepseek-v4-pro": { hit: 0.044, miss: 1.32, out: 3.96 },
+  "deepseek-flash": { hit: 0.006, miss: 0.3, out: 1.2, offPeak: true },
+  "deepseek-v4-pro": { hit: 0.044, miss: 1.32, out: 3.96, offPeak: true },
+  // OpenAI standard tier (from price aggregators, 2026-12; check platform.openai.com/pricing).
+  "gpt-6-luna": { hit: 0.01, miss: 0.1, out: 0.5 },
+  "gpt-5.6-luna": { hit: 0.02, miss: 0.2, out: 1.2 },
+  "gpt-4.1-mini": { hit: 0.1, miss: 0.4, out: 1.6 },
+  "gpt-5.4-mini": { hit: 0.075, miss: 0.75, out: 4.5 },
+  "gpt-5.5": { hit: 0.5, miss: 5, out: 30 },
+  // Alibaba Token Plan: paid by the monthly plan, not per token.
+  "qwen4-max": { hit: 0, miss: 0, out: 0, plan: true },
+  "qwen3.7-plus": { hit: 0, miss: 0, out: 0, plan: true },
+  "qwen3.6-flash": { hit: 0, miss: 0, out: 0, plan: true },
+  // Gemini models have no price here yet: their cost shows as $0.
 };
 // Text-to-speech per 10,000 characters (limited-time price; list price $0.45). Chinese counts 2.
 export const VOICE_PRICE = 0.225;
@@ -22,7 +33,7 @@ export function tokenCost(model, u) {
   const miss = u?.prompt_cache_miss_tokens ?? Math.max(0, (u?.prompt_tokens ?? 0) - hit);
   const out = u?.completion_tokens ?? 0;
   const p = PRICES[model] ?? PRICES[Object.keys(PRICES).find((k) => model?.startsWith(k))];
-  const usd = p ? ((hit * p.hit + miss * p.miss + out * p.out) / 1e6) * (isPeak() ? 1 : 0.5) : 0;
+  const usd = p ? ((hit * p.hit + miss * p.miss + out * p.out) / 1e6) * (p.offPeak && !isPeak() ? 0.5 : 1) : 0;
   return { hit, miss, out, usd, known: !!p };
 }
 
@@ -30,9 +41,26 @@ export function tokenCost(model, u) {
 // about 900 characters of speech: so about $0.17 per 10k characters (an estimate, not a bill).
 export const OPENAI_VOICE_PRICE = 0.17;
 
+// ElevenLabs Flash/Turbo: $0.04 per 1,000 characters on the pay-as-you-go API (0.5 credit per character).
+// A subscription's credits can cost more or less per character: set ELEVENLABS_PRICE (US$ per 10k) to match.
+export const ELEVEN_VOICE_PRICE = Number(process.env.ELEVENLABS_PRICE) || 0.4;
+// Eleven v3 (the voices that act tags such as "[excited]"): $0.08 per 1,000 characters (1 credit each).
+export const ELEVEN_V3_PRICE = Number(process.env.ELEVENLABS_V3_PRICE) || 0.8;
+// Qwen Audio 3.0 TTS Plus: $0.20 per 10k characters pay-as-you-go. Set QWEN_VOICE_PRICE=0 if the Token Plan covers it.
+export const QWEN_VOICE_PRICE = process.env.QWEN_VOICE_PRICE != null && process.env.QWEN_VOICE_PRICE !== "" ? Number(process.env.QWEN_VOICE_PRICE) : 0.2;
+
+// Tavily (web search and page reading): $0.008 per credit pay-as-you-go; a basic search is 1 credit,
+// reading up to 5 pages 1 credit. The free plan's 1,000 credits a month cost nothing: set TAVILY_CREDIT_PRICE=0 then.
+export const TAVILY_CREDIT_PRICE = process.env.TAVILY_CREDIT_PRICE != null && process.env.TAVILY_CREDIT_PRICE !== "" ? Number(process.env.TAVILY_CREDIT_PRICE) : 0.008;
+
+// The web tools (web_search, read_page) are offered only with a Tavily key, or canned in test mode.
+export const searchMock = () => process.env.MOCK === "1" || process.env.SEARCH_MOCK === "1";
+export const searchEnabled = () => searchMock() || !!process.env.TAVILY_API_KEY;
+
 export function voiceCost(text, provider = "deepseek") {
   const chars = [...text].reduce((n, c) => n + (provider === "deepseek" && /[㐀-鿿豈-﫿]/.test(c) ? 2 : 1), 0);
-  return { chars, usd: (chars / 10000) * (provider === "openai" ? OPENAI_VOICE_PRICE : VOICE_PRICE) };
+  const price = provider === "openai" ? OPENAI_VOICE_PRICE : provider === "elevenlabs" ? ELEVEN_VOICE_PRICE : provider === "elevenlabs-v3" ? ELEVEN_V3_PRICE : provider === "qwen" ? QWEN_VOICE_PRICE : VOICE_PRICE;
+  return { chars, usd: (chars / 10000) * price };
 }
 
 // ---------- storage ----------

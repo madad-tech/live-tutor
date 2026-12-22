@@ -42,6 +42,59 @@ function setFile(path, content) {
   onChange();
 }
 
+// ---------- pictures from the web ----------
+// Papers can't load anything from the network, so a picture the tutor found with web_search
+// (<img src="https://...">) is downloaded by the app (through /api/search, the page can't), made smaller,
+// and put into the page as a data: URL each time the page is shown. The page itself keeps the link.
+const images = new Map(); // link -> data: URL
+const imageFails = new Map(); // link -> why it couldn't be loaded
+let fetchImage = null; // (url) -> Promise<Blob>, set by the app
+export function setImageFetcher(fn) { fetchImage = fn; }
+const unescapeAttr = (u) => u.replace(/&amp;/g, "&");
+// The http(s) links a page wants as pictures: <img src>, SVG <image href>, CSS url().
+function imageLinks(content) {
+  const out = new Set();
+  const re = /<(?:img|image)\b[^>]*?\s(?:src|href|xlink:href)\s*=\s*(["'])(https?:\/\/[^"']+)\1|url\(\s*(["']?)(https?:\/\/[^"')]+)\3\s*\)/gi;
+  for (const m of content.matchAll(re)) out.add(unescapeAttr(m[2] ?? m[4]));
+  return [...out];
+}
+async function toDataUrl(blob) {
+  if (blob.type === "image/svg+xml" || blob.type === "image/gif") {
+    if (blob.size > 400_000) throw new Error("the image is too large");
+    return new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(new Error("unreadable")); r.readAsDataURL(blob); });
+  }
+  const bmp = await createImageBitmap(blob).catch(() => { throw new Error("not a picture the browser can show"); });
+  const k = Math.min(1, 1000 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement("canvas");
+  c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k));
+  c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+  bmp.close?.();
+  // Keep transparency for PNG/WebP pictures (diagrams, cut-outs); photos as JPEG.
+  return blob.type === "image/png" || blob.type === "image/webp" ? c.toDataURL("image/webp", 0.85) : c.toDataURL("image/jpeg", 0.85);
+}
+// Download the pictures a page uses that aren't here yet. Returns a note for the tool result.
+export async function loadImages(content) {
+  const links = imageLinks(content);
+  if (!links.length) return "";
+  if (!fetchImage) return "";
+  await Promise.all(links.filter((u) => !images.has(u) && !imageFails.has(u)).map(async (u) => {
+    try { images.set(u, await toDataUrl(await fetchImage(u))); }
+    catch (e) { imageFails.set(u, e.message || "could not be loaded"); }
+  }));
+  const bad = links.filter((u) => !images.has(u));
+  return bad.length ? `\nPictures that could not be loaded (they show as nothing; use another picture or draw instead):\n${bad.map((u) => `- ${u}: ${imageFails.get(u) ?? "could not be loaded"}`).join("\n")}` : "";
+}
+// Put the downloaded pictures into a page (as written, a link may have &amp; in it).
+function inlineImages(s) {
+  if (!images.size || !/https?:\/\//.test(s)) return s;
+  for (const [u, data] of images) {
+    if (s.includes(u)) s = s.split(u).join(data);
+    const esc = u.replace(/&/g, "&amp;");
+    if (esc !== u && s.includes(esc)) s = s.split(esc).join(data);
+  }
+  return s;
+}
+
 // ---------- rendering ----------
 
 // Papers run in a sandboxed frame with no network access at all: no fetches, no external
@@ -273,7 +326,7 @@ export function filledSpot(oldC, newC) {
   if (before.lastIndexOf("<script") > before.lastIndexOf("</script")) return null; // inside a script's text
   if (before.lastIndexOf("<style") > before.lastIndexOf("</style")) return null;
   const html = newC.slice(open, newC.length - after.length);
-  return html.trim() ? { target: tag[2], html } : null;
+  return html.trim() ? { target: tag[2], html: inlineImages(html) } : null;
 }
 
 // While a paper is being written its scripts are off, so what they draw is still missing: empty
@@ -305,7 +358,7 @@ export const mathLoaded = () => !!KATEX;
 export const usesMath = (content) => /\bLT\.math\s*\(/.test(content);
 
 export function paperDoc(content, { live = false, size = board } = {}) {
-  let s = content;
+  let s = inlineImages(content);
   if (live) {
     const lt = s.lastIndexOf("<");
     if (lt > s.lastIndexOf(">")) s = s.slice(0, lt); // drop a half-written tag
@@ -569,10 +622,14 @@ export function forgetReads() { readAt.clear(); reported.clear(); }
 // How often each layout problem was reported in this reply: after two reports it's dropped, so the AI
 // doesn't spend the whole reply on one label it can't place.
 const reported = new Map();
-export const exportPapers = () => ({ files: [...files], active, sizes: [...sizes] });
+export function exportPapers() {
+  const used = new Set([...files.values()].flatMap(imageLinks));
+  return { files: [...files], active, sizes: [...sizes], images: [...images].filter(([u]) => used.has(u)) };
+}
 export function importPapers(data) {
-  files.clear(); version.clear(); readAt.clear(); sizes.clear();
+  files.clear(); version.clear(); readAt.clear(); sizes.clear(); images.clear(); imageFails.clear();
   for (const [p, c] of data?.files ?? []) { files.set(p, c); version.set(p, 1); }
+  for (const [u, d] of data?.images ?? []) if (typeof u === "string" && typeof d === "string" && d.startsWith("data:image/")) images.set(u, d);
   for (const [p, z] of data?.sizes ?? []) if (files.has(p) && z?.w > 0 && z?.h > 0) sizes.set(p, { w: +z.w, h: +z.h });
   active = files.has(data?.active) ? data.active : (listFiles().at(-1) ?? null);
   onChange();
@@ -650,8 +707,9 @@ export const tools = {
     sizes.set(path, size);
     setFile(path, content);
     readAt.set(path, version.get(path)); // it knows exactly what it just wrote
+    const pics = await loadImages(content); // before the check: the board shows the page once it's checked
     const problems = await pageProblems(content, { fix: fixer(path), size, path });
-    return { text: `Wrote ${path} (${content.split("\n").length} lines).${problems}`, ok: !problems };
+    return { text: `Wrote ${path} (${content.split("\n").length} lines).${problems}${pics}`, ok: !problems && !pics };
   },
 
   async read_file({ path }) {
@@ -685,8 +743,9 @@ export const tools = {
     const updated = replace_all ? text.split(old_string).join(new_string) : text.replace(old_string, () => new_string);
     setFile(path, updated);
     readAt.set(path, version.get(path)); // it knows its own edit
+    const pics = await loadImages(updated);
     const problems = await pageProblems(updated, { fix: fixer(path), size: paperSize(path), path });
-    return { text: `Edited ${path}.${problems}`, ok: !problems };
+    return { text: `Edited ${path}.${problems}${pics}`, ok: !problems && !pics };
   },
 
   async view_file({ path, times }) {

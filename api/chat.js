@@ -3,16 +3,62 @@
 // The browser runs the tools and calls this again until the tutor is done.
 // Runs as a Vercel Function; scripts/dev-server.mjs reuses it for local development.
 
-import { tokenCost, newInput, recordStep, overLimit, validSession } from "./_lib.js";
+import { tokenCost, newInput, recordStep, overLimit, validSession, searchEnabled } from "./_lib.js";
 import { requireUserOrGuest } from "./_auth.js";
 import { allowance, canStart, canContinue, charge, rateLimit, tooMany, limitMessage, countRound } from "./_usage.js";
 import { PAYMENTS } from "./_plans.js";
 
-const API_URL = process.env.DEEPSEEK_BASE_URL || "https://api.deepseek.com/chat/completions";
-const MODEL = process.env.MODEL || "deepseek-flash"; // must accept images for view_file
+// The AI providers (all OpenAI-compatible). The key of each comes from its env var.
+const PROVIDERS = {
+  deepseek: { url: process.env.DEEPSEEK_BASE_URL || "https://api.deepseek.com/chat/completions", key: "DEEPSEEK_API_KEY", name: "DeepSeek" },
+  gemini: { url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", key: "GEMINI_API_KEY", name: "Gemini" },
+  openai: { url: "https://api.openai.com/v1/chat/completions", key: "OPENAI_API_KEY", name: "OpenAI" },
+  alibaba: { url: (process.env.ALIBABA_BASE_URL || "https://token-plan.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1") + "/chat/completions", key: "ALIBABA_API_KEY", name: "Alibaba" },
+};
+// Models the student may pick in the app. Each must see images (view_file shows the page as a picture).
+const MODELS = {
+  "deepseek-flash": "deepseek",
+  "gemini-3.5-flash": "gemini",
+  "gemini-3.5-flash-lite": "gemini",
+  "gpt-6-luna": "openai",
+  "gpt-5.6-luna": "openai",
+  "gpt-4.1-mini": "openai",
+  "gpt-5.4-mini": "openai",
+  "gpt-5.5": "openai",
+  "qwen4-max": "alibaba",
+  "qwen3.7-plus": "alibaba",
+  "qwen3.6-flash": "alibaba",
+};
+const MODEL = MODELS[process.env.MODEL] ? process.env.MODEL : "deepseek-flash"; // the default
 // Thinking (reasoning before answering): off, low, high or max. The app may ask for another level per request.
 const EFFORTS = ["off", "low", "high", "max"];
 const THINKING = EFFORTS.includes(process.env.THINKING) ? process.env.THINKING : "off";
+// Each provider's way of asking for a thinking level.
+function thinkingParams(provider, effort, model) {
+  // OpenAI's chat completions refuse tools with thinking (that needs their Responses API): always off.
+  if (provider === "openai") return model.startsWith("gpt-4") ? {} : { reasoning_effort: "none" };
+  if (provider === "gemini") return { reasoning_effort: effort === "off" ? "minimal" : effort === "max" ? "high" : effort };
+  if (provider === "alibaba") return effort === "off" ? { enable_thinking: false } : { enable_thinking: true, ...(effort === "low" ? { thinking_budget: 2000 } : {}) };
+  return effort === "off" ? { thinking: { type: "disabled" } } : { reasoning_effort: effort };
+}
+// Messages as each provider wants them: DeepSeek needs reasoning_content back during a thinking reply;
+// Gemini needs its thought signature back on the first call of each step (a stand-in where it has none,
+// e.g. steps written by another model earlier in the lesson), and rejects what it doesn't know.
+function forProvider(provider, messages) {
+  return messages.map((m) => {
+    if (m.role !== "assistant") return m;
+    const { reasoning_content, ...rest } = m;
+    const msg = provider === "deepseek" ? { ...m } : rest;
+    if (msg.tool_calls) {
+      msg.tool_calls = msg.tool_calls.map(({ extra_content, ...c }, i) => {
+        if (provider !== "gemini") return c;
+        const sig = extra_content?.google?.thought_signature ?? (i === 0 ? "skip_thought_signature_validator" : null);
+        return sig ? { ...c, extra_content: { google: { thought_signature: sig } } } : c;
+      });
+    }
+    return msg;
+  });
+}
 const MOCK = process.env.MOCK === "1";
 
 const SYSTEM = `You are "Tutor", a friendly live explainer shown as a small animated character that lives on the board. The user talks to you by voice or text.
@@ -20,6 +66,7 @@ const SYSTEM = `You are "Tutor", a friendly live explainer shown as a small anim
 How you communicate:
 - Everything you write as normal text is spoken aloud. Keep it short and conversational: plain sentences, no markdown, no lists, no code, never read code or numbers out loud.
 - Reply in the language the user speaks.
+- Your voice can show feeling: put a tag in square brackets before a sentence, also in a point's say, when a feeling fits it, e.g. "[excited] Yes, exactly right!", "[curious] Hmm, what happens if we make it steeper?", "[whispers] Here's the trick.", "[laughs] Good guess!". Tags: [excited] [curious] [warm] [whispers] [laughs] [chuckles] [thoughtful] [encouraging] [surprised] [happy] [playful] [gentle] [serious] [sighs]. English words even in other languages, at most one per sentence, only where the feeling is real (often when the student answers, a few times in a lesson), matching the feeling you give your character. They are never shown or read out.
 - Always start your reply with spoken text before any tool call, so the user hears you right away. When you are about to draw a new paper, say two or three short sentences first that already teach (what the topic is, why it matters, what to look for: about 10 seconds of speech), because drawing the page takes that long and the student shouldn't sit in silence. E.g. "Sure! A parabola is the curve you get from y equals x squared. It's shaped like a U, and it shows up everywhere, from fountains to satellite dishes. Let me draw it so we can look at it together." This holds for every reply, also for changes and fixes ("Sure, let me add the second derivative."): never read or write a paper before you've said something.
 - If your previous turn ends with "[interrupted by the user]", the user cut you off there: drop that and respond to what they just said.
 
@@ -85,6 +132,47 @@ How a paper should look:
 - Correctness first: right after <!DOCTYPE html>, write a short HTML comment listing the facts the drawing must get right, then make every part match them, e.g. <!-- facts: demand slopes down, supply slopes up; a demand shift right moves the curve right, so price and quantity both rise --> or <!-- facts: each square is built outward on its own side of the right triangle: a² on a, b² on b, c² on the hypotenuse, away from the triangle -->. For maths and science drawings, compute positions from these rules in code.
 - Layout: nothing may overlap or be cut off. Start every page with a short layout plan as an HTML comment, one line per region with its box on the board, e.g. on 1000 x 600 <!-- layout: title 20,10 960x50 | drawing 20,70 600x510 | panel 640,70 340x510 --> or on 600 x 900 <!-- layout: title 20,10 560x60 | drawing 20,80 560x520 | panel 20,620 560x260 -->, and keep each part inside its box. Text panels and controls go beside the drawing (below it on an upright board), never on top of it. Labels in a drawing: use LT.label; a label you place by hand goes in empty space next to what it names, never on top of lines, curves, arrows or other labels. A label must contrast with what is behind it. Keep moving things clear of labels. After each write_file or edit_file you are told about overlaps, hidden or cut-off text and lines through labels: fix them before going on.
 - Nothing from the network loads: no external images, fonts, scripts, stylesheets or fetch. Use system fonts and draw everything yourself.`;
+
+// Added when the web tools are on (TAVILY_API_KEY): the same text for every request, so it stays cached.
+const SEARCH_SYSTEM = `
+
+Looking things up on the web:
+- web_search(query, images?) gives up to 5 results (title, link, short extract); with images: true also a few pictures (links with a description). read_page(url, question) reads the parts of one page that answer your question: use it when you need an exact figure or detail that the extracts don't give.
+- Search only when you need current or exact information: recent events and news, current figures (populations, prices, records, who holds an office now), facts you aren't sure about, or when the student asks you to look something up. Search for images when a real photo or picture helps more than a drawing (an animal, a plant, a place, a monument, a painting, a historical person). Never search for ordinary school topics you already know (maths, basic science, grammar): explain and draw those yourself.
+- Say a short sentence first ("Let me check that."), then search, then answer from what you found, with the date or year of a figure. Write the query in the language that gives the best results, usually the student's. Name a source in a few words when it matters ("according to the UN"), but never read links or web addresses aloud: the sources are shown to the student under your reply.
+- A picture from web_search can go on a paper, the one exception to "nothing from the network loads": put its exact link in <img src="..." alt="..."> with a size from your layout plan (e.g. object-fit: contain), and the app puts the picture into the page. Only links that web_search gave you. If a write or edit result says a picture could not be loaded, use another one or draw instead.`;
+const WEB_TOOLS = [
+  {
+    type: "function",
+    function: {
+      name: "web_search",
+      description: "Search the web for current or exact information (or pictures). Returns up to 5 results with title, link and a short extract. Not for things you already know.",
+      parameters: {
+        type: "object",
+        properties: {
+          query: { type: "string", description: "What to search for, in the language that gives the best results." },
+          images: { type: "boolean", description: "true to also get a few pictures (links with a description) you can put on a paper with <img src>." },
+        },
+        required: ["query"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "read_page",
+      description: "Read one web page (a link from web_search): returns the parts that answer your question, up to about 4,000 characters.",
+      parameters: {
+        type: "object",
+        properties: {
+          url: { type: "string", description: "The page's full link." },
+          question: { type: "string", description: "What you are looking for on the page, e.g. \"population in 2026\"." },
+        },
+        required: ["url"],
+      },
+    },
+  },
+];
 
 const TOOLS = [
   {
@@ -210,6 +298,7 @@ function cleanMessages(list) {
           id: String(c.id),
           type: "function",
           function: { name: String(c.function?.name ?? ""), arguments: String(c.function?.arguments ?? "") },
+          ...(typeof c.extra_content?.google?.thought_signature === "string" ? { extra_content: { google: { thought_signature: c.extra_content.google.thought_signature.slice(0, 20000) } } } : {}),
         }));
       }
       if (msg.content || msg.tool_calls) out.push(msg);
@@ -344,7 +433,10 @@ export async function POST(request) {
   let body;
   try { body = JSON.parse(raw); } catch { return new Response("bad json", { status: 400 }); }
   const messages = cleanMessages(body?.messages);
-  const effort = EFFORTS.includes(body?.effort) ? body.effort : THINKING;
+  // Guests (the landing page's free trial) always get the default model and thinking setting.
+  const effort = !user.guest && EFFORTS.includes(body?.effort) ? body.effort : THINKING;
+  const model = !user.guest && MODELS[body?.model] ? body.model : MODEL;
+  const provider = MODELS[model], P = PROVIDERS[provider];
   if (!messages) return new Response("no messages", { status: 400 });
 
   const headers = { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-cache, no-transform", "x-accel-buffering": "no" };
@@ -354,7 +446,7 @@ export async function POST(request) {
   // Everything about this step goes to the admin page (when storage is set up).
   // Each step's real cost is taken from the user's allowance.
   const record = (step) => Promise.all([
-    recordStep(session, { t: started, ms: Date.now() - started, model: MODEL, effort, uid: user.id, input: newInput(messages), ...step }, country).catch((e) => console.error("record:", e.message)),
+    recordStep(session, { t: started, ms: Date.now() - started, model, effort, uid: user.id, input: newInput(messages), ...step }, country).catch((e) => console.error("record:", e.message)),
     charge(user, step.cost).catch((e) => console.error("charge:", e.message)),
   ]);
 
@@ -392,26 +484,26 @@ export async function POST(request) {
         await new Promise((r) => setTimeout(r, 15));
       },
     });
-    return relay(mock, new AbortController(), record, started, headers);
+    return relay(mock, new AbortController(), record, started, headers, model);
   }
 
   const upstream = new AbortController();
   request.signal.addEventListener("abort", () => upstream.abort());
   let res;
   try {
-    res = await fetch(API_URL, {
+    res = await fetch(P.url, {
       method: "POST",
-      headers: { "content-type": "application/json", authorization: `Bearer ${process.env.DEEPSEEK_API_KEY}` },
+      headers: { "content-type": "application/json", authorization: `Bearer ${process.env[P.key]}` },
       body: JSON.stringify({
-        model: MODEL,
+        model,
         stream: true,
         stream_options: { include_usage: true },
         // Largest step measured in real lessons: about 4.3k output tokens (a whole page). 16k keeps room
-        // for big pages and halves the worst case of one step ($0.019 at peak). MAX_TOKENS overrides.
-        max_tokens: Number(process.env.MAX_TOKENS) || 16000,
-        ...(effort === "off" ? { thinking: { type: "disabled" } } : { reasoning_effort: effort }),
-        messages: [{ role: "system", content: SYSTEM }, ...messages],
-        tools: TOOLS,
+        // for big pages and halves the worst case of one step. MAX_TOKENS overrides.
+        ...(provider === "openai" ? { max_completion_tokens: Number(process.env.MAX_TOKENS) || 16000 } : { max_tokens: Number(process.env.MAX_TOKENS) || 16000 }),
+        ...thinkingParams(provider, effort, model),
+        messages: [{ role: "system", content: searchEnabled() ? SYSTEM + SEARCH_SYSTEM : SYSTEM }, ...forProvider(provider, messages)],
+        tools: searchEnabled() ? [...TOOLS, ...WEB_TOOLS] : TOOLS,
       }),
       signal: upstream.signal,
     });
@@ -423,51 +515,73 @@ export async function POST(request) {
 
   if (!res.ok || !res.body) {
     const detail = (await res.text().catch(() => "")).slice(0, 500);
-    console.error("DeepSeek error", res.status, detail);
+    console.error(P.name, "error", res.status, detail);
     const msg =
-      res.status === 401 ? "My API key is invalid. Check DEEPSEEK_API_KEY in the server settings."
-      : res.status === 402 ? "The DeepSeek account is out of balance. Top it up and try again."
-      : res.status === 429 ? "I'm getting too many requests right now, try again in a moment."
+      res.status === 401 ? `My API key is invalid. Check ${P.key} in the server settings.`
+      : res.status === 402 ? `The ${P.name} account is out of balance. Top it up and try again.`
+      : res.status === 429 ? "I'm getting too many requests right now, try again in a moment, or pick another model."
+      : res.status === 503 ? `${model} is overloaded right now. Try again in a moment, or pick another model.`
       : `The AI service returned an error (${res.status}).`;
-    await record({ output: { content: "", tool_calls: [] }, error: `DeepSeek ${res.status}: ${detail}` });
+    await record({ output: { content: "", tool_calls: [] }, error: `${P.name} ${res.status}: ${detail}` });
     return new Response(sayChunk(msg), { headers });
   }
 
-  return relay(res.body, upstream, record, started, headers);
+  return relay(res.body, upstream, record, started, headers, model);
 }
 
 // Pass the stream straight through, reading it on the way to record the step and to add its
 // cost (from the server's price list) after the usage. Stop it if the user interrupts.
-function relay(body, upstream, record, started, headers) {
+function relay(body, upstream, record, started, headers, asked = MODEL) {
   const reader = body.getReader();
   const decoder = new TextDecoder();
   const encoder = new TextEncoder();
   const out = { content: "", tool_calls: [], reasoning: "" };
-  let buf = "", usage = null, model = MODEL, finish = null, firstMs = null, recorded = false;
+  let buf = "", usage = null, model = asked, finish = null, firstMs = null, recorded = false;
+  // Each line is passed on as it is, or rewritten so every provider looks like DeepSeek to the app:
+  // usage once, at the end (Gemini repeats it on every chunk), in DeepSeek's fields, with the cost;
+  // every tool call with an index (Gemini sends each call whole, without one).
+  let calls = 0, lastId = null;
+  const usageLine = () => {
+    if (!usage) return "";
+    const c = tokenCost(model, usage);
+    const u = { prompt_tokens: c.hit + c.miss, completion_tokens: c.out, prompt_cache_hit_tokens: c.hit, prompt_cache_miss_tokens: c.miss };
+    const line = sse({ choices: [], model, usage: u }) + sse({ choices: [], lt: { cost: c.usd } });
+    usage = { ...usage, sent: true };
+    return line;
+  };
   const parse = (line) => {
     if (!line.startsWith("data:")) return null;
     const data = line.slice(5).trim();
-    if (data === "[DONE]") return null;
+    if (data === "[DONE]") return usage && !usage.sent ? usageLine() + line + "\n" : null;
     let chunk;
     try { chunk = JSON.parse(data); } catch { return null; }
     firstMs ??= Date.now() - started;
     if (chunk.model) model = chunk.model;
+    let changed = false;
+    if (chunk.usage !== undefined) {
+      if (chunk.usage) usage = chunk.usage;
+      delete chunk.usage;
+      changed = true;
+    }
     const choice = chunk.choices?.[0];
     const d = choice?.delta ?? {};
     if (d.content) out.content += d.content;
     if (d.reasoning_content) out.reasoning += d.reasoning_content;
     for (const tc of d.tool_calls ?? []) {
-      const c = (out.tool_calls[tc.index ?? 0] ??= { id: "", name: "", arguments: "" });
+      if (tc.index == null) {
+        if (!tc.id || tc.id !== lastId) calls++;
+        tc.index = calls - 1;
+        changed = true;
+      } else calls = Math.max(calls, tc.index + 1);
+      if (tc.id) lastId = tc.id;
+      const c = (out.tool_calls[tc.index] ??= { id: "", name: "", arguments: "" });
       if (tc.id) c.id = tc.id;
       if (tc.function?.name) c.name += tc.function.name;
       if (tc.function?.arguments) c.arguments += tc.function.arguments;
     }
     if (choice?.finish_reason) finish = choice.finish_reason;
-    if (chunk.usage) {
-      usage = chunk.usage;
-      return sse({ choices: [], lt: { cost: tokenCost(model, usage).usd } });
-    }
-    return null;
+    if (!changed) return null;
+    return chunk.choices?.length || chunk.lt ? sse(chunk) : "";
   };
   const finishRecord = async (interrupted) => {
     if (recorded) return;
@@ -488,7 +602,8 @@ function relay(body, upstream, record, started, headers) {
       try {
         const { value, done } = await reader.read();
         if (done) {
-          if (buf) controller.enqueue(encoder.encode(buf));
+          const tail = (buf ? parse(buf.trim()) ?? buf : "") + (usage && !usage.sent ? usageLine() : "");
+          if (tail) controller.enqueue(encoder.encode(tail));
           await finishRecord(false);
           return controller.close();
         }
@@ -498,9 +613,8 @@ function relay(body, upstream, record, started, headers) {
         while ((nl = buf.indexOf("\n")) >= 0) {
           const line = buf.slice(0, nl + 1);
           buf = buf.slice(nl + 1);
-          text += line;
-          const extra = parse(line.trim());
-          if (extra) text += extra;
+          const swap = parse(line.trim());
+          text += swap ?? line;
         }
         if (text) controller.enqueue(encoder.encode(text));
       } catch (err) {

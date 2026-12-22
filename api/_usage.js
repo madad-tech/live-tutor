@@ -130,7 +130,7 @@ export async function charge(user, usd) {
 }
 
 // Requests per minute per user. Returns { ok, retryAfter }.
-const RATE_DEFAULTS = { chat: 40, tts: 120, choreo: 30 };
+const RATE_DEFAULTS = { search: 60, chat: 40, tts: 120, choreo: 30 };
 export async function rateLimit(user, kind) {
   const max = Number(process.env[`RATE_${kind.toUpperCase()}_PER_MIN`] ?? RATE_DEFAULTS[kind] ?? 60);
   if (!max || !user?.id || !storeKind()) return { ok: true };

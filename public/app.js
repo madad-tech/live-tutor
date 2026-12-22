@@ -2,7 +2,7 @@
 // The AI talks (its text is spoken) and draws by writing HTML "papers" with tools,
 // like a coding agent: write_file, read_file, edit_file, view_file. The tools run here,
 // in the browser, and you watch each paper being written live.
-import { runTool, listFiles, getFile, getActive, setActive, onPapersChange, paperDoc, partialJsonString, filledSpot, countMatches, forgetReads, exportPapers, importPapers, paperImage, emptySpots, setBoardCapture, usesMath, mathLoaded, loadMath, getBoardSize, setBoardSize, paperSize, setToldSize, getWriteSize, paperView, checkPaper, setDeferMinor } from "./papers.js";
+import { runTool, listFiles, getFile, getActive, setActive, onPapersChange, paperDoc, partialJsonString, filledSpot, countMatches, forgetReads, exportPapers, importPapers, paperImage, emptySpots, setBoardCapture, usesMath, mathLoaded, loadMath, getBoardSize, setBoardSize, paperSize, setToldSize, getWriteSize, paperView, checkPaper, setDeferMinor, setImageFetcher } from "./papers.js";
 import { createCharacter, checkPlan, checkDraws } from "./character.js";
 
 const $ = (id) => document.getElementById(id);
@@ -272,6 +272,8 @@ const monArgs = (name, a, raw) => {
   if (name === "point") return { sum: `${a.effect ?? ""} ${a.selector ?? JSON.stringify(a.region ?? "")}${a.final ? " · final" : ""} — “${a.say ?? ""}”`, detail: JSON.stringify(a, null, 2) };
   if (name === "write_file") return { sum: `${a.path} · ${String(a.content ?? "").split("\n").length} lines`, detail: a.content ?? "" };
   if (name === "edit_file") return { sum: `${a.path} · “${String(a.old_string ?? "").slice(0, 50)}”`, detail: `[replace]\n${a.old_string}\n[with]\n${a.new_string}` };
+  if (name === "web_search") return { sum: `“${a.query ?? ""}”${a.images ? " + images" : ""}`, detail: JSON.stringify(a, null, 2) };
+  if (name === "read_page") return { sum: `${a.url ?? ""}${a.question ? ` — “${a.question}”` : ""}`, detail: JSON.stringify(a, null, 2) };
   return { sum: a.path ?? raw.slice(0, 80), detail: JSON.stringify(a, null, 2) };
 };
 function monSummary(cost) {
@@ -282,9 +284,37 @@ function addMsg(cls, text = "") {
   const el = document.createElement("div");
   el.className = "msg " + cls;
   el.textContent = text;
+  if (cls === "sources") linkSources(el, text);
   logEl.append(el);
   logEl.scrollTop = logEl.scrollHeight;
   return el;
+}
+
+// The web pages the tutor used, under its reply: "Sources: Title (https://…) · Title (https://…)".
+// The text is what is saved with the lesson; the links are made again when it loads.
+function linkSources(el, text) {
+  el.textContent = "";
+  el.dataset.text = text; // saved with the lesson, links included
+  const re = /(.*?) \((https?:\/\/[^\s)]+)\)(?: · |$)/g;
+  const head = /^Sources: /.exec(text);
+  el.append(head ? "Sources: " : "");
+  let m, i = 0;
+  re.lastIndex = head ? head[0].length : 0;
+  while ((m = re.exec(text)) && m[0]) {
+    const a = document.createElement("a");
+    a.href = m[2];
+    a.textContent = m[1] || new URL(m[2]).hostname;
+    a.title = m[2];
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    i++;
+    el.append(a);
+  }
+}
+function showSources(t) {
+  if (!t.sources?.length || t.sourcesShown) return;
+  t.sourcesShown = true;
+  addMsg("sources", "Sources: " + t.sources.slice(0, 6).map((r) => `${String(r.title || "").replace(/[()]/g, "").slice(0, 70)} (${r.url.replace(/\(/g, "%28").replace(/\)/g, "%29").replace(/\s/g, "%20")})`).join(" · "));
 }
 
 // ---------- the paper on the board ----------
@@ -713,7 +743,7 @@ const sentenceMs = (text) => Math.max(1200, text.length * (deepseekVoice() ? 62 
 
 // A sentence starts: the plan's steps for it, or the default move to what it points at.
 function chSentence(item, box, { replaying = false } = {}) {
-  const dur = sentenceMs(item.text);
+  const dur = item.buf ? item.buf.duration * 1000 : sentenceMs(item.text);
   const c = item.ch;
   let steps = [];
   if (c) {
@@ -831,10 +861,13 @@ async function fetchVoice(text, signal) {
   }
 }
 
+const voiceText = (item) => (tagVoice() && item.say) || item.text;
+
 function prefetchVoices() {
   if (!deepseekVoice()) return;
-  for (const item of speechQueue.slice(0, 3)) {
-    if (item.text && !item.audio) item.audio = fetchVoice(item.text, speechAbort.signal);
+  // Eleven v3 allows only 2 requests at once on the free plan: one sentence ahead for those voices.
+  for (const item of speechQueue.slice(0, /^el-/.test(voiceSel.value) ? 1 : 3)) {
+    if (item.text && !item.audio) item.audio = fetchVoice(voiceText(item), speechAbort.signal);
   }
 }
 
@@ -870,7 +903,7 @@ function playBuffer(buf, text, signal) {
 async function speak(item, signal, minMs = 0) {
   if (signal.aborted) return;
   if (item.text && (item.audio || deepseekVoice())) {
-    item.audio ??= fetchVoice(item.text, speechAbort.signal); // kept for replay
+    item.audio ??= fetchVoice(voiceText(item), speechAbort.signal); // kept for replay
     const buf = await item.audio;
     if (signal.aborted) return;
     if (buf) return playBuffer(buf, item.text, signal);
@@ -963,13 +996,22 @@ function saidBefore(t, text) {
   return null;
 }
 
+// Voice tags ("[excited] You got it!"): ElevenLabs v3 and Qwen voices act them; they are removed from
+// everything else (subtitles, chat, the other voices, repeat and echo checks).
+const VOICE_TAG = /\[(excited|curious|warm|whispers|laughs|chuckles|thoughtful|encouraging|surprised|happy|playful|gentle|serious|sighs)\]\s*/gi;
+const stripTags = (s) => String(s).replace(VOICE_TAG, "");
+const tagVoice = () => /^(el|qw)-/.test(voiceSel.value); // the voices that act tags (ElevenLabs v3, Qwen)
+function showText(bubble) { const v = stripTags(bubble.textContent); if (v !== bubble.textContent) bubble.textContent = v; }
+
 function sayLater(t, text, point = null) {
-  text = text.replace(/[*_`#>]+/g, "").trim();
+  const raw = text.replace(/[*_`#>]+/g, "").trim();
+  text = stripTags(raw).trim();
   if (!text && !point) return;
   if (t && !point && saidBefore(t, text)) return; // said a moment ago: not again
   if (t?.closing && !point) return; // after the closing sentence: talk about fixes isn't for the student
   if (t && text) (t.said ??= []).push({ text, words: meaningWords(text) });
   const item = { text, point };
+  if (raw !== text) item.say = raw; // with its voice tags, for the voices that act them
   chAttach(t, item);
   speechQueue.push(item);
   prefetchVoices();
@@ -992,17 +1034,25 @@ function runSpeech() {
       if (item.scene == null) { item.scene = scenes.length; scenes.push({ item, board: boardSnapshot() }); }
       cursor = item.scene;
       trace("item", { text: item.text.slice(0, 200) }); // what the student hears, for tests
-      setSubtitle(item.text);
       updatePlayer();
       const ctl = new AbortController();
       const stop = () => ctl.abort();
       signal.addEventListener("abort", stop, { once: true });
       currentLive = { item, ctl };
       pointing = !!item.point;
-      const box = item.point ? await showPoint(item.point) : null;
-      if (!ctl.signal.aborted && !signal.aborted) chSentence(item, box);
-      updateStatus();
-      if (!ctl.signal.aborted) await speak(item, ctl.signal, item.point ? Math.max(1800, item.text.length * 55) : 0);
+      // The sentence's audio first (usually fetched already): the subtitle, the point and the
+      // character's move start with the voice, and the move lasts as long as the audio really does.
+      if (item.text && (item.audio || deepseekVoice())) {
+        item.audio ??= fetchVoice(voiceText(item), speechAbort.signal);
+        item.buf = await item.audio;
+      }
+      if (!ctl.signal.aborted && !signal.aborted) {
+        setSubtitle(item.text);
+        const box = item.point ? await showPoint(item.point) : null;
+        if (!ctl.signal.aborted && !signal.aborted) chSentence(item, box);
+        updateStatus();
+        if (!ctl.signal.aborted) await speak(item, ctl.signal, item.point ? Math.max(1800, item.text.length * 55) : 0);
+      }
       signal.removeEventListener("abort", stop);
       currentLive = null;
       // Interrupted by going back to an earlier scene: it plays again when the replay reaches it.
@@ -1252,13 +1302,18 @@ addEventListener("message", (e) => {
   if (e.data?.type === "lt-event" && e.source === frameWindow() && !loading) { onStudentEvent(e.data.event); if (e.data.event?.type === "drag") refreshBoxes(); }
   // The student is dragging or sliding there: the character keeps clear.
   if (e.data?.type === "lt-busy" && e.source === frameWindow() && Number.isFinite(e.data.x)) character.avoid(e.data.x, e.data.y);
-  // A script error on the board (e.g. when the student used a slider): the tutor hears about it with the next message.
-  if (e.data?.type === "lt-error" && e.source === frameWindow() && boardPath && !loading) {
+  // A script error on the board (e.g. when the student used a slider): the tutor hears about it with the next
+  // message, if the page is still the version that had it.
+  if (e.data?.type === "lt-error" && e.source === frameWindow() && boardPath && !loading && shownKey?.startsWith("final:")) {
     const line = `- ${boardPath}: ${String(e.data.message).slice(0, 200)}`;
-    if (boardErrors.length < 3 && !boardErrors.includes(line)) boardErrors.push(line);
+    if (boardErrors.length < 3 && !boardErrors.some((b) => b.line === line)) boardErrors.push({ line, path: boardPath, content: shownKey.slice(6) });
   }
 });
+// Errors from a version the AI has changed since are dropped: a half-done stage shown during a reply
+// ("ax is not defined", fixed two requests later) was sent with the next message as if the page were
+// still broken, and the tutor told the student it would "fix that little glitch".
 const boardErrors = [];
+const currentBoardErrors = () => boardErrors.splice(0).filter((b) => getFile(b.path) === b.content).map((b) => b.line);
 
 function scheduleReaction(delay) {
   clearTimeout(reactTimer);
@@ -1275,7 +1330,8 @@ function scheduleReaction(delay) {
 
 // The student's actions as a message for the tutor, then cleared.
 function takeStudentEvents() {
-  const errors = boardErrors.length ? `[Script errors on the board while the student used it (not their words). Answer the student first; fix these only if you go on using that page, quietly with small edits, and never mention them:]\n${boardErrors.splice(0).join("\n")}` : "";
+  const errLines = currentBoardErrors();
+  const errors = errLines.length ? `[Script errors on the board while the student used it (not their words). Answer the student first; fix these only if you go on using that page, quietly with small edits, and never mention them:]\n${errLines.join("\n")}` : "";
   if (!studentEvents.length) return errors;
   const lines = studentEvents.map((ev) => `- on ${ev.path}: ${describeEvent(ev)}`);
   for (const ev of studentEvents) ev.el?.classList.add("sent");
@@ -1303,10 +1359,11 @@ async function pointTool(t, args) {
     target = { selector };
   } else return { text: "Error: give a CSS selector, or a region {x, y, width, height} in the ${paperSize(path).w} x ${paperSize(path).h} page." };
   if (turn !== t) return { text: "Not run: the user interrupted." };
-  const again = saidBefore(t, say);
+  const again = saidBefore(t, stripTags(say));
   if (again) return { text: `Not said: the student heard this a moment ago ("${again.slice(0, 90)}"). Never say the same thing twice: say only what's new, or nothing.`, ok: true };
   t.bubble ??= addMsg("tutor");
   t.bubble.textContent += (t.bubble.textContent ? " " : "") + say.trim();
+  showText(t.bubble);
   logEl.scrollTop = logEl.scrollHeight;
   sayLater(t, say, { path, content: getFile(path), size: paperSize(path), effect, label: typeof label === "string" ? label.slice(0, 60) : undefined, ...target });
   t.pointed.add(path);
@@ -1329,14 +1386,21 @@ function feedSpeech(t, delta, flush = false) {
 }
 
 // ---------- one model step: stream the reply, show writing live ----------
-const ACTIVITY = { write_file: "Drawing", edit_file: "Editing", read_file: "Reading", view_file: "Looking at", point: "Explaining", direct: "Directing" };
+const ACTIVITY = { write_file: "Drawing", edit_file: "Editing", read_file: "Reading", view_file: "Looking at", point: "Explaining", direct: "Directing", web_search: "Searching the web", read_page: "Reading a web page" };
 
 const SILENT = "[silent]";
+
+// The AI model chosen in the side panel ("model" or "model:effort"), saved in this browser.
+const modelSel = $("model");
+modelSel.value = localStorage.getItem("lt-model") || "deepseek-flash";
+if (!modelSel.value) modelSel.value = "deepseek-flash";
+modelSel.addEventListener("change", () => localStorage.setItem("lt-model", modelSel.value));
+const modelChoice = () => { const [model, effort = "off"] = modelSel.value.split(":"); return { model, effort }; };
 
 async function streamStep(t) {
   const msg = { content: "", tool_calls: [], finish: null };
   t.partial = msg;
-  const res = await api("/api/chat", { messages: history }, t.controller.signal);
+  const res = await api("/api/chat", { messages: history, ...modelChoice() }, t.controller.signal);
   if (GUEST && res.headers.get("x-guest-left") != null) showGuestLeft(+res.headers.get("x-guest-left"));
   if (!res.ok || !res.body) throw new Error(`server said ${res.status} ${(await res.text().catch(() => "")).slice(0, 120)}`);
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
@@ -1383,6 +1447,7 @@ async function streamStep(t) {
           t.bubble ??= addMsg("tutor");
           if (msg.content.length === fresh.length && t.bubble.textContent) t.bubble.textContent += " ";
           t.bubble.textContent += fresh;
+          showText(t.bubble);
           logEl.scrollTop = logEl.scrollHeight;
           feedSpeech(t, fresh);
         }
@@ -1396,6 +1461,7 @@ async function streamStep(t) {
         if (!msg.tool_calls[idx]) for (let j = 0; j < idx; j++) dispatch(t, msg.tool_calls[j]);
         const call = (msg.tool_calls[idx] ??= { id: "", type: "function", function: { name: "", arguments: "" } });
         if (tc.id) call.id = tc.id;
+        if (tc.extra_content) call.extra_content = tc.extra_content; // Gemini's thought signature, sent back with the call
         if (tc.function?.name) call.function.name += tc.function.name;
         if (tc.function?.arguments) call.function.arguments += tc.function.arguments;
         const name = call.function.name;
@@ -1419,6 +1485,7 @@ async function streamStep(t) {
     const rest = msg.content.slice(msg.shown ?? 0);
     t.bubble ??= addMsg("tutor");
     t.bubble.textContent += rest;
+    showText(t.bubble);
     feedSpeech(t, rest);
   }
   clearTimeout(watchdog);
@@ -1446,6 +1513,7 @@ async function runCall(t, call) {
   let args = null;
   try { args = JSON.parse(call.function.arguments || "{}"); } catch {}
   t.activity = ACTIVITY[name] ? `${ACTIVITY[name]} ${args?.path ?? ""}`.trim() : name;
+  if (name === "web_search" && args?.query) t.activity = `${ACTIVITY[name]}: ${String(args.query).slice(0, 60)}`;
   updateStatus();
   if (name === "write_file" && liveWrite?.path === args?.path) liveWrite = null;
   if (name === "write_file" && typeof args?.path === "string" && getFile(args.path) == null) pageCharacter(args.path, String(args.content ?? ""), true);
@@ -1462,7 +1530,9 @@ async function runCall(t, call) {
         ? directTool(t, args)
         : name === "view_file"
           ? await viewTool(t, args)
-          : await runTool(name, args);
+          : name === "web_search" || name === "read_page"
+            ? await webTool(t, name, args)
+            : await runTool(name, args);
   {
     const r = call.result?.text ?? "";
     const bad = /^(Error|Not run|Problem)|\n(Layout problems|The page has errors)/.test(r);
@@ -1513,7 +1583,41 @@ async function viewTool(t, args) {
   return { text: `Not shown: no screenshot is needed here (view_file is for when the student asks you to check something or says it looks wrong). The automatic check of ${args.path} finds ${found ? "these problems:\n" + found : "no script errors and no layout problems"}. Carry on.`, ok: !found };
 }
 
-const cleanCall = (c) => ({ id: c.id, type: "function", function: { name: c.function.name, arguments: c.function.arguments } });
+// web_search and read_page run on the server (/api/search: the key stays there). The links found are
+// shown under the reply as its sources; each search's cost is added to the reply's.
+async function webTool(t, name, args) {
+  const body = name === "web_search" ? { tool: name, query: args.query, images: args.images === true } : { tool: name, url: args.url, question: args.question };
+  let res, data;
+  try {
+    res = await api("/api/search", body, t.controller.signal);
+    data = await res.json().catch(() => ({}));
+  } catch (e) {
+    if (t.controller.signal.aborted) return { text: "Not run: the user interrupted." };
+    return { text: "Error: the search service could not be reached. Answer from what you know, and say you couldn't check." };
+  }
+  if (!res.ok) return { text: `Error: ${data.error ?? `the search failed (${res.status})`}. Answer from what you know, and say you couldn't check.` };
+  if (data.cost) addCost(t, data.cost);
+  t.sources ??= [];
+  const add = (r) => { if (r.url && !t.sources.some((x) => x.url === r.url)) t.sources.push(r); };
+  if (name === "read_page") {
+    const known = t.sources.findIndex((x) => x.url === args.url);
+    const r = known >= 0 ? t.sources.splice(known, 1)[0] : { title: "", url: data.url || args.url };
+    t.sources.unshift(r); // pages it read come first
+    return { text: `Page ${data.url || args.url}${args.question ? ` (parts about "${args.question}")` : ""}:\n${data.text || "(no text found on this page)"}` };
+  }
+  const results = data.results ?? [];
+  results.slice(0, 3).forEach(add);
+  const lines = results.map((r, i) => `${i + 1}. ${r.title}\n   ${r.url}\n   ${r.text}`);
+  const pics = (data.images ?? []).map((im) => `- ${im.url}${im.about ? ` — ${im.about}` : ""}`);
+  return { text: `Search results for "${args.query}"${data.mock ? " (TEST MODE: not real results)" : ""}:\n${lines.join("\n") || "(no results)"}${pics.length ? `\nPictures (put the exact link in <img src> to show one on a paper):\n${pics.join("\n")}` : ""}` };
+}
+setImageFetcher(async (url) => {
+  const res = await api("/api/search", { tool: "image", url });
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? `could not be loaded (${res.status})`);
+  return res.blob();
+});
+
+const cleanCall = (c) => ({ id: c.id, type: "function", function: { name: c.function.name, arguments: c.function.arguments }, ...(c.extra_content ? { extra_content: c.extra_content } : {}) });
 
 // Keep only the latest renders in the conversation, so requests stay small.
 function pruneImages() {
@@ -1556,7 +1660,7 @@ function compactHistory() {
 // The lesson as saved and restored: conversation, papers with their sizes, character, chat log.
 function lessonData() {
   compactHistory();
-  const log = [...logEl.children].filter((e) => !e.classList.contains("interim")).map((e) => [e.className.replace(/^msg ?/, ""), e.textContent]);
+  const log = [...logEl.children].filter((e) => !e.classList.contains("interim")).map((e) => [e.className.replace(/^msg ?/, ""), e.dataset.text ?? e.textContent]);
   return { id: lessonId, history, papers: exportPapers(), log, cast: { ...character.exportCast(), about: castAbout } };
 }
 function saveLesson() {
@@ -2079,6 +2183,7 @@ async function ask(userText, { auto = false } = {}) {
     trace("done");
     chClose(true);
     releaseFixes();
+    showSources(t);
     showCost(t);
     refreshUsage(); // "≈ N lessons left"
     turn = null;
@@ -2099,6 +2204,7 @@ function interrupt() {
   chOpen = null;
   mon("err", "interrupted", `after ${t.usage.steps} requests · $${t.usage.usd.toFixed(4)}`).set({ ms: performance.now() - t.t0 });
   releaseFixes();
+  showSources(t);
   showCost(t);
 
   // Calls that already ran while the message was streaming stay in the conversation.

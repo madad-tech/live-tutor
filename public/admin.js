@@ -194,6 +194,7 @@ function renderDetail(steps) {
     const u = s.usage;
     const tags = [
       s.kind === "choreo" && `<span class="tag">character choreographer</span>`,
+      s.kind === "search" && `<span class="tag">web search</span>`,
       s.error && `<span class="tag err">${esc(s.error.slice(0, 160))}</span>`,
       s.interrupted && `<span class="tag warn">interrupted</span>`,
       s.finish === "length" && `<span class="tag warn">cut off (too long)</span>`,

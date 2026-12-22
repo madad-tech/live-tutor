@@ -1,5 +1,5 @@
 // Local dev server only (Vercel ignores this folder): serves public/ and routes POST /api/chat,
-// /api/choreo and /api/tts to the same handlers Vercel runs. Run: npm run dev   (or `npm run mock` to try the UI without a key)
+// /api/choreo, /api/search and /api/tts to the same handlers Vercel runs. Run: npm run dev   (or `npm run mock` to try the UI without a key)
 import http from "node:http";
 import fs from "node:fs/promises";
 import path from "node:path";
