@@ -154,16 +154,25 @@ function startGuest() {
   return (guestTrial ??= fetch("/api/guest", { method: "POST" }).then(async (r) => {
     const j = await r.json().catch(() => ({}));
     if (!r.ok) { showLimit({ plan: "guest", upgrade: "/login?next=/app", message: j.error || "The free trial isn't available right now. Sign in with Google, it's free." }); return false; }
-    showGuestLeft(j.rounds);
+    showGuestLeft(j.credits);
     return true;
   }).catch(() => false));
 }
+// Credits: what users see instead of money (1 credit = $0.0001 of AI + voice, counted by the server).
+const fmtCredits = (n) => Math.max(0, Math.round(n)).toLocaleString("en-US");
 function showGuestLeft(n) {
   const el = document.getElementById("usageLine");
-  if (el) { el.textContent = n > 0 ? `${n} free question${n === 1 ? "" : "s"} left · sign in (free) for more` : "No free questions left · sign in (free) to keep going"; el.title = "Without signing in, each visit gets a few questions."; }
+  if (el && n != null && !Number.isNaN(n)) { el.textContent = n > 0 ? `${fmtCredits(n)} free credits left · sign in (free) for credits every day` : "Free lesson used · sign in (free) for credits every day"; el.title = "Without signing in, each visit gets credits for about one lesson."; }
+}
+// After each request the server says how many credits were left before it.
+function showCreditsLeft(n) {
+  if (GUEST) return showGuestLeft(n);
+  if (account?.usage) showAccount({ ...account, usage: { ...account.usage, creditsLeft: n } });
 }
 if (GUEST) {
   document.body.classList.add("guest");
+  const ul = document.getElementById("usageLine");
+  if (ul) ul.textContent = "One free lesson · sign in (free) for credits every day";
   for (const id of ["newLesson", "lessonsBtn"]) { const el = document.getElementById(id); if (el) el.hidden = true; } // other code still wires them
 }
 if (EMBED) document.body.classList.add("embed");
@@ -175,14 +184,14 @@ let account = null; // { user, plan, usage } from /api/me
 function showAccount(j) {
   if (!j?.usage) return;
   account = j;
+  document.body.classList.toggle("admin", !!j.admin); // costs, tokens and the agent monitor: admins only
   const u = j.usage, el = document.getElementById("usageLine");
-  if (el) {
+  if (el && u.creditsLeft != null) {
     const when = u.period === "month" ? "this month" : "today";
     el.textContent = u.busy ? "Free lessons are full today"
-      : u.leftUsd <= 0 ? `No lessons left ${when}`
-      : u.lessonsLeft < 1 ? `Less than a lesson left ${when}`
-      : `≈ ${u.lessonsLeft} lesson${u.lessonsLeft === 1 ? "" : "s"} left ${when}`;
-    el.title = `${j.plan?.name ?? u.plan} plan · $${u.leftUsd.toFixed(3)} left${u.welcomeLeft > 0 ? ` (welcome credit $${u.welcomeLeft.toFixed(3)})` : ""} · resets ${new Date(u.resetsAt).toLocaleString()}`;
+      : u.creditsLeft <= 0 ? `No credits left ${when} · they come back ${u.period === "month" ? "next month" : "tomorrow"}`
+      : `${fmtCredits(u.creditsLeft)} credits left ${when}`;
+    el.title = `${fmtCredits(u.credits)} credits a ${u.period === "month" ? "month" : "day"}${u.welcomeCredits > 0 ? `, plus ${fmtCredits(u.welcomeCredits)} welcome credits` : ""}. A lesson uses about 50-150. Resets ${new Date(u.resetsAt).toLocaleString()}.`;
   }
   // Natural voices are paid: shown as "(Plus)" and disabled on the free plan.
   const paidVoices = j.plan?.voices === "all";
@@ -207,7 +216,7 @@ function showLimit(limit) {
   a.textContent = limit.plan === "guest" ? "Sign in free" : limit.plan === "free" ? "Upgrade" : "See plans";
   a.target = EMBED ? "_top" : "";
   b.hidden = false;
-  if (limit.plan === "guest") { if (limit.roundsLeft != null) showGuestLeft(limit.roundsLeft); return; }
+  if (limit.plan === "guest") { showGuestLeft(limit.creditsLeft); return; }
   if (account) showAccount({ ...account, usage: limit });
 }
 function hideLimit() { const b = document.getElementById("limitBanner"); if (b) b.hidden = true; }
@@ -1398,7 +1407,8 @@ async function streamStep(t) {
   const msg = { content: "", tool_calls: [], finish: null };
   t.partial = msg;
   const res = await api("/api/chat", { messages: history, ...modelChoice() }, t.controller.signal);
-  if (GUEST && res.headers.get("x-guest-left") != null) showGuestLeft(+res.headers.get("x-guest-left"));
+  const left = res.headers.get("x-credits-left");
+  if (left) showCreditsLeft(+left);
   if (!res.ok || !res.body) throw new Error(`server said ${res.status} ${(await res.text().catch(() => "")).slice(0, 120)}`);
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
   let buf = "";

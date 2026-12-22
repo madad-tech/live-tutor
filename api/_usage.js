@@ -18,7 +18,7 @@
 //   lt:user:<uid> welcomeLeft     the welcome credit left (US$)
 
 import { redis, storeKind, today } from "./_lib.js";
-import { planOf, planIdOf, LESSON_USD, PAYMENTS, GUEST } from "./_plans.js";
+import { planOf, planIdOf, LESSON_USD, PAYMENTS, GUEST, credits } from "./_plans.js";
 
 const DAY = 86400;
 const num = (v) => Number(v) || 0;
@@ -63,9 +63,9 @@ async function guestAllowance(user) {
   const h = {}; for (let i = 0; i + 1 < (flat?.length ?? 0); i += 2) h[flat[i]] = flat[i + 1];
   const rounds = num(h.rounds), usedUsd = num(h.usd);
   const busy = GUEST.poolDailyUsd > 0 && num(pool) >= GUEST.poolDailyUsd;
-  const roundsLeft = Math.max(0, GUEST.rounds - rounds);
+  const roundsLeft = GUEST.rounds ? Math.max(0, GUEST.rounds - rounds) : null;
   const leftUsd = round(GUEST.trialUsd - usedUsd);
-  return { plan: "guest", period: "trial", rounds: GUEST.rounds, roundsLeft, limitUsd: GUEST.trialUsd, usedUsd: round(usedUsd), welcomeLeft: 0, leftUsd, lessonsLeft: busy || leftUsd <= 0 ? 0 : roundsLeft, resetsAt: 0, busy };
+  return { plan: "guest", period: "trial", rounds: GUEST.rounds, roundsLeft, limitUsd: GUEST.trialUsd, usedUsd: round(usedUsd), welcomeLeft: 0, leftUsd, lessonsLeft: busy || leftUsd <= 0 ? 0 : 1, credits: credits(GUEST.trialUsd), creditsLeft: busy ? 0 : credits(leftUsd), resetsAt: 0, busy };
 }
 
 // A guest's new question: counted when it is let through.
@@ -80,7 +80,7 @@ export async function allowance(user) {
   const planId = planIdOf(user);
   if (!storeKind() || user?.nostore) {
     // No storage: nothing can be counted, so nothing is limited (local tests without a store).
-    return { plan: planId, period: p.period, limitUsd: p.limitUsd, usedUsd: 0, welcomeLeft: 0, leftUsd: p.limitUsd, lessonsLeft: Math.floor(p.limitUsd / LESSON_USD), resetsAt: p.resetsAt, busy: false, counted: false };
+    return { plan: planId, period: p.period, limitUsd: p.limitUsd, usedUsd: 0, welcomeLeft: 0, leftUsd: p.limitUsd, lessonsLeft: Math.floor(p.limitUsd / LESSON_USD), credits: credits(p.limitUsd), creditsLeft: credits(p.limitUsd), resetsAt: p.resetsAt, busy: false, counted: false };
   }
   const cmds = [["GET", p.key], ["HGET", `lt:user:${user.id}`, "welcomeLeft"]];
   if (isFree(user) && freePoolCap()) cmds.push(["GET", `lt:freepool:${today()}`]);
@@ -96,13 +96,16 @@ export async function allowance(user) {
     welcomeLeft: round(welcomeLeft),
     leftUsd,
     lessonsLeft: busy ? 0 : Math.max(0, Math.floor(leftUsd / LESSON_USD + 1e-9)),
+    credits: credits(p.limitUsd),
+    creditsLeft: busy ? 0 : credits(leftUsd),
+    welcomeCredits: credits(welcomeLeft),
     resetsAt: p.resetsAt,
     busy,
   };
 }
 
 // A new lesson or question may start.
-export const canStart = (a) => !a.busy && a.leftUsd > 0 && (a.plan !== "guest" || a.roundsLeft > 0);
+export const canStart = (a) => !a.busy && a.leftUsd > 0 && (a.plan !== "guest" || a.roundsLeft == null || a.roundsLeft > 0);
 // A reply already in progress may take one more step (a small overdraft, with a hard cap).
 export const canContinue = (a) => a.leftUsd > -OVERDRAFT_USD();
 
@@ -147,12 +150,12 @@ export function limitMessage(a) {
   if (a.plan === "guest") {
     return a.busy
       ? "Lots of visitors are trying the tutor today, so the free trial is full for now. Sign in with Google, it's free, to keep learning."
-      : `${a.roundsLeft <= 0 ? `That was your ${a.rounds} free questions.` : "That's the end of the free trial."} Sign in with Google, it's free, to keep going and save your lessons.`;
+      : "That was your free lesson. Sign in with Google, it's free, to get credits every day and save your lessons.";
   }
   if (!PAYMENTS()) {
     return a.busy
       ? "So many students are learning today that the free lessons are full for now. Please come back tomorrow."
-      : "You've reached today's fair-use limit. Your lessons come back tomorrow.";
+      : "You've used today's credits. They come back tomorrow.";
   }
   if (a.busy) return "So many students are learning today that the free lessons are full for now. Please come back tomorrow, or upgrade to keep going today.";
   if (a.period === "month") {

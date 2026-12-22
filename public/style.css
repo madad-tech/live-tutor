@@ -194,3 +194,6 @@ body.guest #costTotal, body.guest .msg.cost { display: none !important; }
 #settingsPanel .spVoice { display: flex; align-items: center; gap: 8px; }
 #settingsPanel .spVoice select { flex: 1; }
 #settingsPanel .opt[hidden] { display: none; }
+
+/* Costs, tokens and the agent monitor are for admins only (body.admin, from /api/me). */
+body:not(.admin) #costTotal, body:not(.admin) .msg.cost, body:not(.admin) #monTab, body:not(.admin) #monitor { display: none !important; }

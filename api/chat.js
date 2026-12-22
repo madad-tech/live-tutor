@@ -463,8 +463,8 @@ export async function POST(request) {
   }
   // A guest's question counts once it is let through (not the automatic reactions to the board).
   if (fresh && user.guest && !isAutoTurn(messages.at(-1))) await countRound(user);
-  // The app shows "N free questions left" from this.
-  if (user.guest && fresh) headers["x-guest-left"] = String(Math.max(0, use.roundsLeft - (isAutoTurn(messages.at(-1)) ? 0 : 1)));
+  // The app shows "N credits left" from this (before this request's cost).
+  headers["x-credits-left"] = String(use.creditsLeft ?? "");
 
   if (MOCK) {
     const encoder = new TextEncoder();

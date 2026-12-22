@@ -3,6 +3,10 @@
 // "lessons" is only how they are shown to people (about LESSON_USD per lesson).
 
 export const LESSON_USD = 0.01; // a typical lesson with the browser voice, for display only
+// What users see instead of money: credits. 1 credit = CREDIT_USD of measured AI + voice cost
+// ($0.30 a day = 3,000 credits; a typical lesson uses about 50-150).
+export const CREDIT_USD = Number(process.env.CREDIT_USD ?? 0.0001);
+export const credits = (usd) => Math.max(0, Math.floor(usd / CREDIT_USD + 1e-9));
 
 // Payments are off unless PAYMENTS=on (owner's choice, 2026-12-19: everything free when signed in for now).
 // Off: everyone signed in is on the free plan with a fair-use daily allowance and all voices; no
@@ -10,13 +14,14 @@ export const LESSON_USD = 0.01; // a typical lesson with the browser voice, for 
 export const PAYMENTS = () => process.env.PAYMENTS === "on";
 const FREE_ONLY = process.env.PAYMENTS !== "on";
 
-// Visitors on the landing page can try the tutor without signing in: GUEST_ROUNDS questions per
-// trial (a reload starts a new trial), at most GUEST_TRIAL_USD per trial, GUEST_TRIALS_PER_IP_DAY
-// trials per IP a day, and GUEST_POOL_DAILY_USD for all guests together a day. Browser voice only.
+// Visitors on the landing page can try the tutor without signing in: credits for about one lesson
+// (GUEST_TRIAL_USD; a reload starts a new trial), optionally at most GUEST_ROUNDS questions (0 = no
+// count), GUEST_TRIALS_PER_IP_DAY trials per IP a day, and GUEST_POOL_DAILY_USD for all guests
+// together a day. Browser voice only.
 export const GUEST = {
   name: "Guest",
-  rounds: Number(process.env.GUEST_ROUNDS ?? 4),
-  trialUsd: Number(process.env.GUEST_TRIAL_USD ?? 0.08),
+  rounds: Number(process.env.GUEST_ROUNDS ?? 0),
+  trialUsd: Number(process.env.GUEST_TRIAL_USD ?? 0.02), // 200 credits: one lesson
   trialsPerIpDay: Number(process.env.GUEST_TRIALS_PER_IP_DAY ?? 10),
   poolDailyUsd: Number(process.env.GUEST_POOL_DAILY_USD ?? 1),
   voices: ["browser"],

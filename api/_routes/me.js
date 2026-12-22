@@ -3,6 +3,7 @@
 import { requireUser, publicUser, googleClientId, devLogin, authOff } from "../_auth.js";
 import { planOf, planIdOf, PAYMENTS } from "../_plans.js";
 import { allowance } from "../_usage.js";
+import { isAdminUser } from "../_settings.js";
 
 const config = () => ({ googleClientId: googleClientId(), devLogin: devLogin(), authOff: authOff(), turnstileSiteKey: process.env.TURNSTILE_SITE_KEY || "", payments: PAYMENTS() });
 
@@ -13,6 +14,7 @@ export async function GET(request) {
   const id = planIdOf(user);
   return Response.json({
     user: publicUser(user),
+    admin: isAdminUser(user), // admins see costs in the app
     plan: { id, name: plan.name, features: plan.features, voices: plan.voices },
     usage: await allowance(user),
     config: config(),
