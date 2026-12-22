@@ -155,7 +155,8 @@ The site: `/` landing page (with the tutor itself: visitors try a few questions 
 | `DEEPSEEK_API_KEY` | yes | https://platform.deepseek.com/api_keys |
 | `GOOGLE_CLIENT_ID` | yes | the OAuth client id from step 3 |
 | `SESSION_SECRET` | yes | a long random string (e.g. `openssl rand -hex 32`); signs the session cookie |
-| `ADMIN_PASSWORD` | no | turns on `/admin` |
+| `ADMIN_EMAILS` | no | Google accounts (comma-separated) that may open `/admin` by signing in |
+| `ADMIN_PASSWORD` | no | a password way into `/admin` (backup) |
 | `PAYMENTS` | no | `on` turns plans and payments on. Unset (now): everything is free when signed in, with a fair-use daily allowance (`FREE_DAILY_USD`, default `0.3`, ≈ 30 lessons) and all voices; no pricing on the site |
 | `GUEST_ROUNDS` | no | questions a visitor can ask on the landing page without signing in, default `4` per visit (a reload starts a new trial) |
 | `GUEST_TRIAL_USD` | no | most one guest trial may cost, default `0.08` |
@@ -197,11 +198,13 @@ Each push to the production branch redeploys automatically.
 
 ## Admin page
 
-Open `/admin` (for example `https://your-app.vercel.app/admin`) and sign in with `ADMIN_PASSWORD`. It shows:
+Open `/admin` (for example `https://your-app.vercel.app/admin`) and sign in with a Google account listed in `ADMIN_EMAILS` (or with `ADMIN_PASSWORD`). It shows:
+- **settings:** the AI model and thinking level every lesson uses, the default voice, and which voices users may pick (users choose a voice by name in the app's ⚙ panel and never see model names). Saved in storage (`lt:settings`), used by new requests within 15 seconds;
+- **users:** every account with its number of conversations; click one to list its conversations;
 - **costs:** today, the last 30 days, and a chart per day split into AI and voice, with the numbers as a table;
 - **usage:** conversations and AI requests per day, tokens and how many were cached, and errors;
 - **conversations:** the last 100, with their first message, number of requests, cost and errors;
-- **every step of a conversation:** what the tutor said, each tool call (`write_file`, `edit_file`, `read_file`, `view_file`, `point`) with its arguments and the result the app sent back (errors in red), timings, tokens and the cost of each step. A written page can be previewed, and an edit shows what it replaced.
+- **a conversation** in two panes: on the left as the student lived it (their words, what the tutor said and pointed at, the pages it drew, which can be shown); on the right behind the scenes, every step: the raw messages the AI received and its raw answer, what the tutor said, each tool call (`write_file`, `edit_file`, `read_file`, `view_file`, `point`) with its arguments and the result the app sent back (errors in red), timings, tokens and the cost of each step. A written page can be previewed, and an edit shows what it replaced.
 
 It refreshes every 5 seconds while open, so you can watch conversations live.
 

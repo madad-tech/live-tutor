@@ -21,7 +21,8 @@
 
 <section id="login" class="card login" hidden>
   <h2>Sign in</h2>
-  <p>Enter the admin password (the <code>ADMIN_PASSWORD</code> environment variable).</p>
+  <p><a class="btnLink" id="googleLogin" href="/login?next=/admin">Sign in with Google</a></p>
+  <p class="muted">Your Google account must be in <code>ADMIN_EMAILS</code>. Or use the admin password (<code>ADMIN_PASSWORD</code>):</p>
   <form id="loginForm">
     <input id="password" type="password" autocomplete="current-password" placeholder="Password" />
     <button type="submit">Sign in</button>
@@ -46,21 +47,28 @@
     </details>
   </section>
 
+  <section class="card" id="settingsCard">
+    <details id="settingsBox">
+      <summary class="cardHead"><h2>Settings <span class="muted">model and voices for every user</span></h2></summary>
+      <form id="settingsForm" class="settings"></form>
+    </details>
+  </section>
+
   <section class="card">
-    <details id="usersBox">
+    <details id="usersBox" open>
       <summary class="cardHead"><h2>Users <span class="muted" id="usersCount"></span></h2></summary>
+      <p class="muted small">Click a user to see their conversations.</p>
       <div class="scroll"><table id="users"></table></div>
     </details>
   </section>
 
-  <section class="split">
-    <section class="card list">
-      <div class="cardHead"><h2>Conversations <span class="muted">last 30 days</span></h2></div>
-      <div class="scroll"><table id="sessions"></table></div>
-    </section>
-    <section class="card detail" id="detail">
-      <p class="muted empty">Pick a conversation to see every step: what was sent to the AI, what it answered, each tool call and the result it got back.</p>
-    </section>
+  <section class="card list">
+    <div class="cardHead"><h2 id="sessionsTitle">Conversations <span class="muted">last 30 days</span></h2><button type="button" class="ghost" id="allSessions" hidden>Show everyone's</button></div>
+    <div class="scroll"><table id="sessions"></table></div>
+  </section>
+
+  <section class="card detail" id="detail">
+    <p class="muted empty">Pick a conversation: on the left what was said and drawn, on the right what happened behind the scenes (every request to the AI, its raw answer, each tool call and its result).</p>
   </section>
 </main>
 

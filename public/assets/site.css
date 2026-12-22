@@ -165,3 +165,24 @@ section > h2, .sec-title { font-size: clamp(26px, 3.4vw, 36px); text-align: cent
 .idea blockquote strong { color: var(--accent); font-weight: 700; }
 .idea .sub { color: #c9d8d1; max-width: 680px; margin: 22px 0 0; font-size: 17px; }
 .steps li::before { background: var(--ink); color: var(--paper); }
+
+/* Entry animation (index.html): the two halves of the logo meet on the board green, then the page shows */
+#intro { position: fixed; inset: 0; z-index: 1000; background: var(--ink); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; cursor: pointer; transition: opacity .55s ease, visibility .55s; }
+#intro.out { opacity: 0; visibility: hidden; }
+#intro .half { fill: var(--chalk); }
+#intro .half.l { animation: lt-in-l .75s cubic-bezier(.2,.8,.2,1) both; }
+#intro .half.r { animation: lt-in-r .75s cubic-bezier(.2,.8,.2,1) both; fill: var(--accent); }
+#intro svg { animation: lt-tilt 1.2s .2s ease-out both; }
+#intro .word { color: var(--chalk); font-weight: 700; font-size: 26px; letter-spacing: .02em; animation: lt-word .6s .7s ease-out both; }
+@keyframes lt-in-l { from { transform: translate(-60px, 20px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes lt-in-r { from { transform: translate(60px, -20px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes lt-tilt { 0% { transform: rotate(-8deg) scale(.9); } 60% { transform: rotate(2deg) scale(1.04); } 100% { transform: none; } }
+@keyframes lt-word { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+html.intro-on { overflow: hidden; }
+
+/* An example question opens the tutor full screen */
+.try-frame.full { position: fixed; inset: 0; width: auto; margin: 0; translate: none; z-index: 900; background: var(--paper); padding: 52px 10px 10px; border-radius: 0; max-width: none; }
+.try-frame.full iframe { width: 100%; height: 100%; max-height: none; border-radius: 12px; }
+.try-close { position: absolute; top: 10px; left: 12px; z-index: 2; background: var(--ink); color: #fff; border: 0; border-radius: 999px; padding: 8px 14px; font: inherit; font-weight: 600; cursor: pointer; }
+.try-frame:not(.full) .try-close { display: none; }
+html.tutor-full { overflow: hidden; }

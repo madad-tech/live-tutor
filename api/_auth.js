@@ -57,7 +57,7 @@ function readCookie(request) {
   return m ? m[1] : null;
 }
 
-async function sessionUid(request) {
+export async function sessionUid(request) {
   const c = readCookie(request);
   if (!c) return null;
   const [payload, sig] = c.split(".");

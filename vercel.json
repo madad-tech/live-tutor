@@ -14,7 +14,7 @@
   "cleanUrls": true,
   "rewrites": [
     {
-      "source": "/api/:route(login|logout|me|plans|checkout|portal|account|lessons|memory|guest)",
+      "source": "/api/:route(login|logout|me|plans|checkout|portal|account|lessons|memory|guest|config)",
       "destination": "/api/router?route=:route"
     }
   ],

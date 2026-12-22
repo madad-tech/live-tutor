@@ -5,6 +5,7 @@
 import { voiceCost, recordVoice, overLimit, validSession } from "./_lib.js";
 import { requireUserOrGuest } from "./_auth.js";
 import { planOf } from "./_plans.js";
+import { getSettings, isAdminUser } from "./_settings.js";
 import { allowance, canContinue, charge, rateLimit, tooMany } from "./_usage.js";
 
 const TTS_URL = process.env.DEEPSEEK_TTS_URL || "https://api.deepseek.com/v1/tools/tts";
@@ -105,6 +106,8 @@ export async function POST(request) {
   let body;
   try { body = JSON.parse(await request.text()); } catch { return new Response("bad json", { status: 400 }); }
   const asked = typeof body?.voice === "string" ? body.voice : "";
+  // Only the voices the admin offers (admins may try any). 402 makes the app use the device voice.
+  if (!isAdminUser(user) && process.env.LT_DEV !== "1" && !(await getSettings()).voices.includes(asked)) return new Response("this voice is not offered", { status: 402 });
   const qwen = asked.startsWith("qw-") && Object.hasOwn(QWEN_VOICES, asked.slice(3));
   const v3 = asked.startsWith("el-") && Object.hasOwn(ELEVEN_VOICES, asked.slice(3));
   // Only Eleven v3 and Qwen act voice tags: the others would read them out.

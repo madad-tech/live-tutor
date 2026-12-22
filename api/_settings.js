@@ -1,0 +1,63 @@
+// Settings the admin chooses on the admin page (kept in storage as "lt:settings"): which AI model and
+// thinking level every lesson uses, the voice new users start with, and the voices users may pick.
+// Users never see model names: voices are offered by their names only (VOICE_NAMES).
+import { redis, storeKind } from "./_lib.js";
+
+// Every voice the server can speak with, by the name users see.
+export const VOICE_NAMES = {
+  browser: "Device voice (free)",
+  "qw-lingxin": "Lingxin",
+  "el-sarah": "Sarah", "el-jessica": "Jessica", "el-alice": "Alice", "el-lily": "Lily", "el-brian": "Brian", "el-will": "Will",
+  "elf-sarah": "Sarah (quick)", "elf-brian": "Brian (quick)",
+  "gpt-coral": "Coral", "gpt-nova": "Nova", "gpt-sage": "Sage", "gpt-ash": "Ash", "gpt-verse": "Verse",
+  stella: "Stella", tide: "Tide",
+};
+
+// Until the admin saves settings: the MODEL / THINKING environment variables, else DeepSeek Flash, thinking off.
+export const DEFAULTS = {
+  model: process.env.MODEL || "deepseek-flash",
+  effort: process.env.THINKING || "off",
+  defaultVoice: "browser",
+  voices: ["browser", "el-sarah", "el-brian", "qw-lingxin", "gpt-coral"],
+};
+
+let cache = null, cachedAt = 0;
+export async function getSettings() {
+  if (cache && Date.now() - cachedAt < 15_000) return cache;
+  let saved = {};
+  if (storeKind()) {
+    try { const [s] = await redis([["GET", "lt:settings"]]); saved = s ? JSON.parse(s) : {}; } catch {}
+  }
+  cache = clean({ ...DEFAULTS, ...saved });
+  cachedAt = Date.now();
+  return cache;
+}
+
+export async function saveSettings(input, models, efforts) {
+  const cur = await getSettings();
+  const next = clean({ ...cur, ...input }, models, efforts);
+  await redis([["SET", "lt:settings", JSON.stringify(next)]]);
+  cache = next; cachedAt = Date.now();
+  return next;
+}
+
+function clean(s, models, efforts) {
+  const voices = Array.isArray(s.voices) ? [...new Set(s.voices.filter((v) => Object.hasOwn(VOICE_NAMES, v)))] : DEFAULTS.voices;
+  if (!voices.includes("browser")) voices.unshift("browser"); // the free voice is always there (fallback)
+  return {
+    model: typeof s.model === "string" && (!models || models.includes(s.model)) ? s.model : DEFAULTS.model,
+    effort: typeof s.effort === "string" && (!efforts || efforts.includes(s.effort)) ? s.effort : DEFAULTS.effort,
+    voices,
+    defaultVoice: voices.includes(s.defaultVoice) ? s.defaultVoice : "browser",
+  };
+}
+
+// What the app may know: voices by name, and the default. Never the model.
+export async function publicConfig() {
+  const s = await getSettings();
+  return { voices: s.voices.map((id) => ({ id, name: VOICE_NAMES[id] })), defaultVoice: s.defaultVoice };
+}
+
+// Admins: Google accounts listed in ADMIN_EMAILS (comma-separated).
+export const adminEmails = () => (process.env.ADMIN_EMAILS || "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);
+export const isAdminUser = (user) => !!user?.email && adminEmails().includes(String(user.email).toLowerCase());

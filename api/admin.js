@@ -1,46 +1,102 @@
-// GET /api/admin — data for the admin page (public/admin.html).
-// Needs the ADMIN_PASSWORD environment variable, sent as "Authorization: Bearer <password>".
-//   ?view=overview         daily costs (30 days), latest conversations, settings
-//   ?view=session&id=...   every step of one conversation: what was sent, what the AI answered
-//   ?view=users            accounts (newest first, up to 500): email, plan, created, billing status
+// /api/admin — data and settings for the admin page (public/admin.html).
+// Who may use it: a signed-in Google account listed in ADMIN_EMAILS, or anyone sending the
+// ADMIN_PASSWORD as "Authorization: Bearer <password>" (a backup way in).
+//   GET ?view=overview         daily costs (30 days), latest conversations, settings
+//   GET ?view=session&id=...   one conversation: its owner, and every step (what was sent, what came back)
+//   GET ?view=users            accounts (newest first, up to 500), with how many conversations each had
+//   GET ?view=sessions&uid=... one user's conversations
+//   GET ?view=settings         the admin's choices (model, thinking, voices) and what can be chosen
+//   POST {settings: {...}}     save those choices
 import { adminOk, storeKind, days, sessions, sessionSteps, validSession, redis } from "./_lib.js";
+import { sessionUid, getUser } from "./_auth.js";
+import { getSettings, saveSettings, VOICE_NAMES, adminEmails, isAdminUser } from "./_settings.js";
+import { MODELS, EFFORTS, SYSTEM } from "./chat.js";
 
 async function users(limit = 500) {
   const [ids] = await redis([["SMEMBERS", "lt:users"]]);
   const list = (ids ?? []).slice(0, 5000);
-  const res = list.length ? await redis(list.map((id) => ["HGETALL", `lt:user:${id}`])) : [];
-  return res.map((flat) => { const h = {}; for (let i = 0; i + 1 < (flat?.length ?? 0); i += 2) h[flat[i]] = flat[i + 1]; return h; })
-    .filter((h) => h.id)
-    .map((h) => ({ id: h.id, email: h.email ?? "", plan: h.plan || "free", created: +h.created || 0, last: +h.last || 0, billingStatus: h.billingStatus || "", renews: +h.billingRenews || 0 }))
-    .sort((a, b) => b.created - a.created)
-    .slice(0, limit);
+  const res = list.length ? await redis(list.flatMap((id) => [["HGETALL", `lt:user:${id}`], ["ZCARD", `lt:usessions:${id}`]])) : [];
+  const out = [];
+  for (let i = 0; i < list.length; i++) {
+    const flat = res[2 * i], h = {};
+    for (let j = 0; j + 1 < (flat?.length ?? 0); j += 2) h[flat[j]] = flat[j + 1];
+    if (!h.id) continue;
+    out.push({ id: h.id, email: h.email ?? "", name: h.name ?? "", plan: h.plan || "free", created: +h.created || 0, last: +h.last || 0, conversations: +res[2 * i + 1] || 0, billingStatus: h.billingStatus || "" });
+  }
+  return out.sort((a, b) => b.created - a.created).slice(0, limit);
+}
+
+// Emails of the owners of these conversations (one round trip).
+async function withOwners(list) {
+  const uids = [...new Set(list.map((s) => s.uid).filter(Boolean))];
+  if (!uids.length) return list;
+  const res = await redis(uids.map((u) => ["HGET", `lt:user:${u}`, "email"]));
+  const email = Object.fromEntries(uids.map((u, i) => [u, res[i] ?? ""]));
+  return list.map((s) => ({ ...s, email: s.uid?.startsWith("guest_") ? "guest" : email[s.uid] ?? "" }));
 }
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 
+// true, or the reason it is refused.
+async function allowed(request) {
+  if (adminOk(request)) return true;
+  if (!process.env.ADMIN_PASSWORD && !adminEmails().length) return "Set ADMIN_EMAILS (your Google address) or ADMIN_PASSWORD in Vercel to use the admin page.";
+  if (request.headers.get("authorization")) return "Wrong password.";
+  const uid = await sessionUid(request).catch(() => null);
+  const user = uid ? await getUser(uid) : null;
+  if (!user) return "";
+  return isAdminUser(user) || `${user.email} is not an admin account.`;
+}
+const refused = (why) => json({ error: why }, 401);
+
+const settingsView = async () => ({
+  settings: await getSettings(),
+  models: Object.keys(MODELS),
+  efforts: EFFORTS,
+  voices: Object.entries(VOICE_NAMES).map(([id, name]) => ({ id, name })),
+  system: SYSTEM,
+});
+
 export async function GET(request) {
-  if (!process.env.ADMIN_PASSWORD) return json({ error: "Set the ADMIN_PASSWORD environment variable to use the admin page." }, 503);
-  if (!adminOk(request)) return json({ error: "Wrong password." }, 401);
+  const ok = await allowed(request);
+  if (ok !== true) return refused(ok);
   const url = new URL(request.url);
+  const view = url.searchParams.get("view");
   try {
-    if (url.searchParams.get("view") === "session") {
+    if (view === "session") {
       const id = validSession(url.searchParams.get("id"));
       if (!id) return json({ error: "bad id" }, 400);
-      return json({ steps: await sessionSteps(id) });
+      const [steps, [flat]] = await Promise.all([sessionSteps(id), redis([["HGETALL", `lt:session:${id}`]])]);
+      const h = {}; for (let j = 0; j + 1 < (flat?.length ?? 0); j += 2) h[flat[j]] = flat[j + 1];
+      const uid = h.uid || steps.find((s) => s.uid)?.uid || "";
+      const owner = uid.startsWith("guest_") ? { id: uid, email: "guest (landing page trial)" } : uid ? await getUser(uid) : null;
+      return json({ steps, title: h.title ?? "", owner: owner && { id: owner.id, email: owner.email ?? "", name: owner.name ?? "" } });
     }
-    if (url.searchParams.get("view") === "users") return json({ users: await users() });
+    if (view === "users") return json({ users: await users() });
+    if (view === "sessions") return json({ sessions: await withOwners(await sessions(200, url.searchParams.get("uid") || null)) });
+    if (view === "settings") return json(await settingsView());
     return json({
       store: storeKind(),
       settings: {
-        model: process.env.MODEL || "deepseek-chat",
+        ...(await getSettings()),
         dailyLimit: Number(process.env.DAILY_LIMIT_USD) || null,
-        accessCode: !!process.env.ACCESS_CODE,
         mock: process.env.MOCK === "1",
+        admins: adminEmails().length,
       },
       days: await days(30),
-      sessions: await sessions(100),
+      sessions: await withOwners(await sessions(100)),
     });
   } catch (e) {
     return json({ error: `Storage error: ${e.message}` }, 500);
   }
+}
+
+export async function POST(request) {
+  const ok = await allowed(request);
+  if (ok !== true) return refused(ok);
+  let body;
+  try { body = await request.json(); } catch { return json({ error: "bad json" }, 400); }
+  if (!storeKind()) return json({ error: "No storage: settings can't be saved." }, 503);
+  if (!body?.settings) return json({ error: "nothing to save" }, 400);
+  return json({ settings: await saveSettings(body.settings, Object.keys(MODELS), EFFORTS) });
 }

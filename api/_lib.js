@@ -108,6 +108,7 @@ function memory([cmd, key, ...a]) {
     case "HSETNX": { const h = get(() => ({})); if (a[0] in h) return 0; h[a[0]] = String(a[1]); return 1; }
     case "HGETALL": return Object.entries(get() ?? {}).flat();
     case "ZADD": { const z = get(() => new Map()); z.set(a[1], Number(a[0])); return 1; }
+    case "ZCARD": return get()?.size ?? 0;
     case "ZREVRANGE": { const all = [...(get() ?? new Map())].sort((x, y) => y[1] - x[1]); const z = all.slice(+a[0], +a[1] < 0 ? all.length + +a[1] + 1 : +a[1] + 1); return a[2] ? z.flatMap(([m, s]) => [m, String(s)]) : z.map(([m]) => m); }
     case "ZREMRANGEBYSCORE": { const z = get(); if (z) for (const [m, s] of z) if (s >= +a[0] && s <= +a[1]) z.delete(m); return 0; }
     case "SADD": { const s = get(() => new Set()); s.add(a[0]); return 1; }
@@ -159,7 +160,9 @@ export function newInput(messages) {
 export async function recordStep(session, step, country) {
   if (!storeKind() || !session) return;
   const now = Date.now(), d = today(), json = JSON.stringify(step);
-  const title = step.input.find((m) => m.role === "user" && !m.content.startsWith("["))?.content;
+  // The student's first words (the app may put "[Board size: …]" or "[About this student …]" notes first).
+  const words = (m) => (typeof m.content === "string" ? m.content.replace(/^(\s*\[[^\]]*\]\s*)+/, "").trim() : "");
+  const title = step.kind ? null : step.input.map((m) => (m.role === "user" ? words(m) : "")).find(Boolean);
   const errors = step.error ? 1 : 0;
   await redis([
     ["RPUSH", `lt:steps:${session}`, json.length > 400_000 ? JSON.stringify({ ...step, output: { ...step.output, tool_calls: [] }, note: "too large to keep" }) : json],
@@ -168,7 +171,8 @@ export async function recordStep(session, step, country) {
     ["ZREMRANGEBYSCORE", "lt:sessions", 0, now - KEEP_DAYS * DAY * 1000],
     ["HSETNX", `lt:session:${session}`, "first", now],
     ...(title ? [["HSETNX", `lt:session:${session}`, "title", title.slice(0, 200)]] : []),
-    ["HSET", `lt:session:${session}`, "last", now, ...(country ? ["country", country] : [])],
+    ["HSET", `lt:session:${session}`, "last", now, ...(country ? ["country", country] : []), ...(step.uid ? ["uid", step.uid] : [])],
+    ...(step.uid ? [["ZADD", `lt:usessions:${step.uid}`, now, session], ["EXPIRE", `lt:usessions:${step.uid}`, KEEP_DAYS * DAY]] : []),
     ["HINCRBY", `lt:session:${session}`, "steps", 1],
     ["HINCRBY", `lt:session:${session}`, "errors", errors],
     ["HINCRBYFLOAT", `lt:session:${session}`, "ai", step.cost ?? 0],
@@ -207,13 +211,13 @@ export async function days(n) {
   });
 }
 
-export async function sessions(limit = 50) {
-  const [flat] = await redis([["ZREVRANGE", "lt:sessions", 0, limit - 1]]);
+export async function sessions(limit = 50, uid = null) {
+  const [flat] = await redis([["ZREVRANGE", uid ? `lt:usessions:${uid}` : "lt:sessions", 0, limit - 1]]);
   const ids = flat ?? [];
   const res = await redis(ids.map((id) => ["HGETALL", `lt:session:${id}`]));
   return ids.map((id, i) => {
     const h = hash(res[i]);
-    return { id, title: h.title ?? "", first: +h.first || 0, last: +h.last || 0, steps: +h.steps || 0, errors: +h.errors || 0, ai: +h.ai || 0, voice: +h.voice || 0, tokens: +h.tokens || 0, country: h.country ?? "" };
+    return { id, title: h.title ?? "", first: +h.first || 0, last: +h.last || 0, steps: +h.steps || 0, errors: +h.errors || 0, ai: +h.ai || 0, voice: +h.voice || 0, tokens: +h.tokens || 0, country: h.country ?? "", uid: h.uid ?? "" };
   });
 }
 

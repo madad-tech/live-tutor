@@ -90,3 +90,35 @@ td.title { white-space: normal; max-width: 280px; }
 #usersBox > summary { cursor: pointer; margin-bottom: 0; }
 #usersBox[open] > summary { margin-bottom: 10px; }
 .top h1 { display: flex; align-items: center; gap: 8px; }
+
+/* Settings, users, the two-pane conversation */
+.settings { display: flex; flex-wrap: wrap; gap: 12px 18px; align-items: flex-end; }
+.settings label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--ink2); }
+.settings select { font: inherit; padding: 5px 8px; border: 1px solid #d8d0bd; border-radius: 8px; background: #fffdf8; color: var(--ink); }
+.settings fieldset { flex-basis: 100%; border: 1px solid var(--line); border-radius: 10px; display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.settings legend { color: var(--ink2); font-size: 13px; padding: 0 4px; }
+.settings .chk { flex-direction: row; align-items: center; gap: 6px; color: var(--ink); }
+.settings .row { flex-basis: 100%; display: flex; gap: 10px; align-items: center; }
+.settings .sys { flex-basis: 100%; }
+.settings .sys pre { white-space: pre-wrap; background: #f7f3ea; padding: 10px; border-radius: 8px; max-height: 360px; overflow: auto; font-size: 12px; }
+#settingsBox > summary { cursor: pointer; margin-bottom: 0; }
+#settingsBox[open] > summary { margin-bottom: 10px; }
+.small { font-size: 12px; margin: 0 0 6px; }
+#users tr[data-uid] { cursor: pointer; }
+#users tr[data-uid]:hover { background: #f6f8fb; }
+.btnLink { display: inline-block; background: #1f3a33; color: #fff; padding: 8px 14px; border-radius: 8px; text-decoration: none; font-weight: 600; }
+.twoPane { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 6fr); gap: 16px; align-items: start; margin-top: 10px; }
+@media (max-width: 1000px) { .twoPane { grid-template-columns: 1fr; } }
+.paneTitle { font-size: 14px; margin: 0 0 8px; }
+.convo { position: sticky; top: 60px; max-height: calc(100vh - 80px); overflow: auto; padding-right: 4px; }
+.bubble { border-radius: 12px; padding: 8px 11px; margin: 6px 0; white-space: pre-wrap; line-height: 1.45; }
+.bubble.you { background: #e4ede9; margin-left: 40px; }
+.bubble.tutor { background: #f7f3ea; margin-right: 40px; }
+.bubble .pt { display: block; color: var(--ink2); font-size: 11px; margin-top: 2px; }
+.act { color: var(--ink2); font-size: 12px; margin: 4px 2px; }
+.act button { padding: 1px 8px; font-size: 11px; margin-left: 6px; }
+.act iframe { display: block; width: 100%; aspect-ratio: 5 / 3; border: 1px solid var(--line); border-radius: 8px; background: #fff; margin-top: 6px; }
+.note { color: var(--ink2); font-size: 12px; font-style: italic; margin: 4px 2px; }
+.raw { padding: 4px 10px 8px; border-bottom: 1px solid var(--line); }
+.raw summary { cursor: pointer; color: var(--ink2); font-size: 12px; }
+.raw pre { background: #1e1e2e; color: #cdd6f4; padding: 10px; border-radius: 8px; max-height: 360px; overflow: auto; font-size: 12px; white-space: pre-wrap; word-break: break-all; margin: 6px 0; }

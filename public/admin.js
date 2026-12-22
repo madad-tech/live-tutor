@@ -12,7 +12,7 @@ let shownSteps = -1; // how many steps of it are on screen
 const openCalls = new Set(); // expanded tool calls, kept across refreshes
 
 async function get(query) {
-  const res = await fetch("/api/admin" + query, { headers: { authorization: "Bearer " + password } });
+  const res = await fetch("/api/admin" + query, { headers: password ? { authorization: "Bearer " + password } : {} });
   const data = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
   if (res.status === 401 || res.status === 503) throw Object.assign(new Error(data.error), { login: true });
   if (!res.ok) throw new Error(data.error);
@@ -32,9 +32,10 @@ $("loginForm").addEventListener("submit", (e) => {
   sessionStorage.setItem("lt-admin", password);
   load();
 });
-$("logout").addEventListener("click", () => {
+$("logout").addEventListener("click", async () => {
   password = "";
   sessionStorage.removeItem("lt-admin");
+  await fetch("/api/logout", { method: "POST" }).catch(() => {});
   showLogin();
 });
 $("refresh").addEventListener("click", () => load());
@@ -44,7 +45,7 @@ async function load() {
   try {
     data = await get("?view=overview");
   } catch (e) {
-    if (e.login) return showLogin(password ? e.message : "");
+    if (e.login) return showLogin(e.message);
     $("notice").hidden = false;
     $("notice").textContent = e.message;
     return;
@@ -55,22 +56,67 @@ async function load() {
   renderTiles(data);
   renderChart(data.days);
   renderDayTable(data.days);
-  renderSessions(data.sessions);
+  if (!userFilter) renderSessions(data.sessions);
+  else loadUserSessions();
   if (selected) loadSession(selected);
   if ($("usersBox").open) loadUsers();
+  if (!settingsLoaded) loadSettings();
 }
+
+// ---------- settings: the model and the voices, for every user ----------
+let settingsLoaded = false, systemPrompt = "";
+async function loadSettings() {
+  let d;
+  try { d = await get("?view=settings"); } catch { return; }
+  settingsLoaded = true;
+  systemPrompt = d.system ?? "";
+  const s = d.settings;
+  const opt = (v, label, sel) => `<option value="${esc(v)}"${v === sel ? " selected" : ""}>${esc(label)}</option>`;
+  $("settingsForm").innerHTML =
+    `<label>AI model <select name="model">${d.models.map((m) => opt(m, m, s.model)).join("")}</select></label>` +
+    `<label>Thinking <select name="effort">${d.efforts.map((e) => opt(e, e === "off" ? "off (fast, recommended)" : e + " (slower)", s.effort)).join("")}</select></label>` +
+    `<label>Default voice <select name="defaultVoice">${d.voices.map((v) => opt(v.id, `${v.name} · ${v.id}`, s.defaultVoice)).join("")}</select></label>` +
+    `<fieldset><legend>Voices users can pick (in the app's ⚙ settings, by name)</legend>${d.voices.map((v) => `<label class="chk"><input type="checkbox" name="voices" value="${esc(v.id)}"${s.voices.includes(v.id) ? " checked" : ""}${v.id === "browser" ? " disabled checked" : ""}> ${esc(v.name)} <span class="muted">${esc(v.id)}</span></label>`).join("")}</fieldset>` +
+    `<div class="row"><button type="submit">Save</button><span class="muted" id="settingsMsg"></span></div>` +
+    `<details class="sys"><summary class="muted">The system prompt every request starts with (${systemPrompt.length.toLocaleString()} characters)</summary><pre>${esc(systemPrompt)}</pre></details>`;
+}
+$("settingsForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  const settings = { model: f.get("model"), effort: f.get("effort"), defaultVoice: f.get("defaultVoice"), voices: ["browser", ...f.getAll("voices")] };
+  const res = await fetch("/api/admin", { method: "POST", headers: { "content-type": "application/json", ...(password ? { authorization: "Bearer " + password } : {}) }, body: JSON.stringify({ settings }) });
+  const d = await res.json().catch(() => ({}));
+  if (res.ok) await loadSettings();
+  $("settingsMsg").textContent = res.ok ? `Saved: ${d.settings.model}. New requests use it within 15 seconds.` : d.error || "Could not save.";
+});
+
+// ---------- one user's conversations ----------
+let userFilter = null; // {id, email}
+async function loadUserSessions() {
+  let d;
+  try { d = await get("?view=sessions&uid=" + encodeURIComponent(userFilter.id)); } catch (e) { return; }
+  renderSessions(d.sessions);
+}
+function showUser(u) {
+  userFilter = u;
+  $("sessionsTitle").innerHTML = u ? `Conversations of ${esc(u.email || u.id)}` : `Conversations <span class="muted">last 30 days</span>`;
+  $("allSessions").hidden = !u;
+  if (u) loadUserSessions(); else load();
+  $("sessionsTitle").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+$("allSessions").addEventListener("click", () => showUser(null));
 
 // Accounts: loaded when the "Users" box is opened (and on refresh while it is open).
 async function loadUsers() {
   let data;
   try { data = await get("?view=users"); } catch (e) { return void ($("users").innerHTML = `<tr><td class="error">${esc(e.message)}</td></tr>`); }
   const list = data.users ?? [];
-  const paid = list.filter((u) => u.plan !== "free").length;
-  $("usersCount").textContent = `${list.length} accounts · ${paid} paid`;
+  $("usersCount").textContent = `${list.length} accounts`;
   $("users").innerHTML = list.length
-    ? `<tr><th>Email</th><th>Plan</th><th>Created</th><th>Last sign-in</th><th>Billing</th></tr>` +
-      list.map((u) => `<tr><td>${esc(u.email)}</td><td>${esc(u.plan)}</td><td>${u.created ? time(u.created) : "—"}</td><td>${u.last ? time(u.last) : "—"}</td><td>${esc(u.billingStatus || "—")}${u.renews ? ` <span class="muted">until ${new Date(u.renews).toLocaleDateString()}</span>` : ""}</td></tr>`).join("")
+    ? `<tr><th>Email</th><th>Name</th><th class="num">Conversations</th><th>Created</th><th>Last sign-in</th></tr>` +
+      list.map((u) => `<tr data-uid="${esc(u.id)}" data-email="${esc(u.email)}"><td>${esc(u.email)}</td><td>${esc(u.name)}</td><td class="num">${u.conversations}</td><td>${u.created ? time(u.created) : "—"}</td><td>${u.last ? time(u.last) : "—"}</td></tr>`).join("")
     : `<tr><td class="muted">No accounts yet.</td></tr>`;
+  $("users").querySelectorAll("tr[data-uid]").forEach((tr) => tr.addEventListener("click", () => showUser({ id: tr.dataset.uid, email: tr.dataset.email })));
 }
 $("usersBox").addEventListener("toggle", () => { if ($("usersBox").open) loadUsers(); });
 
@@ -81,7 +127,7 @@ function renderStore({ store, settings }) {
   const notes = [];
   if (!store) notes.push("Nothing is being recorded: add an Upstash Redis store to this project in Vercel (Storage → Create → Upstash for Redis, then connect it to the project and redeploy). Until then, this page stays empty.");
   if (!settings.dailyLimit) notes.push("No daily spending limit: set DAILY_LIMIT_USD (for example 2) to stop the AI and the DeepSeek voice for the rest of the day once it is reached.");
-  if (!settings.accessCode) notes.push("The app has no access code: anyone with the link can use it on your DeepSeek account. Set ACCESS_CODE to require one.");
+  if (!settings.admins) notes.push("No admin Google account: set ADMIN_EMAILS (your Google address) in Vercel to open this page by signing in with Google.");
   if (settings.mock) notes.push("Mock mode is on: no real AI calls, made-up costs.");
   $("notice").hidden = !notes.length;
   $("notice").innerHTML = notes.map(esc).join("<br>");
@@ -157,35 +203,41 @@ function renderSessions(list) {
   const t = $("sessions");
   if (!list.length) return void (t.innerHTML = `<tr><td class="muted">No conversations yet.</td></tr>`);
   t.innerHTML =
-    `<tr><th>Last activity</th><th>First message</th><th class="num">Requests</th><th class="num">AI</th><th class="num">Voice</th><th></th></tr>` +
-    list.map((s) => `<tr data-id="${esc(s.id)}" class="${s.id === selected ? "sel" : ""}"><td>${time(s.last)}</td><td class="title">${esc(s.title || "—")}</td><td class="num">${s.steps}</td><td class="num">${usd(s.ai)}</td><td class="num">${usd(s.voice)}</td><td>${s.errors ? `<span class="dot" title="errors">${s.errors}</span>` : ""}${s.country ? ` <span class="muted">${esc(s.country)}</span>` : ""}</td></tr>`).join("");
+    `<tr><th>Last activity</th><th>User</th><th>First message</th><th class="num">Requests</th><th class="num">AI</th><th class="num">Voice</th><th></th></tr>` +
+    list.map((s) => `<tr data-id="${esc(s.id)}" class="${s.id === selected ? "sel" : ""}"><td>${time(s.last)}</td><td>${esc(s.email || "—")}</td><td class="title">${esc(stripNotes(s.title) || "—")}</td><td class="num">${s.steps}</td><td class="num">${usd(s.ai)}</td><td class="num">${usd(s.voice)}</td><td>${s.errors ? `<span class="dot" title="errors">${s.errors}</span>` : ""}${s.country ? ` <span class="muted">${esc(s.country)}</span>` : ""}</td></tr>`).join("");
   t.querySelectorAll("tr[data-id]").forEach((tr) => tr.addEventListener("click", () => {
     selected = tr.dataset.id;
     shownSteps = -1;
     openCalls.clear();
     t.querySelectorAll("tr").forEach((r) => r.classList.toggle("sel", r === tr));
     loadSession(selected);
+    $("detail").scrollIntoView({ behavior: "smooth", block: "start" });
   }));
 }
+// "[Board size: …]" and "[About this student …]" notes the app puts before the student's words.
+const stripNotes = (t) => String(t ?? "").replace(/^(\s*\[[^\]]*\]\s*)+/, "").trim();
+const VOICE_TAGS = /\[(excited|curious|warm|whispers|laughs|chuckles|thoughtful|encouraging|surprised|happy|playful|gentle|serious|sighs)\]\s*/gi;
 
 async function loadSession(id) {
   let data;
   try { data = await get("?view=session&id=" + encodeURIComponent(id)); } catch (e) { return void ($("detail").innerHTML = `<p class="error">${esc(e.message)}</p>`); }
   if (id !== selected || data.steps.length === shownSteps) return;
   shownSteps = data.steps.length;
-  renderDetail(data.steps);
+  renderDetail(data.steps, data);
 }
 
 // One conversation: replies (each starts with the user's words), each made of AI steps.
 // A step shows what the AI said and each tool call, with the result the browser sent back
 // (found in the next step's input). The last calls of a reply may have no result sent back.
-function renderDetail(steps) {
+function renderDetail(steps, meta = {}) {
   const results = new Map();
   for (const s of steps) for (const m of s.input ?? []) if (m.role === "tool") results.set(m.id, m.content);
   const total = steps.reduce((a, s) => a + (s.cost || 0), 0);
   shownData = steps;
-  let html = `<h2>Conversation</h2><div class="muted">${steps.length} AI requests · AI cost ${usd(total)} · started ${steps[0] ? time(steps[0].t) : ""}</div>` +
+  const who = meta.owner ? `${esc(meta.owner.email || meta.owner.id)}${meta.owner.name ? ` (${esc(meta.owner.name)})` : ""}` : "unknown user";
+  const head = `<h2>${esc(stripNotes(meta.title) || "Conversation")}</h2><div class="muted">${who} · ${steps.length} AI requests · AI cost ${usd(total)} · started ${steps[0] ? time(steps[0].t) : ""}</div>` +
     `<div class="row"><button class="ghost" data-copy="all">📋 Copy the whole log</button><button class="ghost" data-copy="json">Copy as JSON</button></div>`;
+  let html = `<h3 class="paneTitle">Behind the scenes <span class="muted">every request to the AI: what was sent, the raw answer, each tool call and its result</span></h3>`;
   steps.forEach((s, i) => {
     const user = (s.input ?? []).filter((m) => m.role === "user");
     const words = user.filter((m) => !m.content.startsWith("["));
@@ -202,7 +254,10 @@ function renderDetail(steps) {
     html += `<div class="step"><div class="stepHead"><b>Step ${i + 1}</b><span>${clock(s.t)}</span>` +
       `<span>${s.firstMs != null ? `first token ${(s.firstMs / 1000).toFixed(1)} s · ` : ""}${(s.ms / 1000).toFixed(1)} s</span>` +
       (u ? `<span>${tok(u.hit + u.miss)} in (${tok(u.hit)} cached) · ${tok(u.out)} out</span>` : "") +
-      `<span>${usd(s.cost || 0)}</span>${tags}<button class="ghost copyBtn" data-copy="${i}" title="Copy this step">📋</button></div>`;
+      `<span>${usd(s.cost || 0)}</span>${tags}<button class="ghost copyBtn" data-copy="${i}" title="Copy this step">📋</button></div>` +
+      `<details class="raw"><summary>Raw: what the AI received and returned</summary>` +
+      `<div class="muted">Received: ${s.kind === "choreo" || s.kind === "search" ? "the request" : "the messages added since the previous request (the system prompt and the earlier conversation come first)"}${s.model ? ` · model ${esc(s.model)}${s.effort && s.effort !== "off" ? ", thinking " + esc(s.effort) : ""}` : ""}</div><pre>${esc(JSON.stringify(s.input ?? [], null, 2))}</pre>` +
+      `<div class="muted">Returned</div><pre>${esc(JSON.stringify({ output: s.output, usage: s.usage, finish: s.finish, error: s.error }, null, 2))}</pre></details>`;
     if (s.output?.content) html += `<div class="said">${esc(s.output.content)}</div>`;
     // The app ends a reply on a "final" point only when every call in that message worked.
     const endedOk = (s.output?.tool_calls ?? []).some((c) => /"final"\s*:\s*true/.test(c.arguments)) &&
@@ -222,7 +277,21 @@ function renderDetail(steps) {
     if (steps[i + 1]?.input?.some((m) => m.role === "user" && !m.content.startsWith("[")) || i === steps.length - 1) html += `</div>`;
   });
   const el = $("detail");
-  el.innerHTML = html;
+  el.innerHTML = head + `<div class="twoPane"><div class="convo">${conversationPane(steps)}</div><div class="behind">${html}</div></div>`;
+  el.querySelectorAll("button[data-page]").forEach((b) => b.addEventListener("click", () => {
+    let frame = b.parentElement.querySelector("iframe");
+    if (frame) return void frame.remove();
+    frame = document.createElement("iframe");
+    frame.setAttribute("sandbox", "allow-scripts");
+    frame.srcdoc = CSP + (pagesShown.get(b.dataset.page) ?? "");
+    b.parentElement.append(frame);
+  }));
+  el.querySelectorAll(".raw pre").forEach((pre) => {
+    const b = document.createElement("button");
+    b.className = "ghost copyPre"; b.textContent = "📋 Copy";
+    b.addEventListener("click", (e) => { e.stopPropagation(); copy(pre.textContent, b); });
+    pre.before(b);
+  });
   el.querySelectorAll(".callHead").forEach((h) => h.addEventListener("click", () => {
     const call = h.parentElement;
     call.classList.toggle("open");
@@ -252,6 +321,39 @@ function renderDetail(steps) {
 }
 
 let shownData = [];
+const pagesShown = new Map();
+
+// The conversation as the student lived it: their words, what the tutor said (and pointed at),
+// the pages it drew. Choreographer and search requests are left out here (they are on the right).
+function conversationPane(steps) {
+  pagesShown.clear();
+  let out = `<h3 class="paneTitle">Conversation <span class="muted">what was said and drawn</span></h3>`;
+  steps.forEach((s, i) => {
+    if (s.kind === "choreo" || s.kind === "search") return;
+    for (const m of s.input ?? []) {
+      if (m.role !== "user" || typeof m.content !== "string") continue;
+      const words = stripNotes(m.content);
+      if (words) out += `<div class="bubble you">${esc(words)}</div>`;
+      else if (/^\[(Board|Automatic)/.test(m.content)) out += `<div class="note">${esc(m.content.slice(0, 160))}</div>`;
+    }
+    const said = (s.output?.content ?? "").replace(VOICE_TAGS, "").trim();
+    if (said) out += `<div class="bubble tutor">${esc(said)}</div>`;
+    (s.output?.tool_calls ?? []).forEach((c, j) => {
+      let a = null;
+      try { a = JSON.parse(c.arguments); } catch {}
+      if (!a) return;
+      const name = (p) => esc(String(p ?? "").replace(/\.html?$/, ""));
+      if (c.name === "point" && a.say) out += `<div class="bubble tutor">${esc(String(a.say).replace(VOICE_TAGS, ""))}<span class="pt">👉 ${esc(a.selector ?? "a region")}</span></div>`;
+      else if (c.name === "write_file") { pagesShown.set(`${i}:${j}`, a.content ?? ""); out += `<div class="act">🖼 drew the page “${name(a.path)}” <button class="ghost" data-page="${i}:${j}">Show</button></div>`; }
+      else if (c.name === "edit_file") out += `<div class="act">✎ changed “${name(a.path)}”</div>`;
+      else if (c.name === "web_search") out += `<div class="act">🔎 searched the web: ${esc(a.query ?? "")}</div>`;
+      else if (c.name === "read_page") out += `<div class="act">🌐 read ${esc(a.url ?? "")}</div>`;
+      else if (c.name === "view_file") out += `<div class="act">👁 looked at “${name(a.path)}”</div>`;
+      else if (c.name === "direct") out += `<div class="act">🎭 ${esc(a.direction ?? "")}</div>`;
+    });
+  });
+  return out;
+}
 
 async function copy(text, btn) {
   try { await navigator.clipboard.writeText(text); }
@@ -304,4 +406,4 @@ function body(name, a, raw) {
 }
 
 setInterval(() => { if ($("auto").checked && !$("app").hidden && !document.hidden) load(); }, 5000);
-if (password) load(); else showLogin();
+load(); // signed in with an admin Google account, or the saved password

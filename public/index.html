@@ -27,6 +27,26 @@
 </script>
 </head>
 <body>
+  <!-- Entry animation: the logo's two halves meet, the name appears, the page shows through. Once per visit. -->
+  <div id="intro" aria-hidden="true">
+    <svg viewBox="0 0 100 100" width="96" height="96">
+      <path class="half l" d="M12.1 33.6 L40.5 23.35 L32.6 56.1 L59.5 76.65 L30.8 87.1 L6.1 65.8 Z"/>
+      <path class="half r" d="M40.5 23.35 L69.2 12.9 L93.9 34.2 L87.9 66.4 L59.5 76.65 L67.4 43.9 Z"/>
+    </svg>
+    <div class="word">Live Tutor</div>
+  </div>
+  <script>
+    (function () {
+      var el = document.getElementById("intro");
+      var skip = sessionStorage.getItem("lt-intro") || matchMedia("(prefers-reduced-motion: reduce)").matches;
+      sessionStorage.setItem("lt-intro", "1");
+      if (skip) { el.remove(); return; }
+      document.documentElement.classList.add("intro-on");
+      var done = function () { el.classList.add("out"); document.documentElement.classList.remove("intro-on"); setTimeout(function () { el.remove(); }, 600); };
+      el.addEventListener("click", done);
+      setTimeout(done, 1700);
+    })();
+  </script>
 <a class="skip" href="#main">Skip to content</a>
 <div class="wrap">
   <nav class="nav" aria-label="Main">
@@ -59,7 +79,8 @@
         <li><button type="button" data-ask>How does a lens make an image?</button></li>
         <li><button type="button" data-ask>Inside a plant cell</button></li>
       </ul>
-      <div class="try-frame">
+      <div class="try-frame" id="tryFrame">
+        <button type="button" class="try-close" id="tryClose" hidden>✕ Back to the page</button>
         <!-- The real tutor, as a guest (a few questions per visit, counted by the server). site.js sets the src. -->
         <iframe id="tutorFrame" title="Live Tutor" allow="microphone; autoplay" data-src="/app?guest=1&amp;embed=1"></iframe>
         <figure class="shot try-shot" hidden>

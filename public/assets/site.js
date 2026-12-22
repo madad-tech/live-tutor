@@ -45,6 +45,17 @@
     if (signedIn) { frame.remove(); document.querySelector(".try-shot")?.removeAttribute("hidden"); return; }
     frame.src = frame.dataset.src;
   });
+  // An example question shows the tutor full screen; "Back to the page" or Esc returns.
+  const tryFrame = document.getElementById("tryFrame"), tryClose = document.getElementById("tryClose");
+  const openFull = (on) => {
+    if (!tryFrame) return;
+    tryFrame.classList.toggle("full", on);
+    document.documentElement.classList.toggle("tutor-full", on);
+    if (tryClose) tryClose.hidden = !on;
+    if (!on) tryBox?.scrollIntoView({ block: "start" });
+  };
+  tryClose?.addEventListener("click", () => openFull(false));
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && tryFrame?.classList.contains("full")) openFull(false); });
   // The app exposes window.ltAsk once it has loaded.
   const tutorReady = () => new Promise((resolve) => {
     const tick = (n) => (frame?.contentWindow?.ltAsk ? resolve(frame.contentWindow.ltAsk) : n > 200 ? resolve(null) : setTimeout(() => tick(n + 1), 100));
@@ -55,7 +66,7 @@
     if (!b) return;
     const q = b.textContent.trim();
     if (await me) return location.assign("/app?q=" + encodeURIComponent(q));
-    tryBox?.scrollIntoView({ behavior: "smooth", block: "start" });
+    openFull(true);
     const ask = await tutorReady();
     if (ask) ask(q);
   });

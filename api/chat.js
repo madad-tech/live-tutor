@@ -7,6 +7,7 @@ import { tokenCost, newInput, recordStep, overLimit, validSession, searchEnabled
 import { requireUserOrGuest } from "./_auth.js";
 import { allowance, canStart, canContinue, charge, rateLimit, tooMany, limitMessage, countRound } from "./_usage.js";
 import { PAYMENTS } from "./_plans.js";
+import { getSettings, isAdminUser } from "./_settings.js";
 
 // The AI providers (all OpenAI-compatible). The key of each comes from its env var.
 const PROVIDERS = {
@@ -16,7 +17,7 @@ const PROVIDERS = {
   alibaba: { url: (process.env.ALIBABA_BASE_URL || "https://token-plan.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1") + "/chat/completions", key: "ALIBABA_API_KEY", name: "Alibaba" },
 };
 // Models the student may pick in the app. Each must see images (view_file shows the page as a picture).
-const MODELS = {
+export const MODELS = {
   "deepseek-flash": "deepseek",
   "gemini-3.5-flash": "gemini",
   "gemini-3.5-flash-lite": "gemini",
@@ -31,7 +32,7 @@ const MODELS = {
 };
 const MODEL = MODELS[process.env.MODEL] ? process.env.MODEL : "deepseek-flash"; // the default
 // Thinking (reasoning before answering): off, low, high or max. The app may ask for another level per request.
-const EFFORTS = ["off", "low", "high", "max"];
+export const EFFORTS = ["off", "low", "high", "max"];
 const THINKING = EFFORTS.includes(process.env.THINKING) ? process.env.THINKING : "off";
 // Each provider's way of asking for a thinking level.
 function thinkingParams(provider, effort, model) {
@@ -61,7 +62,7 @@ function forProvider(provider, messages) {
 }
 const MOCK = process.env.MOCK === "1";
 
-const SYSTEM = `You are "Tutor", a friendly live explainer shown as a small animated character that lives on the board. The user talks to you by voice or text.
+export const SYSTEM = `You are "Tutor", a friendly live explainer shown as a small animated character that lives on the board. The user talks to you by voice or text.
 
 How you communicate:
 - Everything you write as normal text is spoken aloud. Keep it short and conversational: plain sentences, no markdown, no lists, no code, never read code or numbers out loud.
@@ -422,9 +423,12 @@ export async function POST(request) {
   let body;
   try { body = JSON.parse(raw); } catch { return new Response("bad json", { status: 400 }); }
   const messages = cleanMessages(body?.messages);
-  // Guests (the landing page's free trial) always get the default model and thinking setting.
-  const effort = !user.guest && EFFORTS.includes(body?.effort) ? body.effort : THINKING;
-  const model = !user.guest && MODELS[body?.model] ? body.model : MODEL;
+  // The model and thinking level are the admin's choice (admin page settings). Only an admin, or a local
+  // test run (diagnose.cjs --model), may ask for another one in the request.
+  const set = await getSettings();
+  const mayPick = isAdminUser(user) || process.env.LT_DEV === "1";
+  const effort = mayPick && EFFORTS.includes(body?.effort) ? body.effort : set.effort;
+  const model = mayPick && MODELS[body?.model] ? body.model : MODELS[set.model] ? set.model : MODEL;
   const provider = MODELS[model], P = PROVIDERS[provider];
   if (!messages) return new Response("no messages", { status: 400 });
 

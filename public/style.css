@@ -167,7 +167,7 @@ body.embed #monTab, body.embed #monitor { display: none !important; }
 body.embed main { padding: 8px; gap: 8px; }
 #limitBanner a[hidden] { display: none; }
 body.guest #newLesson, body.guest #lessonsBtn { display: none !important; }
-body.guest #costTotal, body.guest .msg.cost, body.guest #modelOpt { display: none !important; }
+body.guest #costTotal, body.guest .msg.cost { display: none !important; }
 
 /* In-page confirm (askSure in app.js) */
 .lt-confirm { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; background: #1f3a3366; }
@@ -184,3 +184,13 @@ body.guest #costTotal, body.guest .msg.cost, body.guest #modelOpt { display: non
 .row button, #text, #voice, #bvoice { font-family: inherit; }
 #text { border-color: #d8d0bd; background: #fffdf8; }
 #text:focus { outline: 2px solid #1f3a33; outline-offset: -1px; }
+
+/* ⚙ settings: a small panel above the composer */
+#composer { position: relative; }
+#settingsPanel { position: absolute; left: 0; right: 0; bottom: calc(100% + 8px); z-index: 30; background: #fffdf8; border: 1px solid #e3dccb; border-radius: 14px; box-shadow: 0 10px 30px #1f3a3326; padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 8px; }
+#settingsPanel[hidden] { display: none; }
+#settingsPanel .spHead { display: flex; align-items: center; justify-content: space-between; color: #1f3a33; }
+#settingsPanel .spHead button { background: none; border: 0; color: #4f665e; font-size: 15px; cursor: pointer; padding: 2px 6px; }
+#settingsPanel .spVoice { display: flex; align-items: center; gap: 8px; }
+#settingsPanel .spVoice select { flex: 1; }
+#settingsPanel .opt[hidden] { display: none; }

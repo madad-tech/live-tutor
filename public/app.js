@@ -15,10 +15,8 @@ const voiceOut = $("voiceOut");
 const bargeIn = $("bargeIn");
 const frames = [$("frameA"), $("frameB")];
 const paperEmpty = $("paperEmpty");
-const codeEl = $("code");
 const tabsEl = $("tabs");
 const activityEl = $("activity");
-const codeToggle = $("codeToggle");
 
 const MAX_STEPS = 20; // tool rounds per reply
 const WRAP_UP_AT = 12; // after this many, the AI is asked to finish
@@ -167,10 +165,6 @@ function showGuestLeft(n) {
 if (GUEST) {
   document.body.classList.add("guest");
   for (const id of ["newLesson", "lessonsBtn"]) { const el = document.getElementById(id); if (el) el.hidden = true; } // other code still wires them
-  // Browser voice only for guests.
-  for (const o of document.querySelectorAll("#voice option")) if (o.value !== "browser") { o.disabled = true; o.textContent += " (sign in)"; }
-  const vs = document.getElementById("voice");
-  if (vs.value !== "browser") { vs.value = "browser"; vs.dispatchEvent(new Event("change")); }
 }
 if (EMBED) document.body.classList.add("embed");
 // The landing page asks its example questions through this.
@@ -318,8 +312,6 @@ function showSources(t) {
 }
 
 // ---------- the paper on the board ----------
-let showCode = false;
-let codeText = "";
 let front = 0; // which of the two frames is visible
 let shownKey = null; // what the visible frame shows
 let shownSize = null; // the board size of the paper in the visible frame
@@ -330,13 +322,7 @@ let queued = null;
 // updates don't flash. While a paper is still being written its scripts stay off.
 // size: the board size the paper was made for (a live write is for the board as it is now).
 function showPaper(content, { live = false, size = live ? getWriteSize() : paperSize(boardPath) } = {}) {
-  codeText = content ?? "";
   if (content) character.setPage(live && liveWrite ? liveWrite.path : boardPath); // each page may have its own character
-  if (showCode) {
-    const atBottom = codeEl.scrollTop + codeEl.clientHeight >= codeEl.scrollHeight - 30;
-    codeEl.textContent = codeText;
-    if (live && atBottom) codeEl.scrollTop = codeEl.scrollHeight;
-  }
   if (!content) {
     frames.forEach((f) => f.classList.remove("show"));
     paperEmpty.hidden = false;
@@ -483,7 +469,7 @@ function renderTabs() {
     const b = document.createElement("button");
     b.type = "button";
     b.className = "tab" + (name === current ? " active" : "");
-    b.textContent = name + (liveWrite?.path === name ? " •" : "");
+    b.textContent = name.replace(/\.html?$/i, "") + (liveWrite?.path === name ? " •" : "");
     b.onclick = () => {
       if (liveWrite) return;
       setActive(name);
@@ -534,13 +520,6 @@ function scheduleLive() {
   }, 120);
 }
 
-codeToggle.addEventListener("click", () => {
-  showCode = !showCode;
-  $("download").title = showCode ? "Download the HTML file" : "Download as a picture";
-  codeToggle.classList.toggle("on", showCode);
-  codeEl.hidden = !showCode;
-  codeEl.textContent = codeText;
-});
 // ---------- the character ----------
 // A small figure on a layer above the board (public/character.js). Clicks pass through it. The
 // choreographer (a second model, /api/choreo) draws it at the start of each lesson, draws new versions
@@ -788,8 +767,7 @@ const recentSpeech = []; // [time, text] of what the tutor said lately, to recog
 // ones while one is playing, so they follow each other without gaps.
 const voiceSel = $("voice");
 // The browser's free voice by default; a saved choice is kept (new key: everyone starts on the browser voice once).
-voiceSel.value = localStorage.getItem("lt-voice2") || "browser";
-if (!voiceSel.value) voiceSel.value = "browser";
+voiceSel.value = "browser"; // until /api/config says which voices are offered (below)
 voiceSel.addEventListener("change", () => { localStorage.setItem("lt-voice2", voiceSel.value); noVoice.delete(voiceSel.value); });
 const noVoice = new Set(); // voices the server can't give (mock mode, no key): the browser voice is used instead
 // Browser voice settings: which system voice, speed, pitch (saved in this browser).
@@ -819,6 +797,24 @@ $("btest").addEventListener("click", () => {
   u.rate = bset.rate; u.pitch = bset.pitch;
   speechSynthesis.speak(u);
 });
+// The voices the admin offers, by name (GET /api/config); guests get the device voice only.
+fetch("/api/config").then((r) => r.ok && r.json()).then((cfg) => {
+  if (!cfg?.voices) return;
+  const saved = localStorage.getItem("lt-voice2");
+  voiceSel.replaceChildren(...cfg.voices.map((v) => {
+    const o = new Option(v.name, v.id);
+    if (GUEST && v.id !== "browser") { o.disabled = true; o.textContent += " (sign in)"; }
+    return o;
+  }));
+  const pick = GUEST ? "browser" : cfg.voices.some((v) => v.id === saved) ? saved : cfg.voices.some((v) => v.id === cfg.defaultVoice) ? cfg.defaultVoice : "browser";
+  voiceSel.value = pick;
+  showBRow();
+}).catch(() => {});
+// The ⚙ settings panel.
+const settingsPanel = $("settingsPanel");
+$("settingsBtn").addEventListener("click", (e) => { e.stopPropagation(); settingsPanel.hidden = !settingsPanel.hidden; });
+$("settingsClose").addEventListener("click", () => (settingsPanel.hidden = true));
+document.addEventListener("pointerdown", (e) => { if (!settingsPanel.hidden && !settingsPanel.contains(e.target) && e.target.id !== "settingsBtn") settingsPanel.hidden = true; });
 const showBRow = () => { $("bvoiceRow").hidden = voiceSel.value !== "browser"; };
 showBRow(); voiceSel.addEventListener("change", showBRow);
 
@@ -1233,7 +1229,7 @@ function clearPoint() {
 
 // view_file looks at the board itself when that paper is on it, so the tutor sees what the student did.
 setBoardCapture((path, content) => {
-  if (boardPath !== path || shownKey !== "final:" + content || loading || showCode) return Promise.resolve(null);
+  if (boardPath !== path || shownKey !== "final:" + content || loading) return Promise.resolve(null);
   const win = frameWindow();
   return new Promise((resolve) => {
     const id = "snap" + Math.random().toString(36).slice(2);
@@ -1394,12 +1390,9 @@ const ACTIVITY = { write_file: "Drawing", edit_file: "Editing", read_file: "Read
 
 const SILENT = "[silent]";
 
-// The AI model chosen in the side panel ("model" or "model:effort"), saved in this browser.
-const modelSel = $("model");
-modelSel.value = localStorage.getItem("lt-model") || "deepseek-flash";
-if (!modelSel.value) modelSel.value = "deepseek-flash";
-modelSel.addEventListener("change", () => localStorage.setItem("lt-model", modelSel.value));
-const modelChoice = () => { const [model, effort = "off"] = modelSel.value.split(":"); return { model, effort }; };
+// The AI model is the admin's choice (admin page). Tests and admins may set "lt-model" ("model" or
+// "model:effort") in this browser; the server ignores it for everyone else.
+const modelChoice = () => { const v = localStorage.getItem("lt-model"); if (!v) return {}; const [model, effort = "off"] = v.split(":"); return { model, effort }; };
 
 async function streamStep(t) {
   const msg = { content: "", tool_calls: [], finish: null };
@@ -1940,23 +1933,18 @@ $("memForget").addEventListener("click", async () => {
 });
 // ---------- end of lessons on the account ----------
 
-// Download the paper on the board: a picture, or the HTML file when the code view is open.
+// Download the paper on the board as a picture.
 $("download").addEventListener("click", async () => {
   const path = boardPath ?? getActive();
   const content = path && getFile(path);
   if (!content) return;
   const a = document.createElement("a");
-  if (showCode) {
-    a.href = URL.createObjectURL(new Blob([content], { type: "text/html" }));
-    a.download = path;
-  } else {
-    try {
-      a.href = await paperImage(path);
-    } catch (e) {
-      return alert("This browser couldn't make a picture of the paper: " + e.message);
-    }
-    a.download = path.replace(/\.html?$/, "") + ".png";
+  try {
+    a.href = await paperImage(path);
+  } catch (e) {
+    return alert("This browser couldn't make a picture of the paper: " + e.message);
   }
+  a.download = path.replace(/\.html?$/, "") + ".png";
   a.click();
 });
 

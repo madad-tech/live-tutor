@@ -44,8 +44,9 @@ async function run(browser, name, turns) {
   // Top page only: the papers' sandboxed frames have no localStorage (it would throw a page error there).
   if (MODEL) await p.addInitScript((m) => { if (window === window.top) localStorage.setItem("lt-model", m); }, MODEL);
   await p.goto(`http://localhost:${PORT}/app`);
-  if (!VOICE) await p.uncheck("#voiceOut");
-  else if (VOICE !== "app") await p.selectOption("#voice", VOICE);
+  // The voice options live in the ⚙ panel (hidden until opened): set them directly.
+  if (!VOICE) await p.evaluate(() => { const c = document.getElementById("voiceOut"); c.checked = false; c.dispatchEvent(new Event("change")); });
+  else if (VOICE !== "app") await p.evaluate((v) => { const s = document.getElementById("voice"); if (![...s.options].some((o) => o.value === v)) s.append(new Option(v, v)); s.value = v; s.dispatchEvent(new Event("change")); }, VOICE);
   const out = [];
   for (const [ti, q] of turns.entries()) {
     const nCost = (await p.$$(".msg.cost")).length, nTutor = (await p.$$(".msg.tutor")).length;
