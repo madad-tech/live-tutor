@@ -164,59 +164,49 @@ function startGuest() {
   return (guestTrial ??= fetch("/api/guest", { method: "POST" }).then(async (r) => {
     const j = await r.json().catch(() => ({}));
     if (!r.ok) { showLimit({ plan: "guest", upgrade: "/login?next=/app", message: j.error || "The free trial isn't available right now. Sign in with Google, it's free." }); return false; }
-    showGuestLeft(j.credits);
+    showGuestLeft(j.percentLeft ?? 100);
     return true;
   }).catch(() => false));
 }
-// Credits: what users see instead of money (1 credit = $0.0001 of AI + voice, counted by the server).
-// Shown as a stick of chalk that wears down: full length = the day's credits (or the guest's lesson).
-const fmtCredits = (n) => Math.max(0, Math.round(n)).toLocaleString("en-US");
+// What is left of the limit, in percent (users never see money or credits; the admin sets the limits
+// in US$). Shown as a small ring in the panel's corner: green, red below 20%.
 let meterShown = null;
-function setMeter(left, total, label, title) {
+function setMeter(pct, label, title) {
   const box = document.getElementById("credits");
-  if (!box || left == null || Number.isNaN(left)) return;
+  if (!box || pct == null || Number.isNaN(pct)) return;
+  pct = Math.max(0, Math.min(100, Math.round(pct)));
   box.hidden = false;
-  const frac = total > 0 ? Math.max(0, Math.min(1, left / total)) : 0;
-  box.style.setProperty("--left", (100 - frac * 100).toFixed(1));
-  box.querySelector(".crShort").textContent = left >= 10000 ? Math.round(left / 1000) + "k" : left >= 1000 ? (Math.floor(left / 100) / 10) + "k" : fmtCredits(left);
-  box.setAttribute("aria-label", `${fmtCredits(left)} ${label}`);
-  box.classList.toggle("low", frac < 0.2);
-  box.classList.toggle("empty", left <= 0);
+  box.style.setProperty("--left", String(100 - pct));
+  box.classList.toggle("low", pct < 20);
+  box.classList.toggle("empty", pct <= 0);
+  box.querySelector(".crShort").textContent = pct + "%";
+  document.getElementById("crLeft").textContent = pct + "%";
   document.getElementById("usageLine").textContent = label;
+  box.setAttribute("aria-label", `${pct}% ${label}`);
   box.title = title;
-  const num = document.getElementById("crLeft");
-  const from = meterShown ?? left;
-  // The number counts down to the new value, and the credits used float up beside it.
-  if (meterShown != null && left < meterShown) {
+  // The share used floats up beside the ring.
+  if (meterShown != null && pct < meterShown) {
     const used = box.querySelector(".crUsed");
-    used.textContent = "−" + fmtCredits(meterShown - left);
+    used.textContent = "−" + (meterShown - pct) + "%";
     used.classList.remove("go"); void used.offsetWidth; used.classList.add("go");
   }
-  meterShown = left;
-  const t0 = performance.now(), dur = 700;
-  const step = (now) => {
-    const k = Math.min(1, (now - t0) / dur), v = from + (left - from) * (1 - (1 - k) ** 3);
-    num.textContent = fmtCredits(v);
-    if (k < 1) requestAnimationFrame(step);
-  };
-  requestAnimationFrame(step);
+  meterShown = pct;
 }
-// The ring: tap to show the number (hover shows it too).
+// The ring: tap to show the text (hover shows it too).
 document.getElementById("credits")?.addEventListener("click", (e) => { e.currentTarget.classList.toggle("open"); });
 document.addEventListener("pointerdown", (e) => { const c = document.getElementById("credits"); if (c && !c.contains(e.target)) c.classList.remove("open"); });
-const GUEST_CREDITS = 200;
-function showGuestLeft(n) {
-  if (n == null || Number.isNaN(n)) return;
-  setMeter(n, GUEST_CREDITS, n > 0 ? "free credits · sign in for more every day" : "free credits · sign in (free) to keep going", "Without signing in, each visit gets credits for about one lesson. Signing in is free and gives credits every day.");
+function showGuestLeft(pct) {
+  if (pct == null || Number.isNaN(pct)) return;
+  setMeter(pct, pct > 0 ? "of your free lesson left" : "free lesson used · sign in (free) to keep going", "Without signing in, each visit allows about one lesson. Signing in is free.");
 }
-// After each request the server says how many credits were left before it.
-function showCreditsLeft(n) {
-  if (GUEST) return showGuestLeft(n);
-  if (account?.usage) showAccount({ ...account, usage: { ...account.usage, creditsLeft: n } });
+// After each request the server says what share was left before it.
+function showLeftPct(pct) {
+  if (GUEST) return showGuestLeft(pct);
+  if (account?.usage) showAccount({ ...account, usage: { ...account.usage, percentLeft: pct } });
 }
 if (GUEST) {
   document.body.classList.add("guest");
-  showGuestLeft(GUEST_CREDITS);
+  showGuestLeft(100);
   for (const id of ["newLesson", "lessonsBtn"]) { const el = document.getElementById(id); if (el) el.hidden = true; } // other code still wires them
 }
 if (EMBED) document.body.classList.add("embed");
@@ -230,11 +220,10 @@ function showAccount(j) {
   account = j;
   document.body.classList.toggle("admin", !!j.admin); // costs, tokens and the agent monitor: admins only
   const u = j.usage;
-  if (u.creditsLeft != null) {
+  if (u.percentLeft != null) {
     const when = u.period === "month" ? "this month" : "today";
-    const total = Math.max(u.creditsLeft, (u.credits || 0) + (u.welcomeCredits || 0));
-    const label = u.busy ? "free lessons are full today" : u.creditsLeft <= 0 ? `credits left · back ${u.period === "month" ? "next month" : "tomorrow"}` : `credits left ${when}`;
-    setMeter(u.busy ? 0 : u.creditsLeft, total, label, `${fmtCredits(u.credits)} credits a ${u.period === "month" ? "month" : "day"}${u.welcomeCredits > 0 ? `, plus ${fmtCredits(u.welcomeCredits)} welcome credits` : ""}. A lesson uses about 50-150. Resets ${new Date(u.resetsAt).toLocaleString()}.`);
+    const label = u.busy ? "lessons are full today" : u.percentLeft <= 0 ? `limit reached · resets ${u.period === "month" ? "next month" : "tomorrow"}` : `left ${when}`;
+    setMeter(u.busy ? 0 : u.percentLeft, label, `Your ${u.period === "month" ? "monthly" : "daily"} limit. Resets ${new Date(u.resetsAt).toLocaleString()}.`);
   }
   // Natural voices are paid: shown as "(Plus)" and disabled on the free plan.
   const paidVoices = j.plan?.voices === "all";
@@ -259,7 +248,7 @@ function showLimit(limit) {
   a.textContent = limit.plan === "guest" ? "Sign in free" : limit.plan === "free" ? "Upgrade" : "See plans";
   a.target = EMBED ? "_top" : "";
   b.hidden = false;
-  if (limit.plan === "guest") { showGuestLeft(limit.creditsLeft); return; }
+  if (limit.plan === "guest") { showGuestLeft(limit.percentLeft); return; }
   if (account) showAccount({ ...account, usage: limit });
 }
 function hideLimit() { const b = document.getElementById("limitBanner"); if (b) b.hidden = true; }
@@ -1451,8 +1440,8 @@ async function streamStep(t) {
   const msg = { content: "", tool_calls: [], finish: null };
   t.partial = msg;
   const res = await api("/api/chat", { messages: history, ...modelChoice() }, t.controller.signal);
-  const left = res.headers.get("x-credits-left");
-  if (left) showCreditsLeft(+left);
+  const left = res.headers.get("x-left-pct");
+  if (left) showLeftPct(+left);
   if (!res.ok || !res.body) throw new Error(`server said ${res.status} ${(await res.text().catch(() => "")).slice(0, 120)}`);
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
   let buf = "";

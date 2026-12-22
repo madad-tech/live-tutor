@@ -5,7 +5,7 @@
 
 import { tokenCost, newInput, recordStep, overLimit, validSession, searchEnabled } from "./_lib.js";
 import { requireUserOrGuest } from "./_auth.js";
-import { allowance, canStart, canContinue, charge, rateLimit, tooMany, limitMessage, countRound } from "./_usage.js";
+import { allowance, canStart, canContinue, charge, rateLimit, tooMany, limitMessage, countRound, publicUsage } from "./_usage.js";
 import { PAYMENTS } from "./_plans.js";
 import { getSettings, isAdminUser } from "./_settings.js";
 
@@ -459,12 +459,12 @@ export async function POST(request) {
     await record({ output: { content: say, tool_calls: [] }, error: use.busy ? "free pool full" : "allowance used up" });
     // Where the banner sends them: sign in (guests), plans (payments on), nowhere (payments off).
     const upgrade = user.guest ? "/login?next=/app" : PAYMENTS() ? "/account" : null;
-    return new Response(sse({ choices: [], lt: { limit: { ...use, upgrade, message: limitMessage(use) } } }) + sayChunk(say), { headers });
+    return new Response(sse({ choices: [], lt: { limit: { ...publicUsage(use), upgrade, message: limitMessage(use) } } }) + sayChunk(say), { headers });
   }
   // A guest's question counts once it is let through (not the automatic reactions to the board).
   if (fresh && user.guest && !isAutoTurn(messages.at(-1))) await countRound(user);
   // The app shows "N credits left" from this (before this request's cost).
-  headers["x-credits-left"] = String(use.creditsLeft ?? "");
+  headers["x-left-pct"] = String(use.percentLeft ?? "");
 
   if (MOCK) {
     const encoder = new TextEncoder();

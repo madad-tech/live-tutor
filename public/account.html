@@ -146,15 +146,12 @@ function renderUsage() {
   const use = me.usage;
   if (!use) return ($("usageCard").hidden = true);
   $("usageCard").hidden = false;
-  const money = (x) => "$" + Number(x).toFixed(2);
   const rows = [];
-  if (use.lessonsLeft != null) rows.push(["Lessons left", `about ${use.lessonsLeft}`]);
-  if (use.used != null && use.limit != null) {
-    const pct = Math.min(100, Math.round((use.used / (use.limit || 1)) * 100));
-    rows.push([use.period === "day" ? "Used today" : "Used this period", `<div class="acct-bar"><i style="width:${pct}%"></i></div><span class="muted acct-small">${pct}%</span>`]);
+  if (use.percentLeft != null) {
+    const pct = Math.max(0, Math.min(100, Math.round(use.percentLeft)));
+    rows.push([use.period === "month" ? "Left this month" : "Left today", `<div class="acct-bar"><i style="width:${pct}%"></i></div><span class="muted acct-small">${pct}%</span>`]);
   }
-  if (use.welcomeLeft != null && use.welcomeLeft > 0) rows.push(["Welcome credit", money(use.welcomeLeft) + " left"]);
-  if (use.resets) rows.push(["Resets", day(use.resets)]);
+  if (use.resetsAt) rows.push(["Resets", day(use.resetsAt)]);
   if (!rows.length) rows.push(["", `<pre class="acct-small">${esc(JSON.stringify(use, null, 1))}</pre>`]);
   $("usage").innerHTML = rows.map(([k, v]) => `<div class="acct-userow"><span>${esc(k)}</span><span>${v}</span></div>`).join("");
 }

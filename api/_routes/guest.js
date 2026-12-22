@@ -2,7 +2,8 @@
 // Each page load starts a new trial: GUEST.rounds questions, at most GUEST.trialUsd. Limits per IP
 // and for all guests together protect the budget. Returns { rounds } or 429 { error, signIn: true }.
 import { guestCookie } from "../_auth.js";
-import { GUEST, credits } from "../_plans.js";
+import { GUEST } from "../_plans.js";
+import { getSettings } from "../_settings.js";
 import { redis, storeKind, today, overLimit } from "../_lib.js";
 
 const DAY = 86400;
@@ -11,6 +12,7 @@ const refuse = (error) => Response.json({ error, signIn: true }, { status: 429 }
 
 export async function POST(request) {
   if (!storeKind()) return Response.json({ error: "the trial needs storage (Upstash Redis)" }, { status: 503 });
+  await getSettings(); // the admin's limits
   if (!GUEST.trialUsd) return refuse("The free trial is off. Sign in with Google, it's free.");
   if (await overLimit()) return refuse("The tutor is resting until tomorrow.");
   const d = today();
@@ -20,5 +22,5 @@ export async function POST(request) {
   if (GUEST.poolDailyUsd && Number(pool) >= GUEST.poolDailyUsd) return refuse("Lots of visitors are trying the tutor today, so the free trial is full. Sign in with Google, it's free.");
   const gid = crypto.randomUUID();
   await redis([["HSET", `lt:guest:${gid}`, "rounds", 0, "usd", 0, "started", Date.now()], ["EXPIRE", `lt:guest:${gid}`, DAY]]);
-  return Response.json({ rounds: GUEST.rounds, credits: credits(GUEST.trialUsd) }, { headers: { "set-cookie": await guestCookie(gid, request), "cache-control": "no-store" } });
+  return Response.json({ rounds: GUEST.rounds, percentLeft: 100 }, { headers: { "set-cookie": await guestCookie(gid, request), "cache-control": "no-store" } });
 }

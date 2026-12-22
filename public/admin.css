@@ -122,3 +122,10 @@ td.title { white-space: normal; max-width: 280px; }
 .raw { padding: 4px 10px 8px; border-bottom: 1px solid var(--line); }
 .raw summary { cursor: pointer; color: var(--ink2); font-size: 12px; }
 .raw pre { background: #1e1e2e; color: #cdd6f4; padding: 10px; border-radius: 8px; max-height: 360px; overflow: auto; font-size: 12px; white-space: pre-wrap; word-break: break-all; margin: 6px 0; }
+
+.limits label { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 6px 0; }
+.limits .usd { display: inline-flex; align-items: center; gap: 2px; font-weight: 600; }
+.limits input[type=number] { width: 84px; padding: 4px 6px; border: 1px solid var(--line, #e3dccb); border-radius: 6px; font: inherit; }
+.settings fieldset.limits { display: grid; grid-template-columns: max-content max-content 1fr; gap: 6px 12px; align-items: center; text-align: left; }
+.settings fieldset.limits legend { grid-column: 1 / -1; }
+.settings fieldset.limits label { display: contents; }

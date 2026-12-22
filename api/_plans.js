@@ -3,10 +3,9 @@
 // "lessons" is only how they are shown to people (about LESSON_USD per lesson).
 
 export const LESSON_USD = 0.01; // a typical lesson with the browser voice, for display only
-// What users see instead of money: credits. 1 credit = CREDIT_USD of measured AI + voice cost
-// ($0.30 a day = 3,000 credits; a typical lesson uses about 50-150).
-export const CREDIT_USD = Number(process.env.CREDIT_USD ?? 0.0001);
-export const credits = (usd) => Math.max(0, Math.floor(usd / CREDIT_USD + 1e-9));
+// Users never see money or credits: only the share of their limit that is left, in percent
+// (owner's choice, 2026-12-22). The limits themselves are US$ that the admin sets on the admin page.
+export const percent = (leftUsd, limitUsd) => (limitUsd > 0 ? Math.max(0, Math.min(100, Math.round((leftUsd / limitUsd) * 100))) : 0);
 
 // Payments are off unless PAYMENTS=on (owner's choice, 2026-12-19: everything free when signed in for now).
 // Off: everyone signed in is on the free plan with a fair-use daily allowance and all voices; no
@@ -14,14 +13,14 @@ export const credits = (usd) => Math.max(0, Math.floor(usd / CREDIT_USD + 1e-9))
 export const PAYMENTS = () => process.env.PAYMENTS === "on";
 const FREE_ONLY = process.env.PAYMENTS !== "on";
 
-// Visitors on the landing page can try the tutor without signing in: credits for about one lesson
+// Visitors on the landing page can try the tutor without signing in: enough for about one lesson
 // (GUEST_TRIAL_USD; a reload starts a new trial), optionally at most GUEST_ROUNDS questions (0 = no
 // count), GUEST_TRIALS_PER_IP_DAY trials per IP a day, and GUEST_POOL_DAILY_USD for all guests
 // together a day. Browser voice only.
 export const GUEST = {
   name: "Guest",
   rounds: Number(process.env.GUEST_ROUNDS ?? 0),
-  trialUsd: Number(process.env.GUEST_TRIAL_USD ?? 0.02), // 200 credits: one lesson
+  trialUsd: Number(process.env.GUEST_TRIAL_USD ?? 0.02), // about one lesson
   trialsPerIpDay: Number(process.env.GUEST_TRIALS_PER_IP_DAY ?? 10),
   poolDailyUsd: Number(process.env.GUEST_POOL_DAILY_USD ?? 1),
   voices: ["browser"],
@@ -57,7 +56,27 @@ export const PLANS = {
   },
 };
 
-// The welcome credit given once at sign-up: WELCOME_CREDIT_USD in _auth.js (default $0.10, about 10 lessons).
+// The welcome credit given once at sign-up (used before the daily limit).
+const WELCOME = { usd: Number(process.env.WELCOME_CREDIT_USD ?? 0.1) };
+export const WELCOME_CREDIT_USD = () => WELCOME.usd;
+
+// The limits the admin can change on the admin page (US$), with their defaults from above / the env.
+const FREE_POOL = { usd: Number(process.env.FREE_POOL_DAILY_USD) || 0 };
+export const freePoolDailyUsd = () => FREE_POOL.usd;
+export const LIMIT_DEFAULTS = {
+  freeDailyUsd: PLANS.free.dailyUsd,
+  welcomeUsd: WELCOME.usd,
+  guestTrialUsd: GUEST.trialUsd,
+  guestPoolDailyUsd: GUEST.poolDailyUsd,
+  freePoolDailyUsd: FREE_POOL.usd,
+};
+export function applyLimits(l) {
+  PLANS.free.dailyUsd = l.freeDailyUsd;
+  WELCOME.usd = l.welcomeUsd;
+  GUEST.trialUsd = l.guestTrialUsd;
+  GUEST.poolDailyUsd = l.guestPoolDailyUsd;
+  FREE_POOL.usd = l.freePoolDailyUsd;
+}
 
 export const planOf = (user) => (user?.guest ? GUEST : FREE_ONLY ? PLANS.free : PLANS[user?.plan] ?? PLANS.free);
 // The plan id shown to the user.

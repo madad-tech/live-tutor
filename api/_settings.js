@@ -2,6 +2,7 @@
 // thinking level every lesson uses, the voice new users start with, and the voices users may pick.
 // Users never see model names: voices are offered by their names only (VOICE_NAMES).
 import { redis, storeKind } from "./_lib.js";
+import { LIMIT_DEFAULTS, applyLimits } from "./_plans.js";
 
 // Every voice the server can speak with, by the name users see.
 export const VOICE_NAMES = {
@@ -19,6 +20,7 @@ export const DEFAULTS = {
   effort: process.env.THINKING || "off",
   defaultVoice: "browser",
   voices: ["browser", "el-sarah", "el-brian", "qw-lingxin", "gpt-coral"],
+  limits: { ...LIMIT_DEFAULTS },
 };
 
 let cache = null, cachedAt = 0;
@@ -30,6 +32,7 @@ export async function getSettings() {
   }
   cache = clean({ ...DEFAULTS, ...saved });
   cachedAt = Date.now();
+  applyLimits(cache.limits);
   return cache;
 }
 
@@ -38,6 +41,7 @@ export async function saveSettings(input, models, efforts) {
   const next = clean({ ...cur, ...input }, models, efforts);
   await redis([["SET", "lt:settings", JSON.stringify(next)]]);
   cache = next; cachedAt = Date.now();
+  applyLimits(next.limits);
   return next;
 }
 
@@ -49,7 +53,18 @@ function clean(s, models, efforts) {
     effort: typeof s.effort === "string" && (!efforts || efforts.includes(s.effort)) ? s.effort : DEFAULTS.effort,
     voices,
     defaultVoice: voices.includes(s.defaultVoice) ? s.defaultVoice : "browser",
+    limits: cleanLimits(s.limits),
   };
+}
+
+// Limits in US$ (0 = none for the pools; 0 for a trial turns it off). At most $100 each.
+function cleanLimits(l) {
+  const out = {};
+  for (const [k, d] of Object.entries(LIMIT_DEFAULTS)) {
+    const v = Number(l?.[k]);
+    out[k] = Number.isFinite(v) && v >= 0 && v <= 100 ? Math.round(v * 10000) / 10000 : d;
+  }
+  return out;
 }
 
 // What the app may know: voices by name, and the default. Never the model.

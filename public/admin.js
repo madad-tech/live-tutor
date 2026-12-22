@@ -65,6 +65,18 @@ async function load() {
 
 // ---------- settings: the model and the voices, for every user ----------
 let settingsLoaded = false, systemPrompt = "";
+// Limits in US$ of measured cost (users only see the share left, in percent). A lesson costs about $0.003-0.015.
+const LIMITS = [
+  ["freeDailyUsd", "Per signed-in user, per day", "resets at 00:00 UTC"],
+  ["welcomeUsd", "Welcome bonus for a new account", "once, used before the daily limit"],
+  ["guestTrialUsd", "Per visitor without an account", "per page load; 0 turns the trial off"],
+  ["guestPoolDailyUsd", "All visitors together, per day", "0 = no cap"],
+  ["freePoolDailyUsd", "All signed-in users together, per day", "0 = no cap"],
+];
+const limitFields = (l) =>
+  `<fieldset class="limits"><legend>Limits (US$ of AI + voice cost; users see only the % left)</legend>` +
+  LIMITS.map(([k, label, note]) => `<label>${esc(label)} <span class="usd">$<input type="number" name="lim_${k}" min="0" max="100" step="0.01" value="${esc(l[k] ?? 0)}"></span> <span class="muted">${esc(note)}${k !== "guestPoolDailyUsd" && k !== "freePoolDailyUsd" && l[k] > 0 ? ` · about ${Math.max(1, Math.round(l[k] / 0.01))} lesson${l[k] >= 0.015 ? "s" : ""}` : ""}</span></label>`).join("") +
+  `</fieldset>`;
 async function loadSettings() {
   let d;
   try { d = await get("?view=settings"); } catch { return; }
@@ -77,17 +89,19 @@ async function loadSettings() {
     `<label>Thinking <select name="effort">${d.efforts.map((e) => opt(e, e === "off" ? "off (fast, recommended)" : e + " (slower)", s.effort)).join("")}</select></label>` +
     `<label>Default voice <select name="defaultVoice">${d.voices.map((v) => opt(v.id, `${v.name} · ${v.id}`, s.defaultVoice)).join("")}</select></label>` +
     `<fieldset><legend>Voices users can pick (in the app's ⚙ settings, by name)</legend>${d.voices.map((v) => `<label class="chk"><input type="checkbox" name="voices" value="${esc(v.id)}"${s.voices.includes(v.id) ? " checked" : ""}${v.id === "browser" ? " disabled checked" : ""}> ${esc(v.name)} <span class="muted">${esc(v.id)}</span></label>`).join("")}</fieldset>` +
+    limitFields(s.limits || {}) +
     `<div class="row"><button type="submit">Save</button><span class="muted" id="settingsMsg"></span></div>` +
     `<details class="sys"><summary class="muted">The system prompt every request starts with (${systemPrompt.length.toLocaleString()} characters)</summary><pre>${esc(systemPrompt)}</pre></details>`;
 }
 $("settingsForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const f = new FormData(e.target);
-  const settings = { model: f.get("model"), effort: f.get("effort"), defaultVoice: f.get("defaultVoice"), voices: ["browser", ...f.getAll("voices")] };
+  const limits = Object.fromEntries(LIMITS.map(([k]) => [k, Number(f.get("lim_" + k))]));
+  const settings = { model: f.get("model"), effort: f.get("effort"), defaultVoice: f.get("defaultVoice"), voices: ["browser", ...f.getAll("voices")], limits };
   const res = await fetch("/api/admin", { method: "POST", headers: { "content-type": "application/json", ...(password ? { authorization: "Bearer " + password } : {}) }, body: JSON.stringify({ settings }) });
   const d = await res.json().catch(() => ({}));
   if (res.ok) await loadSettings();
-  $("settingsMsg").textContent = res.ok ? `Saved: ${d.settings.model}. New requests use it within 15 seconds.` : d.error || "Could not save.";
+  $("settingsMsg").textContent = res.ok ? `Saved. New requests use these settings within 15 seconds.` : d.error || "Could not save.";
 });
 
 // ---------- one user's conversations ----------

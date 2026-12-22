@@ -18,14 +18,15 @@
 //   lt:user:<uid> welcomeLeft     the welcome credit left (US$)
 
 import { redis, storeKind, today } from "./_lib.js";
-import { planOf, planIdOf, LESSON_USD, PAYMENTS, GUEST, credits } from "./_plans.js";
+import { planOf, planIdOf, LESSON_USD, PAYMENTS, GUEST, percent, freePoolDailyUsd } from "./_plans.js";
+import { getSettings } from "./_settings.js";
 
 const DAY = 86400;
 const num = (v) => Number(v) || 0;
 const round = (x) => Math.round(x * 1e6) / 1e6;
 
 export const OVERDRAFT_USD = () => Number(process.env.OVERDRAFT_USD ?? 0.03);
-const freePoolCap = () => Number(process.env.FREE_POOL_DAILY_USD) || 0;
+const freePoolCap = () => freePoolDailyUsd();
 
 function addMonth(ms) {
   const d = new Date(ms);
@@ -65,7 +66,7 @@ async function guestAllowance(user) {
   const busy = GUEST.poolDailyUsd > 0 && num(pool) >= GUEST.poolDailyUsd;
   const roundsLeft = GUEST.rounds ? Math.max(0, GUEST.rounds - rounds) : null;
   const leftUsd = round(GUEST.trialUsd - usedUsd);
-  return { plan: "guest", period: "trial", rounds: GUEST.rounds, roundsLeft, limitUsd: GUEST.trialUsd, usedUsd: round(usedUsd), welcomeLeft: 0, leftUsd, lessonsLeft: busy || leftUsd <= 0 ? 0 : 1, credits: credits(GUEST.trialUsd), creditsLeft: busy ? 0 : credits(leftUsd), resetsAt: 0, busy };
+  return { plan: "guest", period: "trial", rounds: GUEST.rounds, roundsLeft, limitUsd: GUEST.trialUsd, usedUsd: round(usedUsd), welcomeLeft: 0, leftUsd, lessonsLeft: busy || leftUsd <= 0 ? 0 : 1, percentLeft: busy ? 0 : percent(leftUsd, GUEST.trialUsd), resetsAt: 0, busy };
 }
 
 // A guest's new question: counted when it is let through.
@@ -75,12 +76,13 @@ export async function countRound(user) {
 
 // What the user has left. busy: the free pool is spent for today (free users wait for tomorrow).
 export async function allowance(user) {
+  await getSettings(); // the admin's limits (cached 15 s)
   if (user?.guest) return guestAllowance(user);
   const p = periodOf(user);
   const planId = planIdOf(user);
   if (!storeKind() || user?.nostore) {
     // No storage: nothing can be counted, so nothing is limited (local tests without a store).
-    return { plan: planId, period: p.period, limitUsd: p.limitUsd, usedUsd: 0, welcomeLeft: 0, leftUsd: p.limitUsd, lessonsLeft: Math.floor(p.limitUsd / LESSON_USD), credits: credits(p.limitUsd), creditsLeft: credits(p.limitUsd), resetsAt: p.resetsAt, busy: false, counted: false };
+    return { plan: planId, period: p.period, limitUsd: p.limitUsd, usedUsd: 0, welcomeLeft: 0, leftUsd: p.limitUsd, lessonsLeft: Math.floor(p.limitUsd / LESSON_USD), percentLeft: 100, resetsAt: p.resetsAt, busy: false, counted: false };
   }
   const cmds = [["GET", p.key], ["HGET", `lt:user:${user.id}`, "welcomeLeft"]];
   if (isFree(user) && freePoolCap()) cmds.push(["GET", `lt:freepool:${today()}`]);
@@ -96,13 +98,15 @@ export async function allowance(user) {
     welcomeLeft: round(welcomeLeft),
     leftUsd,
     lessonsLeft: busy ? 0 : Math.max(0, Math.floor(leftUsd / LESSON_USD + 1e-9)),
-    credits: credits(p.limitUsd),
-    creditsLeft: busy ? 0 : credits(leftUsd),
-    welcomeCredits: credits(welcomeLeft),
+    // The welcome credit is used first, so the share stays at 100% until it is gone.
+    percentLeft: busy ? 0 : percent(leftUsd, p.limitUsd),
     resetsAt: p.resetsAt,
     busy,
   };
 }
+
+// What the browser may see: the share left, never money (owner's choice, 2026-12-22).
+export const publicUsage = (a) => ({ plan: a.plan, period: a.period, percentLeft: a.percentLeft, resetsAt: a.resetsAt, busy: a.busy, roundsLeft: a.roundsLeft ?? null });
 
 // A new lesson or question may start.
 export const canStart = (a) => !a.busy && a.leftUsd > 0 && (a.plan !== "guest" || a.roundsLeft == null || a.roundsLeft > 0);
@@ -150,12 +154,12 @@ export function limitMessage(a) {
   if (a.plan === "guest") {
     return a.busy
       ? "Lots of visitors are trying the tutor today, so the free trial is full for now. Sign in with Google, it's free, to keep learning."
-      : "That was your free lesson. Sign in with Google, it's free, to get credits every day and save your lessons.";
+      : "That was your free lesson. Sign in with Google, it's free, to keep learning every day and save your lessons.";
   }
   if (!PAYMENTS()) {
     return a.busy
       ? "So many students are learning today that the free lessons are full for now. Please come back tomorrow."
-      : "You've used today's credits. They come back tomorrow.";
+      : "You've reached today's limit. It resets tomorrow.";
   }
   if (a.busy) return "So many students are learning today that the free lessons are full for now. Please come back tomorrow, or upgrade to keep going today.";
   if (a.period === "month") {

@@ -8,6 +8,8 @@
 //   AUTH=off           no sign-in at all: everyone is the user "dev_local" (local tests only)
 
 import { redis, storeKind, today } from "./_lib.js";
+import { WELCOME_CREDIT_USD } from "./_plans.js";
+import { getSettings } from "./_settings.js";
 
 const COOKIE = "lt_s";
 const SESSION_DAYS = 30;
@@ -106,7 +108,7 @@ export async function verifyGoogleToken(token) {
 
 const hashOf = (flat) => { const o = {}; for (let i = 0; i + 1 < (flat?.length ?? 0); i += 2) o[flat[i]] = flat[i + 1]; return o; };
 
-export const WELCOME_CREDIT_USD = () => Number(process.env.WELCOME_CREDIT_USD ?? 0.1);
+export { WELCOME_CREDIT_USD } from "./_plans.js";
 
 export async function getUser(uid) {
   if (!uid) return null;
@@ -120,6 +122,7 @@ export async function getUser(uid) {
 // Creates the user on first sign-in (with the welcome credit), updates the profile after.
 export async function upsertUser({ uid, email, name = "", picture = "" }) {
   const now = Date.now();
+  await getSettings(); // the admin's welcome credit
   await redis([
     ["HSETNX", `lt:user:${uid}`, "created", now],
     ["HSETNX", `lt:user:${uid}`, "plan", "free"],
