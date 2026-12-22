@@ -40,16 +40,25 @@ let liveWrite = null; // { path, content } while a file is being written
 
 function setState(state, label) {
   avatarBox.dataset.state = state;
-  statusEl.textContent = label ?? { idle: "Ready", listening: "Listening…", thinking: "Thinking…", speaking: "Explaining…" }[state];
+  statusEl.textContent = label ?? { idle: "Ready", listening: "Listening…", thinking: "Thinking…", speaking: "Talking…" }[state];
+}
+// One plain word for what the tutor is doing (never a file name, tool or edit detail).
+function statusWord(activity) {
+  const a = String(activity ?? "");
+  if (/^(Drawing|Editing)/.test(a)) return "Drawing…";
+  if (/^Searching|^Reading a web/.test(a)) return "Searching…";
+  if (/^(Reading|Looking)/.test(a)) return "Looking…";
+  if (/^Explaining/.test(a)) return "Talking…";
+  return "Thinking…";
 }
 function updateStatus() {
   character.mood(chMood());
-  activityEl.textContent = turn?.activity ?? "";
+  activityEl.textContent = ""; // the status says it in one word; no file names or tool details
   if (paused) return setState("idle", "Paused");
   if (replay) return setState("speaking", "Replaying…");
   if (speaking || (speechBusy && !turn?.activity)) return setState("speaking");
   if (!turn) return setState(micOn ? "listening" : "idle");
-  setState("thinking", turn.activity ? turn.activity + "…" : "Thinking…");
+  setState("thinking", statusWord(turn.activity));
 }
 
 // ---------- chat log ----------
