@@ -1,9 +1,9 @@
 /* Shared look for the landing, sign-in, account and legal pages (the app itself uses style.css).
-   Visual identity "Chalk & Paper": chalkboard green ink, warm paper, chalk, a yellow accent; DM Sans. */
-@import url("https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&display=swap");
+   Visual identity "Chalk & Paper": chalkboard green ink, warm paper, chalk, a yellow accent; Nunito. */
+@import url("https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800&display=swap");
 :root { --ink: #1f3a33; --ink-2: #0f221d; --paper: #f7f3ea; --card: #fffdf8; --chalk: #eef3ef; --accent: #f2c94c; --muted: #4f665e; --line: #e3dccb; }
 * { box-sizing: border-box; }
-html, body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.55 "DM Sans", system-ui, -apple-system, "Segoe UI", sans-serif; }
+html, body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.55 "Nunito", system-ui, -apple-system, "Segoe UI", sans-serif; }
 a { color: var(--ink); }
 .wrap { max-width: 1040px; margin: 0 auto; padding: 0 20px; }
 .nav { display: flex; align-items: center; gap: 18px; padding: 18px 0; }

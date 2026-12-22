@@ -1,6 +1,6 @@
 * { box-sizing: border-box; }
 :root { --ink: #1f3a33; --ink2: #666; --line: #e5e8ef; --bg: #f7f3ea; --card: #fff; --ai: #257de0; --voice: #f47230; --err: #c62828; --ok: #2e7d32; }
-html, body { margin: 0; font-family: "DM Sans", system-ui, sans-serif; background: var(--bg); color: var(--ink); font-size: 14px; }
+html, body { margin: 0; font-family: "Nunito", system-ui, sans-serif; background: var(--bg); color: var(--ink); font-size: 14px; }
 button { font: inherit; border: 0; background: #1f3a33; color: #fff; padding: 6px 12px; border-radius: 8px; cursor: pointer; }
 button.ghost { background: #efe9dc; color: var(--ink); }
 code, pre { font-family: ui-monospace, Menlo, Consolas, monospace; }
