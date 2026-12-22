@@ -168,7 +168,9 @@ function setMeter(left, total, label, title) {
   if (!box || left == null || Number.isNaN(left)) return;
   box.hidden = false;
   const frac = total > 0 ? Math.max(0, Math.min(1, left / total)) : 0;
-  box.style.setProperty("--fill", (frac * 100).toFixed(1) + "%");
+  box.style.setProperty("--left", (100 - frac * 100).toFixed(1));
+  box.querySelector(".crShort").textContent = left >= 10000 ? Math.round(left / 1000) + "k" : left >= 1000 ? (Math.floor(left / 100) / 10) + "k" : fmtCredits(left);
+  box.setAttribute("aria-label", `${fmtCredits(left)} ${label}`);
   box.classList.toggle("low", frac < 0.2);
   box.classList.toggle("empty", left <= 0);
   document.getElementById("usageLine").textContent = label;
@@ -190,6 +192,9 @@ function setMeter(left, total, label, title) {
   };
   requestAnimationFrame(step);
 }
+// The ring: tap to show the number (hover shows it too).
+document.getElementById("credits")?.addEventListener("click", (e) => { e.currentTarget.classList.toggle("open"); });
+document.addEventListener("pointerdown", (e) => { const c = document.getElementById("credits"); if (c && !c.contains(e.target)) c.classList.remove("open"); });
 const GUEST_CREDITS = 200;
 function showGuestLeft(n) {
   if (n == null || Number.isNaN(n)) return;

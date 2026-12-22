@@ -57,7 +57,11 @@
   </section>
 
   <aside id="side">
-    <div id="avatarBox" data-state="idle"><img id="brandMark" src="logo.svg" alt="" width="26" height="26" /><span id="brandName">Live Tutor</span><span id="stateDot"></span><div id="status">Ready</div></div>
+    <div id="avatarBox" data-state="idle"><img id="brandMark" src="logo.svg" alt="" width="26" height="26" /><span id="brandName">Live Tutor</span><span id="stateDot"></span><div id="status">Ready</div><button type="button" id="credits" hidden aria-label="Credits left">
+      <svg class="crRing" viewBox="0 0 36 36" aria-hidden="true"><circle class="crBg" cx="18" cy="18" r="15"/><circle class="crArc" cx="18" cy="18" r="15" pathLength="100"/></svg>
+      <span class="crShort" aria-hidden="true"></span><span class="crUsed" aria-hidden="true"></span>
+      <span class="crPop" role="status"><b id="crLeft">0</b> <span id="usageLine"></span></span>
+    </button></div>
 
     <div id="limitBanner" hidden role="alert"><span class="msg"></span> <a href="/account">Upgrade</a></div>
     <div id="log"></div>
@@ -85,10 +89,6 @@
         </div>
         <label class="opt"><input type="checkbox" id="bargeIn" checked /> Talking interrupts the tutor</label>
         <label class="opt" hidden><input type="checkbox" id="watch" /> The tutor reacts to what I do on the board</label>
-      </div>
-      <div id="credits" hidden>
-        <div class="crTrack" aria-hidden="true"><div class="crFill"><span class="crTip"></span></div></div>
-        <div class="crText"><b id="crLeft">0</b> <span id="usageLine"></span><span class="crUsed" aria-hidden="true"></span></div>
       </div>
       <div id="costTotal" hidden></div>
     </form>
