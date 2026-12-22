@@ -149,8 +149,10 @@ section > h2, .sec-title { font-size: clamp(26px, 3.4vw, 36px); text-align: cent
 .chips button { font: inherit; font-size: 15px; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; cursor: pointer; }
 .chips button:hover { border-color: var(--ink); background: var(--chalk); }
 .chips button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-.try-frame { margin: 18px auto 0; max-width: 1180px; border-radius: 16px; overflow: hidden; box-shadow: 0 10px 40px #1f3a3326; border: 1px solid var(--line); background: #efe9dc; }
-.try-frame iframe { display: block; width: 100%; height: min(720px, 82vh); border: 0; }
+/* Wider than the text column: the tutor gets most of the screen. */
+.try-frame { width: min(1440px, calc(100vw - 40px)); margin: 18px 0 0 50%; translate: -50% 0; border-radius: 16px; overflow: hidden; box-shadow: 0 10px 40px #1f3a3326; border: 1px solid var(--line); background: #efe9dc; }
+.try-frame iframe { display: block; width: 100%; height: min(900px, 86vh); border: 0; }
+.try-frame .try-shot { max-width: 1040px; margin: 0 auto; }
 .try-frame .try-shot { margin: 0; }
 @media (max-width: 700px) { .try-frame iframe { height: 88vh; } .chips button { font-size: 14px; } }
 
