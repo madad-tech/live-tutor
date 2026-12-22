@@ -22,6 +22,12 @@ An always-on AI tutor (a small character on the board) you talk to or type to. I
 - The site pages (landing, login, account, legal, 404) use the same identity through the variables at the top of `public/assets/site.css`; `assets/og.png` is the share image (rendered from HTML with Playwright).
 - Marketing voice (owner's doc "The idea: bridging people and AI"): for **anyone**, not only students; the idea first ("AI that understands you, so you can understand anything"; people had to learn their tools' language, AI can learn ours); simple; **no human faces** in promotion. The landing has an "idea" band with that philosophy.
 
+## No interaction for now (owner's choice, 2026-12-22)
+
+- Papers are pictures to look at: the system prompt says no sliders, buttons, inputs, answer boxes, drag or click handlers (animations fine), and lessons end with a question to answer out loud. The "board is shared" prompt section was removed.
+- app.js `INTERACTION = false`: events from papers are ignored and the "tutor reacts" option is hidden. The shared-board code, LIB and page checks are kept, to bring it back later (restore the prompt section from git history).
+- Measured (3 real lessons: parabola a/c, demand drop, Pythagoras): 0 controls on the pages, $0.0035-0.0094, 21-55 s.
+
 ## Architecture
 
 - `public/app.js`: the agent loop runs **in the browser**. Streams each step from `/api/chat`, runs tool calls **as soon as each call's arguments are complete** (while the model keeps writing), sends results back, at most 20 steps per reply (wrap-up note at 12). Speech queue (independent of the turn), barge-in, echo detection, pointing queue, board display, compaction, saving, cost display, shared-board reactions.

@@ -1250,8 +1250,12 @@ setBoardCapture((path, content) => {
 // in the chat and sent to the tutor with the next message. If the student stays quiet, the tutor
 // reacts on its own: right after an answer or a click, or once the student pauses after moving
 // things. It never cuts itself off for that: it waits until it has finished talking.
+// Interaction is off for now (owner's choice, 2026-12-22): papers are pictures to look at, the prompt asks
+// for no controls, and anything the student does on a page is ignored. Set true to bring it back.
+const INTERACTION = false;
 const watchEl = $("watch");
-watchEl.checked = localStorage.getItem("lt-watch") !== "0";
+watchEl.checked = INTERACTION && localStorage.getItem("lt-watch") !== "0";
+if (!INTERACTION) watchEl.closest("label").style.display = "none";
 watchEl.addEventListener("change", () => { localStorage.setItem("lt-watch", watchEl.checked ? "1" : "0"); if (watchEl.checked) scheduleReaction(); });
 const studentEvents = []; // actions not yet sent to the tutor
 let reactTimer = null;
@@ -1299,7 +1303,7 @@ function onStudentEvent(raw) {
 }
 
 addEventListener("message", (e) => {
-  if (e.data?.type === "lt-event" && e.source === frameWindow() && !loading) { onStudentEvent(e.data.event); if (e.data.event?.type === "drag") refreshBoxes(); }
+  if (INTERACTION && e.data?.type === "lt-event" && e.source === frameWindow() && !loading) { onStudentEvent(e.data.event); if (e.data.event?.type === "drag") refreshBoxes(); }
   // The student is dragging or sliding there: the character keeps clear.
   if (e.data?.type === "lt-busy" && e.source === frameWindow() && Number.isFinite(e.data.x)) character.avoid(e.data.x, e.data.y);
   // A script error on the board (e.g. when the student used a slider): the tutor hears about it with the next
@@ -1674,7 +1678,7 @@ function saveLesson() {
   scheduleAccountSave();
 }
 
-const GREETING = "Hi! Ask me anything — talk with the 🎤 or type. I'll explain and draw on the board while you watch, and you can play with what I draw: drag it, change it, answer on it, and I'll see what you do. Interrupt me whenever you like.";
+const GREETING = "Hi! Ask me anything — talk with the 🎤 or type. I'll explain and draw on the board while you watch. Interrupt me whenever you like.";
 // Puts a saved lesson on the board, after a reload or when opened from My lessons (after clearLesson).
 function restoreLesson(saved) {
   if (!saved?.history?.length) {
