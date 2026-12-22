@@ -26,7 +26,7 @@ An always-on AI tutor (a small character on the board) you talk to or type to. I
 
 - `/admin` opens for a signed-in Google account in `ADMIN_EMAILS` (the owner sets it in Vercel; never commit the address) or with `ADMIN_PASSWORD`. Sections: costs, settings (model, thinking, default voice, offered voices, the system prompt to read), users (click → their conversations, `lt:usessions:<uid>`), conversation detail in two panes: the conversation as lived (left) and the raw steps (right: input messages, raw output, tool calls with results).
 - Conversations record their owner (`uid` on `lt:session:<id>`); the title is the student's first words after the `[Board size…]`/`[About this student…]` notes.
-- The tutor app: no code view (`</>` removed; download is a picture only), page tabs without ".html", voice options in the ⚙ panel.
+- The tutor app: no code view (`</>` removed; download is a picture only), page tabs without ".html", voice options in the settings panel. Icons: one line set (SVG sprite `#i-*` at the top of app.html, `.ic` in style.css: 2px round strokes in the board green), no emoji buttons.
 - Landing: an entry animation (logo halves meet, once per browser session, skipped with reduced motion); an example question opens the tutor full screen ("Back to the page" or Esc).
 
 ## No interaction for now (owner's choice, 2026-12-22)

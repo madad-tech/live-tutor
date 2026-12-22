@@ -1149,7 +1149,8 @@ function updatePlayer() {
   $("pPos").textContent = n ? `scene ${Math.min(at + 1, n)} / ${n}` : "";
   $("pBack").disabled = !n || (replay ? replay.i <= 0 : false);
   $("pFwd").disabled = !replay && !currentLive;
-  $("pPlay").textContent = paused ? "▶" : "⏸";
+  $("pPlay").querySelector("use")?.setAttribute("href", paused ? "#i-play" : "#i-pause");
+  $("pPlay").title = paused ? "Play" : "Pause";
   $("pPlay").title = paused ? "Play" : "Pause";
   $("pPlay").disabled = !n && !speechPending();
   $("pLive").hidden = !replay;
@@ -1710,7 +1711,7 @@ function saveLesson() {
   scheduleAccountSave();
 }
 
-const GREETING = "Hi! Ask me anything — talk with the 🎤 or type. I'll explain and draw on the board while you watch. Interrupt me whenever you like.";
+const GREETING = "Hi! Ask me anything — talk with the mic or type. I'll explain and draw on the board while you watch. Interrupt me whenever you like.";
 // Puts a saved lesson on the board, after a reload or when opened from My lessons (after clearLesson).
 function restoreLesson(saved) {
   if (!saved?.history?.length) {
@@ -1747,7 +1748,7 @@ function clearLesson() {
 }
 
 $("newLesson").addEventListener("click", async () => {
-  if (history.length && !(await askSure("Start a new lesson? This one stays in My lessons (📚).", "New lesson"))) return;
+  if (history.length && !(await askSure("Start a new lesson? This one stays in My lessons.", "New lesson"))) return;
   interrupt();
   await endLesson(); // saved to the account, and the tutor's notes about the student updated
   clearLesson();

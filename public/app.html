@@ -13,13 +13,29 @@
 <link rel="stylesheet" href="style.css" />
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></symbol>
+    <symbol id="i-hand" viewBox="0 0 24 24"><path d="M8 13V6.5a1.5 1.5 0 0 1 3 0V11M11 11V4.5a1.5 1.5 0 0 1 3 0V11M14 11V6a1.5 1.5 0 0 1 3 0v6M17 9.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1.2a6 6 0 0 1-4.6-2.2l-3.4-4.2a1.5 1.5 0 0 1 2.3-1.9L8 14.5"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 7a4 4 0 0 0-4-2H3v14h5a4 4 0 0 1 4 2 4 4 0 0 1 4-2h5V5h-5a4 4 0 0 0-4 2zM12 7v14"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19h14"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M6 5v14M18 6l-8.5 6L18 18z"/></symbol>
+    <symbol id="i-fwd" viewBox="0 0 24 24"><path d="M18 5v14M6 6l8.5 6L6 18z"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M9 5.5v13M15 5.5v13"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="2"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  </defs>
+</svg>
 <main>
   <section id="boardWrap">
     <header id="paperBar">
       <div id="tabs"></div>
       <span id="activity"></span>
-      <button type="button" id="lessonsBtn" class="barBtn" title="My lessons, and what the tutor remembers">📚</button>
-      <button type="button" id="download" class="barBtn" title="Download as a picture">⬇</button>
+      <button type="button" id="lessonsBtn" class="barBtn" title="My lessons, and what the tutor remembers" aria-label="My lessons"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg></button>
+      <button type="button" id="download" class="barBtn" title="Download as a picture" aria-label="Download as a picture"><svg class="ic" aria-hidden="true"><use href="#i-download"/></svg></button>
     </header>
     <div id="paperArea">
       <iframe id="frameA" class="paper" title="Paper" sandbox=""></iframe>
@@ -30,10 +46,10 @@
     <footer id="player">
       <div id="subtitle" aria-live="polite"></div>
       <div id="controls">
-        <button type="button" id="pBack" title="Previous scene">⏮</button>
-        <button type="button" id="pPlay" title="Pause">⏸</button>
-        <button type="button" id="pStop" title="Stop (the tutor stops talking and working)">⏹</button>
-        <button type="button" id="pFwd" title="Next scene">⏭</button>
+        <button type="button" id="pBack" title="Previous scene" aria-label="Previous scene"><svg class="ic" aria-hidden="true"><use href="#i-back"/></svg></button>
+        <button type="button" id="pPlay" title="Pause" aria-label="Pause"><svg class="ic" aria-hidden="true"><use href="#i-pause"/></svg></button>
+        <button type="button" id="pStop" title="Stop (the tutor stops talking and working)" aria-label="Stop"><svg class="ic" aria-hidden="true"><use href="#i-stop"/></svg></button>
+        <button type="button" id="pFwd" title="Next scene" aria-label="Next scene"><svg class="ic" aria-hidden="true"><use href="#i-fwd"/></svg></button>
         <span id="pPos"></span>
         <button type="button" id="pLive" title="Back to now" hidden>● Live</button>
       </div>
@@ -49,23 +65,23 @@
     <form id="composer">
       <textarea id="text" rows="2" placeholder="Type, or press the mic and talk…"></textarea>
       <div class="row">
-        <button type="button" id="mic" title="Talk (hands-free)">🎤</button>
-        <button type="button" id="stop" title="Interrupt (Esc)">✋</button>
-        <button type="button" id="newLesson" title="New lesson (clears the conversation and papers)">＋</button>
-        <button type="button" id="settingsBtn" title="Settings: voice, speed">⚙</button>
+        <button type="button" id="mic" title="Talk (hands-free)" aria-label="Talk"><svg class="ic" aria-hidden="true"><use href="#i-mic"/></svg></button>
+        <button type="button" id="stop" title="Interrupt (Esc)" aria-label="Interrupt"><svg class="ic" aria-hidden="true"><use href="#i-hand"/></svg></button>
+        <button type="button" id="newLesson" title="New lesson (clears the conversation and papers)" aria-label="New lesson"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg></button>
+        <button type="button" id="settingsBtn" title="Settings: voice, speed" aria-label="Settings"><svg class="ic" aria-hidden="true"><use href="#i-sliders"/></svg></button>
         <button type="submit" id="send">Send</button>
       </div>
       <div id="settingsPanel" hidden role="dialog" aria-label="Settings">
-        <div class="spHead"><b>Settings</b><button type="button" id="settingsClose" title="Close">✕</button></div>
+        <div class="spHead"><b>Settings</b><button type="button" id="settingsClose" title="Close" aria-label="Close"><svg class="ic" aria-hidden="true"><use href="#i-close"/></svg></button></div>
         <label class="opt"><input type="checkbox" id="voiceOut" checked /> Speak the answers</label>
         <label class="opt spVoice">Voice
           <select id="voice"><option value="browser">Device voice (free)</option></select>
         </label>
         <div class="opt" id="bvoiceRow">
           <select id="bvoice" title="Which of your device's voices reads the answers"></select>
-          <label title="Speed">🐢<input type="range" id="brate" min="0.6" max="1.6" step="0.05" />🐇</label>
+          <label title="Speed">slow<input type="range" id="brate" min="0.6" max="1.6" step="0.05" />fast</label>
           <label title="Pitch">low<input type="range" id="bpitch" min="0.5" max="1.5" step="0.05" />high</label>
-          <button type="button" id="btest" title="Hear it">▶</button>
+          <button type="button" id="btest" title="Hear it" aria-label="Hear it"><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg></button>
         </div>
         <label class="opt"><input type="checkbox" id="bargeIn" checked /> Talking interrupts the tutor</label>
         <label class="opt" hidden><input type="checkbox" id="watch" /> The tutor reacts to what I do on the board</label>
@@ -90,8 +106,8 @@
   <!-- My lessons: lessons saved to the account, and the tutor's notes about the student (app.js "lessons on the account") -->
   <div id="lessonsPanel" hidden>
     <div id="lessonsBox" role="dialog" aria-labelledby="lessonsHead">
-      <div class="lsHead"><b id="lessonsHead">📚 My lessons</b><button type="button" id="lessonsClose" title="Close">✕</button></div>
-      <p class="lsHint">Saved to your account after each reply. ＋ starts a new lesson and keeps this one here.</p>
+      <div class="lsHead"><b id="lessonsHead">My lessons</b><button type="button" id="lessonsClose" title="Close" aria-label="Close"><svg class="ic" aria-hidden="true"><use href="#i-close"/></svg></button></div>
+      <p class="lsHint">Saved to your account after each reply. + starts a new lesson and keeps this one here.</p>
       <ul id="lessonsList"></ul>
       <div id="lessonsNote"></div>
       <div class="lsHead"><b>What the tutor remembers</b><button type="button" id="memForget" title="Delete these notes">Forget</button></div>

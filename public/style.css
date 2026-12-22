@@ -218,3 +218,23 @@ body.guest #costTotal, body.guest .msg.cost { display: none !important; }
 .crUsed.go { animation: crUsed 1.4s ease-out; }
 @keyframes crUsed { 0% { opacity: 0; transform: translateY(4px); } 15% { opacity: 1; } 100% { opacity: 0; transform: translateY(-16px); } }
 @media (prefers-reduced-motion: reduce) { .crFill { transition: none; } .crUsed.go { animation: none; } }
+
+/* Icons: one line set (the sprite in app.html), chalk-line strokes in the identity's green */
+.ic { width: 20px; height: 20px; display: block; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.row button, .barBtn, #controls button, #settingsPanel .spHead button, #lessonsBox .lsHead button, #btest { display: inline-flex; align-items: center; justify-content: center; }
+.row button { background: #efe9dc; color: #1f3a33; padding: 8px 12px; transition: background .15s, transform .1s; }
+.row button:hover { background: #e4dcc9; }
+.row button:active { transform: translateY(1px); }
+.row button#send { background: #1f3a33; color: #fff; }
+#mic.on { background: #1f3a33; color: #f2c94c; box-shadow: 0 0 0 3px #f2c94c55; }
+#mic.on .ic { animation: micPulse 1.4s ease-in-out infinite; }
+@keyframes micPulse { 50% { transform: scale(1.12); } }
+.barBtn { color: #1f3a33; padding: 6px 8px; }
+.barBtn .ic { width: 18px; height: 18px; }
+#controls button { padding: 5px 10px; }
+#controls button .ic { width: 16px; height: 16px; }
+#controls #pPlay .ic, #controls #pStop .ic, #controls #pBack .ic, #controls #pFwd .ic { fill: none; }
+#settingsPanel .spHead button .ic, #lessonsBox .lsHead button .ic { width: 16px; height: 16px; }
+#btest { border: 0; background: #efe9dc; color: #1f3a33; border-radius: 8px; padding: 4px 8px; cursor: pointer; }
+#btest .ic { width: 14px; height: 14px; }
+@media (prefers-reduced-motion: reduce) { #mic.on .ic { animation: none; } }
