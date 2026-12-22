@@ -19,6 +19,8 @@ An always-on AI tutor (a small character on the board) you talk to or type to. I
 
 - "Chalk & Paper": chalkboard green `#1F3A33` frame (player, buttons, active tab), warm paper `#F7F3EA` background, chalk `#EEF3EF`, yellow `#F2C94C` accent; DM Sans (Google Fonts) for the interface.
 - Logo (owner's choice): a tilted hexagon cut by a zigzag into two bracket halves that touch at both ends (`public/logo.svg`, `favicon.svg`, `apple-touch-icon.png`). Shown with the name at the top of the side panel and in the admin header. Design explorations: the "Live Tutor visual identity" canvas artifact.
+- The site pages (landing, login, account, legal, 404) use the same identity through the variables at the top of `public/assets/site.css`; `assets/og.png` is the share image (rendered from HTML with Playwright).
+- Marketing voice (owner's doc "The idea: bridging people and AI"): for **anyone**, not only students; the idea first ("AI that understands you, so you can understand anything"; people had to learn their tools' language, AI can learn ours); simple; **no human faces** in promotion. The landing has an "idea" band with that philosophy.
 
 ## Architecture
 
@@ -34,9 +36,9 @@ An always-on AI tutor (a small character on the board) you talk to or type to. I
 - `api/_lib.js`: prices (single source), storage (Upstash Redis REST, or in-memory when `LT_DEV=1`, which the dev server sets), recording, daily limit (`DAILY_LIMIT_USD`), access code (`ACCESS_CODE`). Files starting with `_` in `api/` are not endpoints.
 - `scripts/dev-server.mjs`: local server only (excluded by `.vercelignore`). **Never put a server file at the repo root**: Vercel detected a root `server.mjs` as the app and every page failed.
 
-## Accounts, plans, payments (branch `claude/determined-brown-xky7c3`, 2026-12-19)
+## Accounts, plans, payments (2026-12-19, merged to `main` 2026-12-22)
 
-Production layer, not on `main` yet. Setup steps and env vars: README "Deploy on Vercel".
+Production layer. Setup steps and env vars: README "Deploy on Vercel". `ACCESS_CODE` is no longer used (sign-in replaced it). `/api/search` (web search, from main) also needs a user or guest, is rate-limited (`RATE_SEARCH_PER_MIN`, 60) and charged to the allowance. Guests always get the default model (the model dropdown is hidden for them).
 - Pages: `/` landing (`index.html` + `assets/site.js|site.css`), `/pricing`, `/login`, `/app` (the tutor: `app.html`, was `index.html`), `/account`, legal pages (`[PLACEHOLDER: …]` and `YOUR-DOMAIN` to fill), `404.html`.
 - `api/_auth.js`: Google ID token checked against Google's keys (Web Crypto, no deps), signed HttpOnly cookie `lt_s` (`SESSION_SECRET`), users `lt:user:<uid>` (uid `g_<sub>`). Every paid endpoint calls `requireUser` (401 otherwise; replaced `ACCESS_CODE`). Local: dev server sets `DEV_LOGIN=1` (dev sign-in with any email: `POST /api/login {dev}`); `AUTH=off` makes everyone `dev_local`. `diagnose.cjs` signs in by itself.
 - `api/_plans.js` (single source of plans) + `api/_usage.js`: allowances in US$ of measured cost (welcome credit, then free daily / paid monthly from `periodStart`), `charge` after every chat/tts/choreo step, new student turns refused when empty (event `{"lt":{"limit":…}}`, banner in the app), replies in progress finish within `OVERDRAFT_USD`, per-user rate limits, free pool cap, sign-ups per IP, Turnstile hook. Free plan: browser voice only (tts 402). `max_tokens` 16000 (largest real output seen 4.2k).
