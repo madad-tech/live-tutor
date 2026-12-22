@@ -238,3 +238,7 @@ body.guest #costTotal, body.guest .msg.cost { display: none !important; }
 #btest { border: 0; background: #efe9dc; color: #1f3a33; border-radius: 8px; padding: 4px 8px; cursor: pointer; }
 #btest .ic { width: 14px; height: 14px; }
 @media (prefers-reduced-motion: reduce) { #mic.on .ic { animation: none; } }
+
+/* No subtitles under the board for now, and no interrupt button (typing or talking interrupts; Esc too). */
+#subtitle { display: none !important; }
+#stop { display: none !important; }

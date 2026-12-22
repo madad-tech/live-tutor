@@ -27,17 +27,18 @@ const normName = (n) => String(n ?? "").trim().toLowerCase().replace(/\s+/g, " "
 
 // ---------- the drawings ----------
 // Shown until the choreographer's drawing arrives, and whenever it can't draw (mock mode, errors).
-export const DEFAULT_CHARACTER = `<svg xmlns="${NS}" viewBox="${VB}" data-head="0 -52">
-<defs><radialGradient id="g" cx="38%" cy="30%" r="75%"><stop offset="0" stop-color="#6ee7d8"/><stop offset=".55" stop-color="#2a9d8f"/><stop offset="1" stop-color="#1f7a70"/></radialGradient></defs>
-<g id="arm-l" data-pivot="-24 4"><path d="M-24 4 Q-33 14 -33 27" stroke="#1d3557" stroke-width="8" fill="none" stroke-linecap="round"/><path d="M-24 4 Q-33 14 -33 27" stroke="#2a9d8f" stroke-width="4.5" fill="none" stroke-linecap="round"/><circle cx="-33" cy="28" r="5.5" fill="#ffe8cc" stroke="#1d3557" stroke-width="2"/></g>
-<g id="arm-r" data-pivot="24 4" data-hand="33 28"><path d="M24 4 Q33 14 33 27" stroke="#1d3557" stroke-width="8" fill="none" stroke-linecap="round"/><path d="M24 4 Q33 14 33 27" stroke="#2a9d8f" stroke-width="4.5" fill="none" stroke-linecap="round"/><circle cx="33" cy="28" r="5.5" fill="#ffe8cc" stroke="#1d3557" stroke-width="2"/></g>
-<path d="M0 -32 Q3 -44 10 -49" stroke="#1d3557" stroke-width="3" fill="none" stroke-linecap="round"/><circle cx="11" cy="-50" r="5" fill="#ffd166" stroke="#1d3557" stroke-width="2"/>
-<ellipse rx="33.5" ry="35.5" fill="#1d3557"/><ellipse rx="29.5" ry="31.5" fill="url(#g)"/><ellipse cx="0" cy="14" rx="17" ry="11" fill="#fff" opacity=".22"/>
-<circle cx="-17" cy="7" r="4.5" fill="#ff8fa3" opacity=".55"/><circle cx="17" cy="7" r="4.5" fill="#ff8fa3" opacity=".55"/>
-<g id="eye-l"><ellipse cx="-10.5" cy="-5" rx="7.5" ry="8.5" fill="#fff" stroke="#1d3557" stroke-width="1.6"/><circle id="pupil-l" cx="-10.5" cy="-5" r="4" fill="#1d3557"/><circle cx="-9.2" cy="-6.6" r="1.3" fill="#fff"/></g>
-<g id="eye-r"><ellipse cx="10.5" cy="-5" rx="7.5" ry="8.5" fill="#fff" stroke="#1d3557" stroke-width="1.6"/><circle id="pupil-r" cx="10.5" cy="-5" r="4" fill="#1d3557"/><circle cx="11.8" cy="-6.6" r="1.3" fill="#fff"/></g>
-<path id="mouth" d="M-8 9 Q0 15.5 8 9" stroke="#1d3557" stroke-width="2.4" fill="none" stroke-linecap="round"/>
-<path id="mouth-open" d="M-7 9 Q0 10.5 7 9 Q0 22 -7 9 Z" fill="#7a2e3a" stroke="#1d3557" stroke-width="1.4" stroke-linejoin="round"/>
+export const DEFAULT_CHARACTER = `<svg xmlns="${NS}" viewBox="${VB}" data-head="0 -50">
+<g id="arm-l" data-pivot="-31 8"><path d="M-31 8 Q-41 13 -43 24" stroke="#1f3a33" stroke-width="6" fill="none" stroke-linecap="round"/><circle cx="-43" cy="26" r="5.5" fill="#eef3ef" stroke="#1f3a33" stroke-width="2.2"/></g>
+<g id="arm-r" data-pivot="31 8" data-hand="43 26"><path d="M31 8 Q41 13 43 24" stroke="#1f3a33" stroke-width="6" fill="none" stroke-linecap="round"/><circle cx="43" cy="26" r="5.5" fill="#eef3ef" stroke="#1f3a33" stroke-width="2.2"/></g>
+<g transform="rotate(14 3 -44)"><rect x="-0.5" y="-56" width="7" height="17" rx="2.5" fill="#eef3ef" stroke="#1f3a33" stroke-width="2"/><rect x="-0.5" y="-56" width="7" height="5" rx="2.5" fill="#f2c94c" stroke="#1f3a33" stroke-width="2"/></g>
+<path d="M0 -38 L31 -21 L31 21 L0 38 L-31 21 L-31 -21 Z" fill="#1f3a33" stroke="#1f3a33" stroke-width="9" stroke-linejoin="round"/>
+<path d="M-24 25 L-12 31 L0 23 L12 31 L24 25" stroke="#335a50" stroke-width="3" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M-22 -26 L-4 -35" stroke="#eef3ef" stroke-width="2.5" stroke-linecap="round" opacity=".35"/>
+<ellipse cx="-19" cy="9" rx="4" ry="2.6" fill="#f2c94c" opacity=".75"/><ellipse cx="19" cy="9" rx="4" ry="2.6" fill="#f2c94c" opacity=".75"/>
+<g id="eye-l"><ellipse cx="-10.5" cy="-4" rx="7.5" ry="8.5" fill="#eef3ef"/><circle id="pupil-l" cx="-10" cy="-3.5" r="4" fill="#1f3a33"/><circle cx="-8.7" cy="-5.2" r="1.3" fill="#fff"/></g>
+<g id="eye-r"><ellipse cx="10.5" cy="-4" rx="7.5" ry="8.5" fill="#eef3ef"/><circle id="pupil-r" cx="11" cy="-3.5" r="4" fill="#1f3a33"/><circle cx="12.3" cy="-5.2" r="1.3" fill="#fff"/></g>
+<path id="mouth" d="M-7.5 11 Q0 17 7.5 11" stroke="#eef3ef" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+<path id="mouth-open" d="M-7 10.5 Q0 12 7 10.5 Q0 23 -7 10.5 Z" fill="#0f221d" stroke="#eef3ef" stroke-width="1.8" stroke-linejoin="round"/>
 </svg>`;
 
 // Objects that ship with the character (no drawing needed): held at data-grip.

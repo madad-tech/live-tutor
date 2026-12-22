@@ -1876,16 +1876,10 @@ async function startLessons() {
     if (!saved?.history?.length) try { saved = JSON.parse(legacy); } catch {}
     localStorage.removeItem("lt-lesson");
   }
-  let fromAccount = false;
-  if (!saved?.history?.length && uid) {
-    try {
-      const [newest] = await accountLessons();
-      if (newest) { saved = await accountLesson(newest.id); fromAccount = true; }
-    } catch (e) { console.warn("My lessons:", e.message); }
-  }
-  restoreLesson(saved);
-  if (fromAccount) lastSent = accountBody(lessonData());
-  if (saved?.history?.length) saveLesson();
+  // A refresh starts a new lesson (owner's choice, 2026-12-22): the last one is kept in My lessons.
+  if (saved?.history?.length && uid) saveToAccount(saved);
+  localStorage.removeItem(localLessonKey());
+  restoreLesson(null);
   lessonsReady = true;
   if (uid) fetch("/api/memory").then((r) => (r.ok ? r.json() : null)).then((j) => { if (j) memoryNotes = j.notes ?? ""; }).catch(() => {});
 }
