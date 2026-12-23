@@ -2,7 +2,7 @@
 // The AI talks (its text is spoken) and draws by writing HTML "papers" with tools,
 // like a coding agent: write_file, read_file, edit_file, view_file. The tools run here,
 // in the browser, and you watch each paper being written live.
-import { runTool, listFiles, getFile, getActive, setActive, onPapersChange, paperDoc, partialJsonString, filledSpot, countMatches, forgetReads, exportPapers, importPapers, paperImage, emptySpots, setBoardCapture, usesMath, mathLoaded, loadMath, getBoardSize, setBoardSize, paperSize, setToldSize, getWriteSize, paperView, checkPaper, setDeferMinor, setImageFetcher } from "./papers.js";
+import { paperPicture, drawArea, runTool, listFiles, getFile, getActive, setActive, onPapersChange, paperDoc, partialJsonString, filledSpot, countMatches, forgetReads, exportPapers, importPapers, paperImage, emptySpots, setBoardCapture, usesMath, mathLoaded, loadMath, getBoardSize, setBoardSize, paperSize, setToldSize, getWriteSize, paperView, checkPaper, setDeferMinor, setImageFetcher } from "./papers.js";
 import { createCharacter, checkPlan, checkDraws } from "./character.js";
 
 const $ = (id) => document.getElementById(id);
@@ -484,7 +484,7 @@ function fitStage() {
 function boardNote() {
   const z = getBoardSize(), s = scaleOf(z);
   const minText = Math.max(16, 2 * Math.ceil(8 / s));
-  return `[Board size: ${z.w} x ${z.h}, ${screenKind()}, ${z.h > z.w ? "upright" : "landscape"}; text at least ${minText}px]`;
+  return `[Board size: ${z.w} x ${z.h}, ${screenKind()}, ${z.h > z.w ? "upright" : "landscape"}; text at least ${minText}px; drawing area ${Object.entries(drawArea(z)).map(([k, a]) => `${a.w} x ${a.h}${k === "draw" ? "" : ` with lt-${k}`}`).join(", ")}]`;
 }
 // The last board note in the conversation (compaction keeps user messages with text).
 const lastBoardNote = () => {
@@ -1467,7 +1467,7 @@ async function streamStep(t) {
       try { chunk = JSON.parse(data); } catch { continue; }
       if (chunk.usage) addUsage(t, chunk.usage);
       if (chunk.lt?.cost != null) addCost(t, chunk.lt.cost);
-      if (chunk.lt?.limit) showLimit(chunk.lt.limit); // allowance used up: the server refused this question
+      if (chunk.lt?.limit) { showLimit(chunk.lt.limit); msg.refused = true; } // allowance used up: the server refused this question
       const choice = chunk.choices?.[0];
       if (!choice) continue;
       const d = choice.delta ?? {};
@@ -1483,7 +1483,8 @@ async function streamStep(t) {
         if (hold && head.startsWith(SILENT)) msg.shown = msg.content.length;
         const fresh = hold ? "" : msg.content.slice(msg.shown ?? 0);
         if (!hold) msg.shown = msg.content.length;
-        if (fresh && (fresh.trim() || t.bubble)) {
+        // Its answer to the second look isn't for the student.
+        if (fresh && !t.looks && (fresh.trim() || t.bubble)) {
           t.bubble ??= addMsg("tutor");
           if (msg.content.length === fresh.length && t.bubble.textContent) t.bubble.textContent += " ";
           t.bubble.textContent += fresh;
@@ -1529,6 +1530,8 @@ async function streamStep(t) {
     feedSpeech(t, rest);
   }
   clearTimeout(watchdog);
+  // The connection broke: the stream ended without the model saying it was done. Same as going silent.
+  if (!msg.finish && !msg.refused) msg.stalled = true;
   feedSpeech(t, "", true);
   msg.tool_calls = msg.tool_calls.filter((c) => c && c.function.name);
   // DeepSeek stopped sending: keep what came, without the call that was cut off.
@@ -1564,6 +1567,8 @@ async function runCall(t, call) {
   const m = mon("tool", name, "", "").set({ ...monArgs(name, args, call.function.arguments || ""), sum: "⏳ " + monArgs(name, args, call.function.arguments || "").sum });
   call.result = !args
     ? { text: "Error: the tool arguments were not valid JSON (the output may have been cut off). Try again; split very large drawings into a smaller write_file plus edit_file calls." }
+    : t.looks && name === "write_file" && getFile(args.path) == null
+      ? { text: "Error: no new pages now. Fix the page you were told about, or answer only: OK" }
     : name === "point"
       ? await pointTool(t, args)
       : name === "direct"
@@ -1601,6 +1606,10 @@ async function runCall(t, call) {
       for (const item of speechQueue) if (item.point?.path === page && flagged.get(page).has(item.point.content)) item.point.content = content;
       flagged.delete(page);
       fixingSince.delete(page);
+    }
+    if (fixingFrom.has(page) && call.result.ok && content !== fixingFrom.get(page)) {
+      for (const item of speechQueue) if (item.point?.path === page) item.point.content = content;
+      fixingFrom.set(page, content);
     }
     if (turn === t) showActive();
   }
@@ -2004,6 +2013,57 @@ async function emptyStageSpots(t) {
   return out;
 }
 
+// ---- the second look ----
+// The automatic checks measure the page (overlaps, cut-off text, script errors); they can't tell that c² sits
+// on the wrong side, that index 7 isn't 38, or that a bar is empty. So when the reply is otherwise done,
+// while the voice is still explaining, a small model looks at the finished picture (/api/review). What it
+// finds goes to the tutor with the picture; the tutor decides and fixes quietly. Twice per reply at most
+// (the second time only to check its fixes), and not for a page the last look already saw.
+const MAX_LOOKS = 2;
+async function secondLook(t, step) {
+  if (t.auto || t.looks >= MAX_LOOKS || step + 2 >= MAX_STEPS || turn !== t) return false;
+  const pages = [...t.touched].filter((p) => getFile(p) != null && t.looked.get(p) !== getFile(p)).slice(-2);
+  if (!pages.length) return false;
+  t.looks++;
+  t.activity = "Looking at the page";
+  updateStatus();
+  const found = await Promise.all(pages.map(async (path) => {
+    t.looked.set(path, getFile(path));
+    const m = mon("tool", "second look", `⏳ ${path}`);
+    try {
+      const image = await paperPicture(path);
+      const res = await api("/api/review", { paper: path, image, question: t.asked, said: t.said.map((x) => x.text).join(" ") }, t.controller.signal);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error ?? `server said ${res.status}`);
+      if (data.cost) addCost(t, data.cost);
+      const problems = data.problems ?? [];
+      m.set({ cls: "tool ok", sum: `✓ ${path}: ${problems.length} possible problems`, ms: performance.now() - m.t, detail: JSON.stringify(problems, null, 1) });
+      return { path, image, problems };
+    } catch (e) {
+      m.set({ cls: "tool bad", sum: `✗ ${path}: ${e.message}`, ms: performance.now() - m.t });
+      return { path, problems: [] };
+    }
+  }));
+  if (turn !== t) return false;
+  trace("look", { problems: found.reduce((n, f) => n + f.problems.length, 0) });
+  const bad = found.filter((f) => f.problems.length);
+  if (!bad.length) return false;
+  for (const { path, image, problems } of bad) {
+    history.push({ role: "user", content: [
+      { type: "text", text: `[Automatic note, not from the user: a second look at ${path} found these possible problems. The picture shows the page as the student sees it now.\n${problems.map((p, i) => `${i + 1}. ${p.part}: ${p.problem}${p.fix ? ` Suggestion: ${p.fix}` : ""}`).join("\n")}\nCheck each one yourself against the picture and the facts; the reviewer can be mistaken. Fix every real one now, in one message: small edits with edit_file (read_file first if you need the exact text), or write_file with the complete page if the drawing is wrong at its base; keep the ids and everything that is right. Work wrong positions and numbers out in code. Everything you said was already said aloud: say nothing about this. Only if something you SAID was wrong, correct it in one short point. If nothing is really wrong, answer only: OK]` },
+      { type: "image_url", image_url: { url: image } },
+    ] });
+    fixingFrom.set(path, getFile(path));
+  }
+  // From here on it is fixing after the last sentence: plain text isn't spoken, and the reply ends when its edits work.
+  t.closing = true;
+  t.closingSteps = 0;
+  return true;
+}
+// Pages being fixed after a second look -> the version that was looked at: sentences still waiting to be
+// spoken show the fixed page once it passes the checks.
+const fixingFrom = new Map();
+
 // Minor layout problems of a page not explained yet wait for its next stage (papers.js).
 setDeferMinor((path) => !!turn && !turn.auto && !turn.pointed.has(path));
 
@@ -2034,7 +2094,7 @@ async function ask(userText, { auto = false } = {}) {
   mon(auto ? "note" : "user", auto ? "auto" : "you", auto ? "the student acted on the board without speaking" : userText);
   if (!auto) addMsg("user", userText);
 
-  const t = { auto, controller: new AbortController(), bubble: null, activity: null, speechBuf: "", partial: null, usage: newUsage(), exec: Promise.resolve(), touched: new Set(), errs: new Map(), views: 0, checkAsked: !auto && CHECK_ASKED.test(userText), quiet: 0, hurried: 0, nagged: false, errNagged: false, closing: false, closingSteps: 0, spotsNamed: [], said: [], pointed: new Set(), stalls: 0, seen: 0, t0: performance.now() };
+  const t = { auto, controller: new AbortController(), bubble: null, activity: null, speechBuf: "", partial: null, usage: newUsage(), exec: Promise.resolve(), touched: new Set(), errs: new Map(), views: 0, checkAsked: !auto && CHECK_ASKED.test(userText), looks: 0, looked: new Map(), asked: userText, quiet: 0, hurried: 0, nagged: false, errNagged: false, closing: false, closingSteps: 0, spotsNamed: [], said: [], pointed: new Set(), stalls: 0, seen: 0, t0: performance.now() };
   t.seen = history.length;
   turn = t;
   if (!auto && !character.hasBase()) drawCharacter(userText); // the choreographer draws this lesson's character, alongside the reply
@@ -2044,14 +2104,14 @@ async function ask(userText, { auto = false } = {}) {
     for (let step = 0; ; step++) {
       // The explanation was said to the end: a few rounds of fixes at most (each one reloads the
       // page the student is now trying), then stop.
-      if (t.closing && (step >= WRAP_UP_AT || t.closingSteps++ >= CLOSING_STEPS)) break;
+      if (t.closing && ((step >= WRAP_UP_AT && !t.looks) || t.closingSteps++ >= CLOSING_STEPS)) break;
       if (step === MAX_STEPS) {
         addMsg("tutor note", `(Stopped after ${MAX_STEPS} steps. Ask me to continue if the drawing isn't finished.)`);
         break;
       }
       if (step === WRAP_UP_AT) {
         // Running long: ask the AI to finish instead of continuing to edit.
-        history.push({ role: "user", content: "[Automatic note, not from the user: you have used most of your steps for this reply. Stop editing now. If you were asked to explain, explain with point calls; otherwise finish with one short sentence. Don't say again anything you already said.]" });
+        history.push({ role: "user", content: "[Automatic note, not from the user: you have used most of your steps for this reply. Stop polishing now. If a stage of the paper is still missing, add it in your next message, together with the point calls about it. If you were asked to explain, explain with point calls; otherwise finish with one short sentence. Only talk about what is on the board. Don't say again anything you already said.]" });
       }
       // Automatic notes added to the conversation since the last request.
       for (; t.seen < history.length; t.seen++) {
@@ -2095,6 +2155,7 @@ async function ask(userText, { auto = false } = {}) {
       }
       if (!msg.tool_calls.length) {
         if (msg.content) history.push(assistant);
+        if (await secondLook(t, step)) continue;
         break;
       }
       assistant.tool_calls = msg.tool_calls.map(cleanCall);
@@ -2196,7 +2257,7 @@ async function ask(userText, { auto = false } = {}) {
       if (msg.stalled) history.push({ role: "user", content: "[Automatic note, not from the user: your last message was cut off by a network problem after these tool calls. Carry on from where it stopped.]" });
       if (closingNote && !endReply) history.push({ role: "user", content: `[Automatic note, not from the user: ${closingNote}]` });
       pruneImages();
-      if (endReply && !msg.stalled) break;
+      if (endReply && !msg.stalled && !(await secondLook(t, step))) break;
     }
   } catch (err) {
     if (turn !== t) return;
@@ -2212,6 +2273,7 @@ async function ask(userText, { auto = false } = {}) {
     trace("done");
     chClose(true);
     releaseFixes();
+    fixingFrom.clear();
     showSources(t);
     showCost(t);
     refreshUsage(); // "≈ N lessons left"

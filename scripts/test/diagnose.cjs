@@ -4,7 +4,8 @@
 //   node scripts/test/diagnose.cjs [sessions.json] [--port 3200] [--password adminpw] [--voice] [--out dir] [--device laptop|phone|phone-land|tablet] [--model deepseek-v4-pro:low]
 //
 // sessions.json: { "name": ["first message", "follow-up", ...], ... }. Without it, a default set runs.
-// Writes results.json and board screenshots (<name>-t<turn>-end.png, -p<n>.png while pointing) to --out.
+// Writes results.json, board screenshots (<name>-t<turn>-end.png, -p<n>.png while pointing) and each
+// final paper (<name>-paper<n>.html and .png) to --out.
 const { chromium } = require("playwright");
 const fs = require("fs");
 const path = require("path");
@@ -92,8 +93,19 @@ async function run(browser, name, turns) {
   // What the automatic checks still find in the final papers (script errors, overlaps, cut-off text).
   const left = await p.evaluate(async () => { const m = await import("/papers.js"); const o = {}; for (const f of m.listFiles()) o[f] = await m.checkPaper(f); return o; });
   const board = await p.evaluate(async () => { const m = await import("/papers.js"); return m.listFiles().map((f) => f + " " + m.paperSize(f).w + "x" + m.paperSize(f).h).join(", "); });
+  // The final papers themselves: the HTML, and a clean picture of each at its own board size.
+  const papers = await p.evaluate(async () => { const m = await import("/papers.js"); return m.listFiles().map((f) => ({ file: f, size: m.paperSize(f), content: m.getFile(f), doc: m.paperDoc(m.getFile(f), { size: m.paperSize(f) }) })); });
+  for (const [i, paper] of papers.entries()) {
+    const q = await browser.newPage({ viewport: { width: paper.size.w, height: paper.size.h } });
+    await q.setContent(paper.doc);
+    await q.waitForTimeout(2500);
+    await q.screenshot({ path: shot(`${name}-paper${i}.png`) });
+    await q.close();
+    fs.writeFileSync(shot(`${name}-paper${i}.html`), paper.content);
+    delete paper.doc;
+  }
   await p.close();
-  return { name, id, turns: out, errs, left, board };
+  return { name, id, turns: out, errs, left, board, papers };
 }
 
 // Sentences the student heard twice in one reply (same test as the app's saidBefore: all the meaning

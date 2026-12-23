@@ -260,6 +260,7 @@ function renderDetail(steps, meta = {}) {
     const u = s.usage;
     const tags = [
       s.kind === "choreo" && `<span class="tag">character choreographer</span>`,
+      s.kind === "review" && `<span class="tag">second look at the page</span>`,
       s.kind === "search" && `<span class="tag">web search</span>`,
       s.error && `<span class="tag err">${esc(s.error.slice(0, 160))}</span>`,
       s.interrupted && `<span class="tag warn">interrupted</span>`,
@@ -270,7 +271,7 @@ function renderDetail(steps, meta = {}) {
       (u ? `<span>${tok(u.hit + u.miss)} in (${tok(u.hit)} cached) · ${tok(u.out)} out</span>` : "") +
       `<span>${usd(s.cost || 0)}</span>${tags}<button class="ghost copyBtn" data-copy="${i}" title="Copy this step">📋</button></div>` +
       `<details class="raw"><summary>Raw: what the AI received and returned</summary>` +
-      `<div class="muted">Received: ${s.kind === "choreo" || s.kind === "search" ? "the request" : "the messages added since the previous request (the system prompt and the earlier conversation come first)"}${s.model ? ` · model ${esc(s.model)}${s.effort && s.effort !== "off" ? ", thinking " + esc(s.effort) : ""}` : ""}</div><pre>${esc(JSON.stringify(s.input ?? [], null, 2))}</pre>` +
+      `<div class="muted">Received: ${["choreo", "search", "review"].includes(s.kind) ? "the request" : "the messages added since the previous request (the system prompt and the earlier conversation come first)"}${s.model ? ` · model ${esc(s.model)}${s.effort && s.effort !== "off" ? ", thinking " + esc(s.effort) : ""}` : ""}</div><pre>${esc(JSON.stringify(s.input ?? [], null, 2))}</pre>` +
       `<div class="muted">Returned</div><pre>${esc(JSON.stringify({ output: s.output, usage: s.usage, finish: s.finish, error: s.error }, null, 2))}</pre></details>`;
     if (s.output?.content) html += `<div class="said">${esc(s.output.content)}</div>`;
     // The app ends a reply on a "final" point only when every call in that message worked.
@@ -343,7 +344,7 @@ function conversationPane(steps) {
   pagesShown.clear();
   let out = `<h3 class="paneTitle">Conversation <span class="muted">what was said and drawn</span></h3>`;
   steps.forEach((s, i) => {
-    if (s.kind === "choreo" || s.kind === "search") return;
+    if (["choreo", "search", "review"].includes(s.kind)) return;
     for (const m of s.input ?? []) {
       if (m.role !== "user" || typeof m.content !== "string") continue;
       const words = stripNotes(m.content);

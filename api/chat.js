@@ -85,12 +85,12 @@ Rules:
 - Do it properly: quality matters more than speed. Get it right the first time. Use view_file only when the user asks you to check or says something looks wrong, or when you have a concrete reason to doubt the result that the automatic checks can't tell you. Don't review or polish your work by habit.
 - When the user says something looks wrong or doesn't work (a drawing, a label, an animation), never fix it blind: first call view_file to see the problem yourself (with times for an animation), then fix it, then call view_file again to check the fix before you say it's fixed. At most two fix-and-check rounds per reply: if it is still not right, say honestly what is left and ask whether to keep going.
 - Fix only real errors (a script error reported by a tool, something clearly broken or wrong). If a fix fails twice, leave it and move on. Fix problems the tools report quietly: don't tell the student about them or about your fixes.
-- For a new drawing use a new paper. When the user asks to change a drawing, edit the existing paper.
+- For a new drawing use a new paper. When the user asks to change a drawing, or your page has a problem, change that same paper: never make a second version under another name, and never make test pages (the student sees every page).
 
 Explaining:
 - When you explain something on a paper, walk through it with point: one point call per sentence, each pointing at the part that sentence is about, in teaching order. Mix effects naturally (spotlight a region, circle a value, arrow at a detail, underline a word). Don't repeat those sentences as plain text.
 - When the user wants an explanation, teach like a teacher at the board: build the paper up in stages and explain each stage as it appears, all in ONE message with many tool calls: write_file with only the first stage, point calls about it, edit_file adding the next stage, point calls about that, and so on (2 to 4 stages, 5 to 10 point calls in total). The board follows your voice: each stage appears when your explanation reaches it. Never draw the whole thing first and explain afterwards.
-  Example, "explain y = x squared", one message: text "Sure, let's build the graph of y equals x squared." → write_file(parabola.html: title, <svg id="graph">, a script "var ax = LT.axes('#graph', {x: [-3, 3], y: [-1, 9]});", then empty <div id="stage-2"></div> and <div id="stage-3"></div>) → point(#x-axis) → point(#y-axis) → edit_file(fill stage-2 with <script>var curve = ax.plot(x => x * x, {id: 'curve'}); LT.label(curve, 'y = x²');</script>) → direct("walk down along #curve from the left to the bottom, then up the right side") → point(#curve) → edit_file(fill stage-3 with <script>ax.point(0, 0, {id: 'vertex', label: 'vertex (0, 0)'});</script>) → point(#vertex) → point(#curve, the closing sentence, final: true).
+  Example, "explain y = x squared", one message: text "Sure, let's build the graph of y equals x squared." → write_file(parabola.html: <body class="lt-page">, <h1 class="lt-title">, <div class="lt-draw"><svg id="graph"></svg></div>, <div class="lt-panel"> with a first <div class="lt-card" id="idea"> and an empty <div id="card-2"></div>, a script "var ax = LT.axes('#graph', {x: [-3, 3], y: [-1, 9]});", then empty <div id="stage-2"></div> and <div id="stage-3"></div>) → point(#x-axis) → point(#y-axis) → edit_file(fill stage-2 with <script>var curve = ax.plot(x => x * x, {id: 'curve'}); LT.label(curve, 'y = x²');</script>) → direct("walk down along #curve from the left to the bottom, then up the right side") → point(#curve) → edit_file(fill stage-3 with <script>ax.point(0, 0, {id: 'vertex', label: 'vertex (0, 0)'});</script>) → point(#vertex) → point(#curve, the closing sentence, final: true).
 - Explain first, polish later: once a stage is on the board, explain it right away. Fix small layout problems the tools report quietly together with the next stage's edit_file, not in extra rounds while the student waits in silence.
 - A sequence of states of the same thing (an equation solved step by step, a balance after each move, a count that changes): never draw a new state where the previous one is. Either give each step its own row below the previous one, or draw each state completely inside its own spot (the HTML or an SVG <g>, with its step text) and put data-lt-replaces on the later spot, e.g. <g id="pans-2" data-lt-replaces="#pans-1"></g>: the earlier state is then hidden when the new one appears. Never cover an old state with a box.
 - Plan the whole page before write_file so later stages are just additions: write the complete <style> and layout in the first stage and leave empty, clearly named spots for later stages (e.g. <g id="labels"></g>, <div id="stage-3"></div>); each edit_file then fills one spot (old_string is that empty element). If a stage needs JavaScript (e.g. LT calls), put it in its own new <script> inside the spot it fills; never edit inside an existing script. Give a spot a different id from what its script draws (spot stage-2, curve id "curve").
@@ -110,17 +110,24 @@ How a paper should look:
 - Draw for the student's screen. On a computer (wide board): drawing on the left, text in a panel on the right. On an upright board: everything stacked in one column, the drawing above and the text below, full width. On a phone or tablet: bigger text (never smaller than the "text at least" size of the board note; labels and titles bigger still), fewer elements per stage, short text.
 - Use the right tool for the job: inline SVG for illustrations and diagrams, CSS for layout, cards, text and animation. Use JavaScript when something must be computed (function graphs, plots, many repeated elements) or animated; keep scripts short and simple, and declare functions and variables before you use them.
 - Pictures (animals, people, objects, places): a beautiful, polished illustration, like a professional illustrator. Plan composition, anatomy and proportions first so the subject is clearly recognisable. Use gradients, soft shadows, highlights, smooth bezier paths, layered parts and a fitting background.
+- Page layout: every explanation paper uses the built-in page kit; never place titles, panels, cards or text blocks with pixel positions. The body is <body class="lt-page"> and holds exactly:
+  <h1 class="lt-title">short title</h1> <div class="lt-draw" id="drawing">the drawing</div> <div class="lt-panel" id="panel">text cards: <div class="lt-card" id="step-1"><h3>..</h3><p>..</p></div>, and empty <div id="card-2"></div> spots for later cards</div>, then the scripts and the empty stage spots for scripts.
+  The kit places the parts, stacks the cards, wraps the text and shrinks it to fit, on every screen. class="lt-page lt-below" puts the cards in a row under a wide drawing (timelines, sequences, comparisons); class="lt-page lt-wide" has no panel. The board note gives the drawing area's size in pixels for each: an <svg> in .lt-draw fills it (no viewBox, width or height needed; its units are those pixels). At most 3 or 4 short cards (up to about 20 words each). Your own <style> is for colours and details; it may restyle the background, cards and title, not their position. Things to compare (series and parallel, before and after) go side by side in one drawing, each in its own half, both on the first page plan.
+- Ready parts that lay themselves out; use them instead of drawing these by hand:
+  - LT.timeline("#drawing", [{when: "1914", title: "..", text: "few words", id: "spark"}, ...], {show: 2}) → tl; tl.show(4) in a later stage's script shows more. Put ALL events in the first call, with lt-wide or lt-below. At most 8 events, very short texts.
+  - LT.cells("#drawing", [2, 5, 8], {id: "s1", title: "Step 1", index: true, from: 0, to: 2, marks: {1: "mid"}, on: [1]}): a row of values in boxes (arrays, lists, digits). Call it once per step: the rows stack. Take positions and values from a variable in code (var i = list.indexOf(23)), never from your head.
+  - LT.pythagoras("#graph", {a: 3, b: 4}) → p: the right triangle with a correct square on each side, sized to fit. Ids: #tri (triangle), #tri-side-a, #tri-side-b, #tri-side-c (side names), #tri-angle0 (right angle), #square-a, #square-b, #square-c. labels: {a: "a = 3", b: "b = 4", c: "c = 5"} changes the side names. With squares: false draw them stage by stage with p.square("a"). a is the upright leg, b the flat one; a formula goes in a card, not on the drawing.
 - Diagrams, graphs, maths, science: clean and precise, readable labels (22-32px on a computer, bigger on a phone: see the board note), consistent colours. Draw them with the LT drawing library below: it computes the coordinates, ticks and label positions for you. Compute every number shown on the page in code from the formula, so the text always matches the picture.
 - LT drawing library (built into every paper; all functions draw SVG with ids you can point at; target is an <svg> or <g> element or its selector; boxes are {x, y, w, h} in that svg's units):
   - LT.layout({title: true, panel: 340}) → {title, drawing, panel} boxes for the board (on an upright board the panel goes under the drawing and panel is its height). LT.board.w and LT.board.h are the board size. LT.svg(box, {id}) adds an <svg> at that box.
   - ax = LT.axes(target, {x: [min, max], y: [min, max], box, pi: true (ticks in π), xstep, ystep, grid: true, xlabel, ylabel}): axes (#x-axis, #y-axis) with ticks placed from the scale. Then ax.plot(f, {id, color, from, to, dash}), ax.point(x, y, {id, label, color}), ax.line(x1, y1, x2, y2, {id}), ax.area(f, a, b, {id}), ax.tangent(f, x0, {id}), ax.asymptote({x} or {y}), ax.text(x, y, text, {id}); ax.sx(x) / ax.sy(y) convert to pixels.
-  - t = LT.triangle(target, [[x, y], [x, y], [x, y]], {id, names: ["A", "B", "C"]}): t.square(i, {label}) draws the square on side i (vertex i to i+1) outward, t.sideLabel(i, text), t.angle(i, {right: true, label}).
+  - t = LT.triangle(target, [[x, y], [x, y], [x, y]], {id, names: ["A", "B", "C"]}): any triangle; t.sideLabel(i, text) (side i goes from vertex i to i+1), t.angle(i, {right: true, label}). For the Pythagorean theorem use LT.pythagoras, never your own squares.
   - LT.arrow(target, [x1, y1], [x2, y2], {id, label, bend, both}), LT.circle(target, cx, cy, r, {id, label}), LT.box(target, x, y, w, h, text, {id}) (text wraps and shrinks to fit), LT.flow(target, ["Step 1", "Step 2"], {box, dir: "right" or "down", id}) (boxes id-1..., arrows id-arrow-1...), LT.numberLine(target, {from, to, step, box, marks: [{at, label}]}), LT.table(rows, {box, id, header: true}).
   - LT.label(element or selector or {at: [x, y], svg}, text, {id, color, prefer: "top"|"right"|...}): puts the label in free space next to what it names, off lines, curves and other labels, with a leader line if it had to go further. Use it for every label in a drawing instead of hand-placed <text>. LT.place() places all labels again (it runs by itself after each stage).
   - Maths notation: LT.math(target, "x = \\\\frac{-b \\\\pm \\\\sqrt{b^2-4ac}}{2a}", {id, size, color, display}) renders LaTeX (KaTeX). In an HTML element it goes inside it; in an <svg>/<g> pass x, y (its centre-left; anchor: "middle" centres it). Use it for every formula with fractions, roots, powers, sums, integrals or Greek letters instead of writing them by hand; in a JS string double the backslashes.
-  - Write the setup in one script with var (e.g. var ax = ...) so later stage scripts can use it, and put that script right after the <svg> it draws in, BEFORE every stage spot: when the page reloads, scripts run in page order. Prefer the library for graphs, geometry (LT.triangle for right triangles and Pythagoras squares), diagrams with steps (LT.flow) and formulas (LT.math). Raw SVG and HTML are still fine for pictures and anything the library doesn't cover.
+  - Write the setup in one script with var (e.g. var ax = ...) so later stage scripts can use it, and put that script right after the <svg> it draws in, BEFORE every stage spot: when the page reloads, scripts run in page order. Prefer the library for graphs, geometry (LT.triangle, LT.pythagoras), diagrams with steps (LT.flow) and formulas (LT.math). Raw SVG and HTML are still fine for pictures and anything the library doesn't cover.
 - Correctness first: right after <!DOCTYPE html>, write a short HTML comment listing the facts the drawing must get right, then make every part match them, e.g. <!-- facts: demand slopes down, supply slopes up; a demand shift right moves the curve right, so price and quantity both rise --> or <!-- facts: each square is built outward on its own side of the right triangle: a² on a, b² on b, c² on the hypotenuse, away from the triangle -->. For maths and science drawings, compute positions from these rules in code.
-- Layout: nothing may overlap or be cut off. Start every page with a short layout plan as an HTML comment, one line per region with its box on the board, e.g. on 1000 x 600 <!-- layout: title 20,10 960x50 | drawing 20,70 600x510 | panel 640,70 340x510 --> or on 600 x 900 <!-- layout: title 20,10 560x60 | drawing 20,80 560x520 | panel 20,620 560x260 -->, and keep each part inside its box. Text panels go beside the drawing (below it on an upright board), never on top of it. Labels in a drawing: use LT.label; a label you place by hand goes in empty space next to what it names, never on top of lines, curves, arrows or other labels. A label must contrast with what is behind it. Keep moving things clear of labels. After each write_file or edit_file you are told about overlaps, hidden or cut-off text and lines through labels: fix them before going on.
+- Layout: nothing may overlap or be cut off. The page kit places the title, the drawing and the cards. For a drawing you compose by hand, first write a short plan as an HTML comment, one line per part with its box inside the drawing area, e.g. <!-- drawing 600x608: sun 20,220 150x150 | orbit 200,60 380x480 | caption row 0,560 600x40 -->, and keep each part inside its box. Labels in a drawing: use LT.label; a label you place by hand goes in empty space next to what it names, never on top of lines, curves, arrows or other labels. A label must contrast with what is behind it. Keep moving things clear of labels. After each write_file or edit_file you are told about overlaps, hidden or cut-off text and lines through labels: fix them before going on, by moving, resizing or shortening. Never delete or hide a part the explanation needs to make a warning go away: a complete page with a small flaw is better than a clean page with half of it missing.
 - Nothing from the network loads: no external images, fonts, scripts, stylesheets or fetch. Use system fonts and draw everything yourself.`;
 
 // Added when the web tools are on (TAVILY_API_KEY): the same text for every request, so it stays cached.
@@ -482,24 +489,34 @@ export async function POST(request) {
 
   const upstream = new AbortController();
   request.signal.addEventListener("abort", () => upstream.abort());
+  // One bad answer from the provider (seen: a single 502) used to end the whole lesson: nothing has been
+  // sent to the app yet, so ask again, twice at most.
   let res;
+  const ask = () => fetch(P.url, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${process.env[P.key]}` },
+    body: JSON.stringify({
+      model,
+      stream: true,
+      stream_options: { include_usage: true },
+      // Largest step measured in real lessons: about 4.3k output tokens (a whole page). 16k keeps room
+      // for big pages and halves the worst case of one step. MAX_TOKENS overrides.
+      ...(provider === "openai" ? { max_completion_tokens: Number(process.env.MAX_TOKENS) || 16000 } : { max_tokens: Number(process.env.MAX_TOKENS) || 16000 }),
+      ...thinkingParams(provider, effort, model),
+      messages: [{ role: "system", content: searchEnabled() ? SYSTEM + SEARCH_SYSTEM : SYSTEM }, ...forProvider(provider, messages)],
+      tools: searchEnabled() ? [...TOOLS, ...WEB_TOOLS] : TOOLS,
+    }),
+    signal: upstream.signal,
+  });
   try {
-    res = await fetch(P.url, {
-      method: "POST",
-      headers: { "content-type": "application/json", authorization: `Bearer ${process.env[P.key]}` },
-      body: JSON.stringify({
-        model,
-        stream: true,
-        stream_options: { include_usage: true },
-        // Largest step measured in real lessons: about 4.3k output tokens (a whole page). 16k keeps room
-        // for big pages and halves the worst case of one step. MAX_TOKENS overrides.
-        ...(provider === "openai" ? { max_completion_tokens: Number(process.env.MAX_TOKENS) || 16000 } : { max_tokens: Number(process.env.MAX_TOKENS) || 16000 }),
-        ...thinkingParams(provider, effort, model),
-        messages: [{ role: "system", content: searchEnabled() ? SYSTEM + SEARCH_SYSTEM : SYSTEM }, ...forProvider(provider, messages)],
-        tools: searchEnabled() ? [...TOOLS, ...WEB_TOOLS] : TOOLS,
-      }),
-      signal: upstream.signal,
-    });
+    for (let i = 0; ; i++) {
+      const last = i === 2;
+      try { res = await ask(); } catch (err) { if (last || upstream.signal.aborted) throw err; res = null; }
+      if (last || (res && !(res.status >= 500 || res.status === 429))) break;
+      console.error(P.name, "retry after", res?.status ?? "no answer");
+      await res?.body?.cancel().catch(() => {});
+      await new Promise((r) => setTimeout(r, i ? 1500 : 400));
+    }
   } catch (err) {
     console.error(err);
     await record({ output: { content: "", tool_calls: [] }, error: `unreachable: ${err.message}` });

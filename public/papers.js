@@ -194,6 +194,7 @@ if(/^(IMG|VIDEO|INPUT|BUTTON|SELECT|TEXTAREA)$/.test(z.tagName))return true;cons
 for(const b of T){const r=b.r;
 if(r.right>W+3||r.left<-3||r.bottom>H+3||r.top<-3){add("text "+name(b.e,b.t)+" is cut off at the "+(r.right>W+3?"right":r.left<-3?"left":r.bottom>H+3?"bottom":"top")+" edge of the board ("+W+" x "+H+")",b.e);continue}
 let clip=false;for(let x=b.e instanceof SVGElement?b.e.parentElement:b.e;x&&x!==document.body&&x!==document.documentElement;x=x.parentElement){const s=cs(x);if(s.overflowX!=="visible"||s.overflowY!=="visible"){const c=x.getBoundingClientRect();if(r.right>c.right+3||r.bottom>c.bottom+3||r.left<c.left-3||r.top<c.top-3){add("text "+name(b.e,b.t)+" doesn't fit inside "+desc(x)+" and is cut off",b.e);clip=true}break}}if(clip)continue;
+/* text wider or longer than the card it belongs to */if(!(b.e instanceof SVGElement)){let x=b.e;while(x&&x!==document.body&&!paints(x))x=x.parentElement;if(x&&x!==document.body){const c=x.getBoundingClientRect();if(r.right>c.right+3||r.bottom>c.bottom+3||r.left<c.left-3||r.top<c.top-3){add("text "+name(b.e,b.t)+" sticks out of its box "+desc(x)+": make the box bigger or the text shorter",b.e);continue}}}
 let hid=0,tot=0,cov=null;for(const fx of [0.04,0.25,0.5,0.75,0.96]){const x=r.left+r.width*fx,y=r.top+r.height/2;const st=document.elementsFromPoint(x,y);const k=st.findIndex(z=>z===b.e||b.e.contains(z));if(k<0)continue;tot++;const c=st.slice(0,k).find(z=>!z.contains(b.e)&&paints(z));if(c){hid++;cov=c}}
 if(hid)add("text "+name(b.e,b.t)+" is "+(hid*2>tot?"":"partly ")+"hidden under "+desc(cov)+" (drawn on top of it)",b.e)}
 /* cards (filled boxes with text inside) that overlap each other */
@@ -201,12 +202,16 @@ if(hid)add("text "+name(b.e,b.t)+" is "+(hid*2>tot?"":"partly ")+"hidden under "
 if(T.some(b=>b.r.left>=r.left-1&&b.r.right<=r.right+1&&b.r.top>=r.top-1&&b.r.bottom<=r.bottom+1))cards.push({z,r})}
 for(let i=0;i<cards.length;i++)for(let j=i+1;j<cards.length;j++){const a=cards[i],c=cards[j];if(a.z.contains(c.z)||c.z.contains(a.z))continue;const ox=Math.min(a.r.right,c.r.right)-Math.max(a.r.left,c.r.left),oy=Math.min(a.r.bottom,c.r.bottom)-Math.max(a.r.top,c.r.top);
 if(ox>3&&oy>3&&ox*oy<0.7*Math.min(a.r.width*a.r.height,c.r.width*c.r.height)){const tx=z=>{const t=T.find(b=>b.r.left>=z.r.left-1&&b.r.right<=z.r.right+1&&b.r.top>=z.r.top-1&&b.r.bottom<=z.r.bottom+1);return t?"the box with "+name(t.e,t.t):desc(z.z)};add(tx(a)+" overlaps "+tx(c)+" by "+Math.round(Math.min(ox,oy))+"px")}}}
+/* shapes of a drawing cut off at the edge of their svg (half a moon, a box pushed outside); lines and curves may run off, backgrounds too */
+{const cut=[];for(const z of document.querySelectorAll("svg circle,svg ellipse,svg rect,svg polygon,svg image")){if(cut.length>=3)break;const sv=z.ownerSVGElement;if(!sv||sv.ownerSVGElement||z.closest("defs,clipPath,mask,pattern,marker,symbol,[clip-path],#lt-ov")||cs(sv).overflowX==="visible"||!vis(z))continue;const r=z.getBoundingClientRect(),q=sv.getBoundingClientRect();if(r.width*r.height<200||r.width*r.height>0.2*q.width*q.height)continue;
+const o=Math.max(r.right-q.right,q.left-r.left,r.bottom-q.bottom,q.top-r.top);if(o>Math.max(6,0.12*Math.min(r.width,r.height)))cut.push(desc(z)+" at x "+Math.round(r.left)+", y "+Math.round(r.top))}
+if(cut.length)add("part of the drawing is cut off at the edge of its svg ("+cut.join("; ")+"): move it inside or make the drawing smaller")}
 /* boxes (cards, panels) placed on top of drawn objects */
 for(const z of document.body.querySelectorAll("*")){if(P.length>=8)break;if((z instanceof SVGElement&&z.tagName!=="rect")||z.querySelector("svg")||!paints(z)||/^(INPUT|BUTTON|SELECT|TEXTAREA|IMG)$/.test(z.tagName))continue;const r=z.getBoundingClientRect();if(r.width*r.height<(z.tagName==="rect"?3000:1500))continue;if(z.tagName==="rect"){const sr=z.ownerSVGElement.getBoundingClientRect();if(r.width*r.height>0.15*sr.width*sr.height)continue}if(!T.some(b=>b.r.left>=r.left-1&&b.r.right<=r.right+1&&b.r.top>=r.top-1&&b.r.bottom<=r.bottom+1))continue;/* only cards and panels: boxes with text in them */
 const hits=new Set();for(let i=1;i<6;i++)for(let j=1;j<4;j++){const st=document.elementsFromPoint(r.left+r.width*i/6,r.top+r.height*j/4),k=st.indexOf(z);if(k<0)continue;
 for(const u of st.slice(k+1)){if(!(u instanceof SVGGraphicsElement)||/^(svg|g|defs|text|tspan)$/i.test(u.tagName)||z.contains(u))continue;const sv=u.ownerSVGElement,ur=u.getBoundingClientRect(),sr=sv?sv.getBoundingClientRect():{width:W,height:H};if(ur.width*ur.height>0.15*sr.width*sr.height)continue;if(paints(u)||cs(u).stroke!=="none"){hits.add(u);break}}}
 if(hits.size>=2){const l=[...hits].slice(0,3).map(desc).join(", ");if(![...P].some(m=>m.includes(desc(z))))add("the box "+desc(z)+" is on top of part of the drawing ("+l+"): move it beside the drawing")}}
-return{E,P:P.slice(0,8),B:T.filter(b=>!b.e.closest("button,input,select,textarea,label")&&!(b.e instanceof SVGElement&&/^stroke/.test(cs(b.e).paintOrder)&&cs(b.e).stroke!=="none"&&parseFloat(cs(b.e).strokeWidth)>=3)&&![b.e,b.e.parentElement].some(x=>x&&/text/.test(cs(x).backgroundClip+cs(x).webkitBackgroundClip))).slice(0,150).map(b=>({x:b.r.left,y:b.r.top,w:b.r.width,h:b.r.height,n:name(b.e,b.t),c:b.e instanceof SVGElement?cs(b.e).fill:cs(b.e).color}))}};
+return{E,V:[...new Set(T.map(b=>b.t.replace(/\\s+/g," ").trim()))],P:P.slice(0,8),B:T.filter(b=>!b.e.closest("button,input,select,textarea,label")&&!(b.e instanceof SVGElement&&/^stroke/.test(cs(b.e).paintOrder)&&cs(b.e).stroke!=="none"&&parseFloat(cs(b.e).strokeWidth)>=3)&&![b.e,b.e.parentElement].some(x=>x&&/text/.test(cs(x).backgroundClip+cs(x).webkitBackgroundClip))).slice(0,150).map(b=>({x:b.r.left,y:b.r.top,w:b.r.width,h:b.r.height,n:name(b.e,b.t),c:b.e instanceof SVGElement?cs(b.e).fill:cs(b.e).color}))}};
 /* what is where on the page, for the character: elements with ids (and short text), and text boxes to keep clear of */
 const boxes=()=>{const els=[],texts=[],R=e=>{const r=e.getBoundingClientRect();return{x:Math.round(r.left),y:Math.round(r.top),w:Math.round(r.width),h:Math.round(r.height)}};
 for(const e of document.querySelectorAll("[id]")){if(els.length>=120)break;if(/^(defs|stop|lineargradient|radialgradient|clippath|mask|filter|marker|pattern|symbol|title|desc|style|script|metadata|tspan)$/i.test(e.tagName)||e.closest("defs,#lt-ov")||e===document.body||e===document.documentElement)continue;const b=R(e);if(b.w+b.h<6||b.x>(window.LT_BOARD||{w:1e4}).w||b.y>(window.LT_BOARD||{h:1e4}).h||b.x+b.w<0||b.y+b.h<0)continue;const t=(e.textContent||"").replace(/\\s+/g," ").trim();if(e.childElementCount<4&&t&&t.length<=40)b.t=t;b.id=e.id;
@@ -250,7 +255,7 @@ for(const el of [...document.querySelectorAll("input,select")].slice(0,20)){try{
 for(const b of [...document.querySelectorAll("button")].slice(0,12)){try{b.click()}catch(_){}}
 /* every handle: can it be grabbed at its centre, and does a drag move it? */for(const h of [...document.querySelectorAll("[data-lt-drag]")].slice(0,10)){try{const hn=h.id?"#"+h.id:"<"+h.tagName.toLowerCase()+">",r=h.getBoundingClientRect();if(r.width*r.height===0){lay.P.push("the draggable "+hn+" has no size, so the student can't grab it");continue}/* its centre, or the centre of a shape inside it (a group's centre may be empty space) */const pts=[[r.left+r.width/2,r.top+r.height/2],...[...h.querySelectorAll("circle,rect,ellipse,path,polygon,text")].slice(0,4).map(z=>{const q=z.getBoundingClientRect();return[q.left+q.width/2,q.top+q.height/2]})];if(pts.every(([x,y])=>x<0||y<0||x>innerWidth||y>innerHeight)){lay.P.push("the draggable "+hn+" is outside the board");continue}let cx,cy,st,why=null;for(const[x,y]of pts){const s2=document.elementsFromPoint(x,y),bar=s2.findIndex(z=>/^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(z.tagName)),got=s2.find(z=>z.closest&&z.closest("[data-lt-drag]")),gi=s2.indexOf(got);if(got&&got.closest("[data-lt-drag]")===h&&!(bar>=0&&bar<gi)){cx=x;cy=y;st=s2;break}if(!why){const o=bar>=0&&(gi<0||bar<gi)?s2[bar]:got&&got.closest("[data-lt-drag]");why=o?": "+(o.id?"#"+o.id:"<"+o.tagName.toLowerCase()+">")+" is on top of it":" (it lets the pointer through)"}}if(!st){lay.P.push("the draggable "+hn+" can't be grabbed"+why);continue}const top=st[0],pe=(t,x,y)=>top.dispatchEvent(new PointerEvent(t,{bubbles:true,cancelable:true,clientX:x,clientY:y,pointerId:7,isPrimary:true}));let moved=false;for(const[dx,dy]of[[24,24],[-24,-24]]){pe("pointerdown",cx,cy);pe("pointermove",cx+dx/2,cy+dy/2);pe("pointermove",cx+dx,cy+dy);pe("pointerup",cx+dx,cy+dy);const q=h.getBoundingClientRect();if(Math.abs(q.left-r.left)+Math.abs(q.top-r.top)>1){moved=true;break}}if(!moved)lay.P.push("dragging "+hn+" doesn't move it (check its data-lt-drag, data-lt-min/max bounds and that nothing resets its position)")}catch(_){}}
 await new Promise(r=>setTimeout(r,300));tryingControls=false}
-if(d.type==="lt-errors")return parent.postMessage({type:"lt-result",id:d.id,errors:errs.slice(0,10),layout:lay.P,boxes:lay.B,bare,fixed,empty:emptyIds()},"*");
+if(d.type==="lt-errors")return parent.postMessage({type:"lt-result",id:d.id,errors:errs.slice(0,10),layout:lay.P,texts:lay.V,boxes:lay.B,bare,fixed,empty:emptyIds()},"*");
 if(d.type==="lt-empty")return parent.postMessage({type:"lt-result",id:d.id,ids:emptyIds()},"*");
 if(d.type==="lt-boxes")return parent.postMessage({type:"lt-result",id:d.id,errors:errs.slice(0,10),...boxes(),...snap()},"*");
 if(d.type==="lt-count"){let n=-1;try{n=document.querySelectorAll(d.selector).length}catch(_){}return parent.postMessage({type:"lt-result",id:d.id,count:n},"*")}
@@ -343,6 +348,35 @@ background:rgba(255,255,255,.9);border-radius:999px;padding:4px 12px;box-shadow:
 const DRAW = "<script>" + (await fetch(new URL("./lt-draw.js", import.meta.url)).then((r) => r.text()).catch(() => ""))
   .replace(/\/\*[\s\S]*?\*\//g, "").replace(/\n\s*/g, " ").replace(/\s{2,}/g, " ") + "<\/script>";
 
+// The page kit: a ready layout every paper can use (<body class="lt-page"> with .lt-title, .lt-draw and
+// .lt-panel), so the browser places the title, the drawing and the text cards instead of the AI guessing
+// pixels. The parts can't overlap; text that doesn't fit its part gets smaller (fit in the helper).
+const kitBox = (size) => {
+  const up = size.h > size.w, room = size.h - 92; // padding 16 + 20, title 44, gap 12
+  const low = Math.round((room - 12) * 0.32);
+  const flat = size.h < 480; // a phone on its side: no room for cards under the drawing, they stay beside it
+  return { up, flat, panel: up ? low : Math.min(340, Math.round(size.w * 0.34)), low, draw: up ? { w: size.w - 40, h: room - 12 - low } : { w: size.w - 60 - Math.min(340, Math.round(size.w * 0.34)), h: room }, wide: { w: size.w - 40, h: room }, below: { w: size.w - 40, h: room - 12 - low } };
+};
+export const drawArea = (size) => { const k = kitBox(size); return k.up || k.flat ? { draw: k.draw, wide: k.wide } : { draw: k.draw, wide: k.wide, below: k.below }; };
+const kitStyle = (size) => {
+  const k = kitBox(size), stack = `"title" 44px "draw" minmax(0,1fr) "panel" ${k.low}px / minmax(0,1fr)`;
+  return `<style>.lt-page{box-sizing:border-box;margin:0;width:${+size.w}px;height:${+size.h}px;padding:16px 20px 20px;display:grid;gap:12px 20px;overflow:hidden;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;font-size:20px;line-height:1.35;grid-template:${k.up ? stack : `"title title" 44px "draw panel" minmax(0,1fr) / minmax(0,1fr) ${k.panel}px`}}
+${k.flat ? "" : `.lt-page.lt-below{grid-template:${stack}}`}.lt-page.lt-wide{grid-template:"title" 44px "draw" minmax(0,1fr) / minmax(0,1fr)}.lt-page.lt-wide>.lt-panel{display:none}
+.lt-page *{box-sizing:border-box}.lt-page>:not(.lt-title,.lt-draw,.lt-panel){position:absolute}.lt-title{grid-area:title;margin:0;font-size:30px;line-height:44px;font-weight:700;white-space:nowrap;overflow:hidden}
+.lt-draw{grid-area:draw;position:relative;min-width:0;min-height:0;overflow:hidden;display:flex;flex-direction:column;justify-content:safe center;gap:10px}.lt-draw>svg{position:absolute;left:0;top:0;width:100%;height:100%}
+.lt-panel{grid-area:panel;min-width:0;min-height:0;overflow:hidden;display:flex;flex-direction:column;gap:12px}.lt-panel>*{flex:none}
+${k.up || k.flat ? "" : ".lt-below>.lt-panel{flex-direction:row}.lt-below>.lt-panel>*{flex:1 1 0;min-width:0}"}
+.lt-panel>:is([id]:empty,script,style){display:none!important}.lt-panel [id]:not(.lt-card):has(>.lt-card){display:flex;flex-direction:column;gap:12px}
+.lt-card{background:#fff;color:#1d3557;border-radius:12px;padding:.5em .7em;box-shadow:0 1px 6px rgba(20,30,50,.12);overflow-wrap:break-word}.lt-card :is(h2,h3,h4){margin:0 0 .2em;font-size:1.05em}.lt-card p{margin:.2em 0}
+.lt-timeline{position:relative;display:grid;grid-template-rows:minmax(0,1fr) 28px minmax(0,1fr);width:100%;height:100%;font-size:18px;line-height:1.25}.lt-line{grid-row:2;grid-column:1/-1;align-self:center;height:5px;border-radius:3px;background:#8a93a5}
+.lt-event{grid-row:1/3;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;min-width:0;padding:0 5px;--c:#2b6cb0}.lt-event.lt-below-line{grid-row:2/4;flex-direction:column-reverse}
+.lt-event-card{width:100%;background:#fff;color:#1d3557;border-radius:10px;border-top:4px solid var(--c);padding:.4em .5em;margin:8px 0;box-shadow:0 1px 6px rgba(20,30,50,.14);text-align:center;overflow-wrap:break-word}.lt-when{font-weight:700;color:var(--c)}.lt-what{font-weight:600}.lt-more{font-size:.92em}
+.lt-dot{flex:none;width:20px;height:20px;margin:4px 0;border-radius:50%;background:var(--c);border:3px solid #fff;box-shadow:0 0 0 2px var(--c);z-index:1}
+.lt-timeline.lt-down{grid-template-rows:none;grid-auto-rows:minmax(0,1fr);grid-template-columns:28px minmax(0,1fr)}.lt-down>.lt-line{grid-row:auto;grid-column:auto;align-self:auto;width:5px;height:auto;position:absolute;top:0;bottom:0;left:11px}.lt-down>.lt-event{grid-column:1/3;grid-row:auto;flex-direction:row-reverse;justify-content:flex-end;padding:0;gap:10px}.lt-down>.lt-event>.lt-event-card{text-align:left;border-top:0;border-left:4px solid var(--c);margin:3px 0}.lt-down .lt-dot{margin:0 4px}
+.lt-cells{width:100%;font-size:20px}.lt-cells-title{font-weight:600;margin-bottom:4px}.lt-cells-row{display:grid;gap:6px}.lt-cell{text-align:center;min-width:0}.lt-value{border:2px solid #457b9d;border-radius:8px;background:#eef4fb;color:#1d3557;font-weight:700;padding:.3em 0}.lt-index{font-size:.75em;opacity:.75}.lt-mark{font-weight:700;color:#b8442f;min-height:1.3em;white-space:nowrap}.lt-out{opacity:.35}.lt-on>.lt-value{background:#ffe08a;border-color:#b7791f}
+</style>`.replace(/\n/g, "");
+};
+
 // Build the document for the frame: our security policy (and helpers) go first.
 // KaTeX (public/vendor/katex-inline.js, 500 KB) only goes into papers that use LT.math. Fetched a little
 // after startup, so it is there by the time a paper needs it.
@@ -357,15 +391,25 @@ const MATH_STUB = "<script>window.LT=window.LT||{};LT.math=function(t,x,o){o=o||
 export const mathLoaded = () => !!KATEX;
 export const usesMath = (content) => /\bLT\.math\s*\(/.test(content);
 
+// The page kit works on <body class="lt-page">. A page that uses its parts but forgot that class gets it
+// (without it, title, drawing and cards are unstyled: seen on a real page the tutor never got right).
+function withKit(s) {
+  if (!/class=["'][^"']*\blt-(title|draw|panel)\b/.test(s) || /class=["'][^"']*\blt-page\b/.test(s)) return s;
+  const body = /<body\b[^>]*>/i.exec(s);
+  if (!body) return s.replace(/<(?!style|script|link|meta|title|!|\/)[a-z][^>]*class=["'][^"']*\blt-/i, (m) => '<body class="lt-page">' + m);
+  const tag = /\bclass=["']/i.test(body[0]) ? body[0].replace(/\bclass=(["'])/i, "class=$1lt-page ") : body[0].replace(/<body/i, '<body class="lt-page"');
+  return s.replace(body[0], () => tag);
+}
+
 export function paperDoc(content, { live = false, size = board } = {}) {
-  let s = inlineImages(content);
+  let s = withKit(inlineImages(content));
   if (live) {
     const lt = s.lastIndexOf("<");
     if (lt > s.lastIndexOf(">")) s = s.slice(0, lt); // drop a half-written tag
   }
   const doctype = /^\s*<!doctype[^>]*>/i.exec(s);
   const boardSize = `<script>window.LT_BOARD={w:${+size.w},h:${+size.h}}<\/script>`;
-  const head = CSP + (live ? LIVE_STYLE : boardSize + HELPER + LIB + DRAW + (usesMath(s) ? KATEX ?? (loadMath(), MATH_STUB) : ""));
+  const head = CSP + kitStyle(size) + (live ? LIVE_STYLE : boardSize + HELPER + LIB + DRAW + (usesMath(s) ? KATEX ?? (loadMath(), MATH_STUB) : ""));
   return doctype ? doctype[0] + head + s.slice(doctype[0].length) : "<!DOCTYPE html>" + head + s;
 }
 
@@ -559,9 +603,28 @@ export function setDeferMinor(fn) { deferMinor = fn; }
 // The page moves things with its own pointer code: those drags never reach the tutor.
 const ownDragCode = (content) => !/data-lt-drag/.test(content) && /addEventListener\(\s*["'](pointerdown|mousedown|touchstart)["']|\bon(pointerdown|mousedown|touchstart)\s*=/i.test(content);
 
+// What a page showed after the last write or edit of this reply. The AI sometimes "fixed" an overlap by
+// deleting or hiding half the lesson (1916-18 of a timeline, the parallel circuit); then every check
+// passed. It is told what disappeared, twice per page and reply at most.
+const shown = new Map(), lostSaid = new Map();
+const wordsOf = (t) => t.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+function lostText(path, content, texts, broken) {
+  const before = shown.get(path);
+  if (broken) return ""; // a script stopped: its drawings are missing for that reason, and that is reported
+  shown.set(path, { texts, replaces: content.split("data-lt-replaces").length });
+  if (!before || content.split("data-lt-replaces").length > before.replaces) return "";
+  const now = new Set(texts.flatMap(wordsOf));
+  const lost = before.texts.filter((t) => { const w = wordsOf(t).filter((x) => x.length > 2); return w.length && w.filter((x) => now.has(x)).length < w.length / 2; });
+  if (lost.flatMap(wordsOf).length < 5) return "";
+  const n = lostSaid.get(path) ?? 0;
+  if (n >= 2) return "";
+  lostSaid.set(path, n + 1);
+  return `\nThis change took these off the board: ${lost.slice(0, 8).map((t) => `"${t.length > 60 ? t.slice(0, 58) + "…" : t}"`).join(", ")}. If the explanation needs them, put them back now: solve layout problems by moving, resizing or shortening, never by deleting or hiding content. If you replaced them on purpose, carry on.`;
+}
+
 async function pageProblems(content, { all = false, fix = false, size = board, path = null } = {}) {
   try {
-    const { errors, layout = [], boxes = [], bare, fixed = [], empty = [] } = await inspectPage(content, "lt-errors", { exercise: true, layout: true, fix: !!fix, src: fix ? content : undefined }, size);
+    const { errors, layout = [], boxes = [], bare, fixed = [], empty = [], texts = [] } = await inspectPage(content, "lt-errors", { exercise: true, layout: true, fix: !!fix, src: fix ? content : undefined }, size);
     let note = "";
     if (fixed.length && fix) {
       const r = applyFixes(content, fixed);
@@ -572,9 +635,15 @@ async function pageProblems(content, { all = false, fix = false, size = board, p
       }
     }
     if (bare) layout.push(...(await legibility(bare, boxes).catch(() => [])).filter((m) => !layout.some((l) => l.startsWith(m.split(" is ")[0]))));
+    const raw = texts.find((t) => /&(gt|lt|amp|nbsp|quot|#\d+);/.test(t));
+    if (raw) layout.push(`text "${raw.trim().slice(0, 40)}" shows a raw HTML code to the reader: in a script's strings write the character itself (>, <, &)`);
     if (ownDragCode(content)) layout.push("the page moves things with its own pointerdown/mousedown code, so the student's drags never reach you and the check can't test them: use data-lt-drag on each handle and listen to its lt-move event instead");
     if (path && !all && empty.length && deferMinor(path)) layout.splice(0, layout.length, ...layout.filter((m) => !MINOR.test(m)));
-    let out = note + (errors.length ? `\nThe page has errors when it runs:\n- ${errors.join("\n- ")}` : "");
+    const gone = path && !all ? lostText(path, content, texts, errors.length > 0) : "";
+    let out = note + gone + (errors.length ? `\nThe page has errors when it runs:\n- ${errors.join("\n- ")}` : "");
+    // "var top = {x, y}" outside a function is the browser window, not the page's variable: the error never says so.
+    const taken = errors.length && /from 'Window'|cross-origin frame|has already been declared|Cannot read properties of undefined/.test(errors.join()) && /\b(?:var|let|const)\s[^;()]*?\b(top|parent|location|window|document)\s*=(?!=)/.exec(content);
+    if (taken) out += `\nThe cause is probably the variable name "${taken[1]}": the browser keeps it for the window itself, so the script can't use it. Rename it everywhere in the script (for example ${taken[1]}Pt).`;
     const fresh = layout.filter((m) => { const key = m.replace(/ at x \d+, y \d+| by \d+px|\(\d+% of it\)/g, ""); const n = (reported.get(key) ?? 0) + 1; reported.set(key, n); return all || n <= 2; });
     if (fresh.length) out += `\nLayout problems (move or resize things so nothing overlaps or is cut off; positions in board pixels, ${sizeText(size)}):\n- ${fresh.join("\n- ")}`;
     // Two parts drawn in the same place: often the next state of the same thing (an equation's next
@@ -618,7 +687,7 @@ export async function countMatches(path, selector) {
 
 // At the start of each reply: older file contents are dropped from the conversation, so the
 // AI has to read a paper again before editing it.
-export function forgetReads() { readAt.clear(); reported.clear(); }
+export function forgetReads() { readAt.clear(); reported.clear(); shown.clear(); lostSaid.clear(); }
 // How often each layout problem was reported in this reply: after two reports it's dropped, so the AI
 // doesn't spend the whole reply on one label it can't place.
 const reported = new Map();
@@ -639,6 +708,12 @@ export async function paperImage(path) {
   const content = files.get(path);
   if (content == null) throw new Error("no such paper");
   return captureToJpeg(await inspectPage(content, "lt-snap", {}, paperSize(path)), "image/png", 2);
+}
+
+// The paper as the student sees it, for the second look (and for the tutor when it has to fix something).
+export async function paperPicture(path) {
+  path = normPath(path);
+  return captureToJpeg(await inspectPage(files.get(path), "lt-snap", {}, paperSize(path)));
 }
 
 // What the character's choreographer sees of a paper: a small picture (500 on its long side, enough to follow a

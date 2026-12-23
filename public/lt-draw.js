@@ -277,6 +277,81 @@
     return api;
   };
 
+  /* A right triangle with legs a (upright) and b (flat) and the square on each side, sized to fit box:
+     nothing sticks out or overlaps. squares: false draws only the triangle, then p.square("a"|"b"|"c"). */
+  LT.pythagoras = function (target, o) {
+    o = o || {};
+    var svg = svgOf(target), size = svgSize(svg), box = o.box || { x: 10, y: 10, w: size.w - 20, h: size.h - 20 }, a = o.a || 3, b = o.b || 4, base = o.id || "tri";
+    var k = Math.min(box.w / (2 * a + b), box.h / (2 * b + a)), x0 = box.x + (box.w - k * (2 * a + b)) / 2 + a * k, y0 = box.y + (box.h - k * (2 * b + a)) / 2 + (a + b) * k;
+    var names = Object.assign({ a: "a", b: "b", c: "c" }, o.labels || {}), col = Object.assign({ a: "#c0392b", b: "#1e8449", c: "#6c3fc5" }, o.colors || {});
+    var t = LT.triangle(target, [[x0, y0], [x0 + b * k, y0], [x0, y0 - a * k]], { id: base, fill: o.fill, color: o.color });
+    /* sides: 0 = b (flat), 1 = c (hypotenuse), 2 = a (upright) */
+    var side = { b: 0, c: 1, a: 2 };
+    t.angle(0, { right: true, r: Math.min(24, a * k / 4) });
+    ["a", "b", "c"].forEach(function (n) {
+      /* inside the triangle, next to its side, so it never lies on a square */
+      var s = side[n], p = t.points[s], q = t.points[(s + 1) % 3], mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2, fs = Math.max(13, Math.min(22, a * k / 5));
+      /* straight away from the side, far enough for the label's own width */
+      var gx = q[1] - p[1], gy = p[0] - q[0], L = Math.hypot(gx, gy) || 1, sign = gx * (t.points[s === 0 ? 2 : s === 1 ? 0 : 1][0] - mx) + gy * (t.points[s === 0 ? 2 : s === 1 ? 0 : 1][1] - my) < 0 ? -1 : 1;
+      gx *= sign / L; gy *= sign / L;
+      var off = Math.abs(gx) * String(names[n]).length * fs * 0.3 + Math.abs(gy) * fs * 0.5 + 6;
+      textEl(t.el, mx + gx * off, my + gy * off, names[n], { id: base + "-side-" + n, size: fs, weight: 700, color: col[n] });
+    });
+    var sq = t.square;
+    t.square = function (n, p) {
+      if (typeof n === "number") return sq(n, p);
+      p = p || {};
+      /* drawn again (a later stage): the new one takes its place */
+      ["square-" + n, "square-" + n + "-label"].forEach(function (id) { var old = document.getElementById(p.id ? p.id + id.slice(8) : id); if (old) old.remove(); });
+      return sq(side[n], Object.assign({ id: "square-" + n, color: col[n], fill: col[n] + "2e", size: 24 }, p, { label: p.label || (/^\s*[a-z]\s*=/i.test(names[n]) ? names[n].trim().charAt(0) : names[n]) + "²" }));
+    };
+    if (o.squares !== false) ["a", "b", "c"].forEach(function (n) { t.square(n, { label: (o.squareLabels || {})[n] }); });
+    return t;
+  };
+
+  /* ---------- HTML parts that lay themselves out (for a .lt-draw or .lt-panel) ---------- */
+  function div(cls, parent, id) { var d = document.createElement("div"); d.className = cls; if (id) d.id = id; if (parent) parent.appendChild(d); return d; }
+  /* Events in order along a line: [{when, title, text, id, color}]. Across a wide board (cards above and
+     below the line), down an upright one. All places are kept from the start; show: n shows only the
+     first n, and tl.show(n) shows more in a later stage. Ids: id-1, id-2, ... */
+  LT.timeline = function (target, events, o) {
+    o = o || {};
+    var base = o.id || "timeline", n = events.length, host = $(target), up = o.dir ? o.dir === "down" : LT.board.upright || (host.getBoundingClientRect().width || LT.board.w) / (n + 1) < 75;
+    var el = div("lt-timeline" + (up ? " lt-down" : ""), host, base), cols = ["#b8442f", "#2b6cb0", "#2f855a", "#8a5a00", "#6b46c1", "#0f766e"];
+    if (!up) el.style.gridTemplateColumns = "repeat(" + (n + 1) + ",minmax(0,1fr))";
+    div("lt-line", el, base + "-line");
+    var items = events.map(function (e, i) {
+      var c = div("lt-event" + (i % 2 ? " lt-below-line" : ""), el, e.id || base + "-" + (i + 1)), color = e.color || cols[i % cols.length];
+      c.style.setProperty("--c", color);
+      if (up) c.style.gridRow = i + 1; else c.style.gridColumn = i + 1 + " / span 2";
+      var card = div("lt-event-card", c);
+      [["when", "lt-when"], ["title", "lt-what"], ["text", "lt-more"]].forEach(function (f) { if (e[f[0]] != null && e[f[0]] !== "") div(f[1], card).textContent = e[f[0]]; });
+      div("lt-dot", c);
+      return c;
+    });
+    var api = { el: el, show: function (k) { items.forEach(function (c, i) { c.style.visibility = i < k ? "" : "hidden"; }); return api; } };
+    return api.show(o.show == null ? n : o.show);
+  };
+  /* A row of values in boxes (a list, an array, digits). Several calls stack below each other, one per step.
+     from, to: the part still in play (the rest is faded); marks: {4: "mid"} names under cells; on: [5]
+     highlighted cells; title: text above; index: true shows each position. Ids: id-0, id-1, ... */
+  LT.cells = function (target, values, o) {
+    o = o || {};
+    var base = o.id || "cells", el = div("lt-cells", $(target), base);
+    if (o.title) div("lt-cells-title", el, base + "-title").textContent = o.title;
+    var row = div("lt-cells-row", el);
+    row.style.gridTemplateColumns = "repeat(" + values.length + ",minmax(0,1fr))";
+    values.forEach(function (v, i) {
+      var c = div("lt-cell", row, base + "-" + i), m = (o.marks || {})[i];
+      if (i < (o.from == null ? 0 : o.from) || i > (o.to == null ? 1e9 : o.to)) c.className += " lt-out";
+      if ((o.on || []).indexOf(i) >= 0) c.className += " lt-on";
+      div("lt-value", c).textContent = v;
+      if (o.index) div("lt-index", c).textContent = i;
+      if (o.marks) div("lt-mark", c).textContent = m == null ? "" : m;
+    });
+    return el;
+  };
+
   /* An arrow from [x1, y1] to [x2, y2] (svg units); bend curves it (+/- pixels). */
   LT.arrow = function (target, from, to, o) {
     o = o || {};
@@ -429,6 +504,11 @@
     if (r.x < area.x || r.y < area.y || r.x + r.w > area.x + area.w || r.y + r.h > area.y + area.h) c += 1000;
     return c;
   }
+  /* the part of a curve that shows: plots are clipped to their axes */
+  function clipBox(el, svg) {
+    var m = /#([\w-]+)/.exec(el.getAttribute("clip-path") || ""), r = m && svg.querySelector("#" + m[1] + " rect");
+    return r ? { x: +r.getAttribute("x"), y: +r.getAttribute("y"), w: +r.getAttribute("width"), h: +r.getAttribute("height") } : null;
+  }
   function place(l) {
     var svg = l.svg, target = $(l.target), anchor;
     if (l.at) anchor = { x: l.at[0], y: l.at[1], w: 0, h: 0 };
@@ -443,11 +523,12 @@
     var tag = target && target.tagName.toLowerCase(), along = [];
     if (target && /^(path|line|polyline)$/.test(tag) && (anchor.w > 80 || anchor.h > 80) && typeof target.getTotalLength === "function") {
       /* a line or a curve: a label goes next to some point of it (preferring the far end) */
-      var L = 0, m = toSvg(target, svg);
+      var L = 0, m = toSvg(target, svg), seen = clipBox(target, svg);
       try { L = target.getTotalLength(); } catch (e) { L = 0; }
       for (var q = 0; q <= 24 && L; q++) {
         var pt = target.getPointAtLength(L * (0.15 + 0.8 * q / 24));
-        along.push({ x: m ? m.a * pt.x + m.c * pt.y + m.e : pt.x, y: m ? m.b * pt.x + m.d * pt.y + m.f : pt.y, w: 0, h: 0, k: 24 - q });
+        var ap = { x: m ? m.a * pt.x + m.c * pt.y + m.e : pt.x, y: m ? m.b * pt.x + m.d * pt.y + m.f : pt.y, w: 0, h: 0, k: 24 - q };
+        if (!seen || (ap.x >= seen.x && ap.x <= seen.x + seen.w && ap.y >= seen.y && ap.y <= seen.y + seen.h)) along.push(ap);
       }
     }
     along.forEach(function (a) {
@@ -461,11 +542,14 @@
       });
     });
     if (l.prefer) { var pi = { right: 0, "top-right": 1, top: 2, above: 2, "top-left": 3, left: 4, "bottom-left": 5, bottom: 6, below: 6, "bottom-right": 7 }[l.prefer]; if (pi != null) dirs.unshift(dirs.splice(pi, 1)[0]); }
+    /* a long line or curve: the space around its bounding box isn't next to it (a name put there seems to
+       belong to something else), so that is only a last resort */
+    var far = along.length ? 12 : 0;
     [8, 22, 40, 64, 96, 140].forEach(function (dist, di) {
       dirs.forEach(function (d, k) {
         var x = d[0] > 0 ? anchor.x + anchor.w + dist : d[0] < 0 ? anchor.x - dist - w : cx - w / 2;
         var y = d[1] > 0 ? anchor.y + anchor.h + dist * 0.7 : d[1] < 0 ? anchor.y - dist * 0.7 - h : cy - h / 2;
-        var r = { x: x, y: y, w: w, h: h }, c = cost(r, ob, area) + di * 1.5 + k * 0.05;
+        var r = { x: x, y: y, w: w, h: h }, c = cost(r, ob, area) + di * 1.5 + k * 0.05 + far;
         if (dist >= 40 && l.leader !== false) c += leaderCost(r, anchor, ob);
         if (!best || c < best.c) best = { c: c, r: r, dist: dist, at: null };
       });
@@ -487,7 +571,9 @@
     var tEl = typeof target === "string" || (target && target.nodeType) ? $(target) : null;
     var at = tEl ? null : Array.isArray(target) ? target : target && target.at;
     var svg = svgOf(tEl || o.svg || (target && target.svg) || "svg"), parent = $(o.parent) || svg;
-    var t = textEl(parent, 0, 0, text, { id: o.id, color: o.color || "#1d3557", size: o.size || 20, weight: o.weight || 600 });
+    /* the name of a line or curve takes its colour, so it is clear which one it names */
+    var own = tEl && /^(path|line|polyline)$/i.test(tEl.tagName) && tEl.getAttribute("stroke");
+    var t = textEl(parent, 0, 0, text, { id: o.id, color: o.color || (own && own !== "none" ? own : "#1d3557"), size: o.size || 20, weight: o.weight || 600 });
     t.setAttribute("paint-order", "stroke");
     t.setAttribute("stroke", o.halo === false ? "none" : (o.background || "#fff"));
     t.setAttribute("stroke-width", 4);
@@ -512,6 +598,15 @@
         var ax = t.getAttribute("x"), ay = t.getAttribute("y");
         if (!/^\s*-?[\d.]+\s*$/.test(ax || "") || !/^\s*-?[\d.]+\s*$/.test(ay || "")) continue;
         if (canFix && !canFix(t)) continue;
+        /* a mark on a scale means its place (0, 5, 10 or 2F, F, F, 2F): one of 3 or more numbers in a row or a column, or of 3 or more very short labels in a row, stays where it is */
+        var num = /^[-−+]?[\d.,]+\s*[%°]?$/, own = t.textContent.trim(), mates = 0;
+        if (num.test(own) || own.length <= 3) {
+          for (var u = 0; u < texts.length; u++) {
+            var other = texts[u].textContent.trim(), row = texts[u].getAttribute("y") === ay;
+            if (texts[u] !== t && other && (num.test(own) && num.test(other) && (row || texts[u].getAttribute("x") === ax) || row && other.length <= 3)) mates++;
+          }
+          if (mates >= 2) continue;
+        }
         var m = toSvg(t, svg);
         if (!m || Math.abs(m.b) > 1e-6 || Math.abs(m.c) > 1e-6 || m.a <= 0 || m.d <= 0) continue;
         var r = boxIn(t, svg);
