@@ -50,6 +50,15 @@ const images = new Map(); // link -> data: URL
 const imageFails = new Map(); // link -> why it couldn't be loaded
 let fetchImage = null; // (url) -> Promise<Blob>, set by the app
 export function setImageFetcher(fn) { fetchImage = fn; }
+// Pictures the user showed the tutor (attach.js): kept in memory only, under a made-up link.
+const ATTACHED = "https://attached.live-tutor/", ATTACHED_LINK = /https:\/\/attached\.live-tutor\/[\w.-]+/g;
+const NOT_SAVED = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><rect width="400" height="300" fill="#f7f3ea"/><text x="200" y="155" font-family="system-ui,sans-serif" font-size="17" fill="#4f665e" text-anchor="middle">This picture was not saved with the lesson</text></svg>');
+export function setAttachedPicture(link, dataUrl) { images.set(link, dataUrl); }
+// Puts a page the app made (not the AI) among the papers and on the board.
+export function putPaper(path, content, size) {
+  sizes.set(path, { w: size.w, h: size.h });
+  setFile(path, content);
+}
 const unescapeAttr = (u) => u.replace(/&amp;/g, "&");
 // The http(s) links a page wants as pictures: <img src>, SVG <image href>, CSS url().
 function imageLinks(content) {
@@ -86,6 +95,8 @@ export async function loadImages(content) {
 }
 // Put the downloaded pictures into a page (as written, a link may have &amp; in it).
 function inlineImages(s) {
+  // Pictures the user showed aren't saved: in a reopened lesson their place says so.
+  if (s.includes(ATTACHED)) s = s.replace(ATTACHED_LINK, (u) => images.get(u) ?? NOT_SAVED);
   if (!images.size || !/https?:\/\//.test(s)) return s;
   for (const [u, data] of images) {
     if (s.includes(u)) s = s.split(u).join(data);
@@ -113,7 +124,7 @@ addEventListener("securitypolicyviolation",e=>errs.push("Blocked: "+(e.blockedUR
 const NS="http://www.w3.org/2000/svg";let ov=null,lastBox=null;
 const mk=(n,a)=>{const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);return e};
 const clr=()=>{if(ov){ov.remove();ov=null}document.querySelectorAll("[data-lt-glow]").forEach(e=>{e.style.filter=e.dataset.ltGlow;delete e.dataset.ltGlow})};
-const find=d=>{if(d.region){const r=d.region,B=window.LT_BOARD||{w:innerWidth,h:innerHeight},sx=innerWidth/B.w,sy=innerHeight/B.h;return{els:[],rs:[{left:r.x*sx,top:r.y*sy,width:r.width*sx,height:r.height*sy}]}}
+const find=d=>{/* a picture the user showed: its page zooms to the part and says where it is */if(window.LT_ZOOM){let z=null;try{z=LT_ZOOM(d)}catch(_){}if(z)return{els:[],rs:z,ps:null}}if(d.region){const r=d.region,B=window.LT_BOARD||{w:innerWidth,h:innerHeight},sx=innerWidth/B.w,sy=innerHeight/B.h;return{els:[],rs:[{left:r.x*sx,top:r.y*sy,width:r.width*sx,height:r.height*sy}]}}
 let els=[];try{els=[...document.querySelectorAll(d.selector)].slice(0,30)}catch(_){}
 const box=e=>{const r=e.getBoundingClientRect();return{left:r.left,top:r.top,width:r.width,height:r.height}},vis=r=>r.width>0||r.height>0;
 const rs=els.map(box).filter(vis);let ps=null;
@@ -155,10 +166,11 @@ if(d.label){const t=document.createElement("div");t.textContent=d.label;
 t.style.cssText="position:absolute;background:"+c+";color:#fff;font:600 18px system-ui,sans-serif;padding:4px 10px;border-radius:8px;white-space:nowrap;box-shadow:0 4px 12px rgba(0,0,0,.25)";ov.append(t);
 const lw=t.offsetWidth,lh=t.offsetHeight;let x,y;if(d.labelAt){x=d.labelAt.x-lw/2;y=d.labelAt.y-lh-4}else{x=U.left+U.width/2-lw/2;y=U.top-lh-2*p-8;if(y<4)y=U.bottom+2*p+8}
 t.style.left=Math.max(4,Math.min(W-lw-4,x))+"px";t.style.top=Math.max(4,Math.min(H-lh-4,y))+"px";t.animate([{opacity:0,transform:"translateY(6px)"},{opacity:1,transform:"none"}],{duration:250})}
+if(window.LT_ZOOM&&LT_ZOOM.move){ov.animate([{opacity:0},{opacity:0,offset:.8},{opacity:1}],{duration:800})}
 return rs.length};
 /* fit: a page bigger than the board is shown shrunk to fit, not cut off. Text in a box that clips it (overflow hidden) gets smaller until it fits; a page taller or wider than the board is zoomed out. Undone and done again after each change. */
 /* a stage spot with data-lt-replaces="#stage-2" hides that earlier state once it has content */const hideReplaced=()=>{for(const s of document.querySelectorAll("[data-lt-replaces]")){if(!s.childElementCount&&!s.textContent.trim())continue;for(const q of s.getAttribute("data-lt-replaces").split(",")){try{document.querySelectorAll(q.trim()).forEach(o=>{if(o!==s&&!o.contains(s)&&!s.contains(o))o.style.display="none"})}catch(_){}}}};
-let fitted=null;const fit=()=>{try{hideReplaced()}catch(_){}const b=document.body;if(!b)return null;
+let fitted=null;const fit=()=>{if(window.LT_ZOOM)return null;try{hideReplaced()}catch(_){}const b=document.body;if(!b)return null;
 if(fitted){fitted.fs.slice().reverse().forEach(([e,v,p])=>{if(v)e.style.setProperty("font-size",v,p);else e.style.removeProperty("font-size")});if(fitted.z0)b.style.setProperty("zoom",fitted.z0[0],fitted.z0[1]);else b.style.removeProperty("zoom")}
 const W=innerWidth,H=innerHeight,cs=e=>getComputedStyle(e),fs=[];let k=1,z=1,kc=null;
 const clips=e=>{if(e===b||e===document.documentElement||e instanceof SVGElement||/^(TEXTAREA|SELECT|INPUT)$/.test(e.tagName))return false;const s=cs(e);return s.overflowX!=="visible"||s.overflowY!=="visible"};
@@ -216,12 +228,13 @@ return{E,V:[...new Set(T.map(b=>b.t.replace(/\\s+/g," ").trim()))],P:P.slice(0,8
 const boxes=()=>{const els=[],texts=[],R=e=>{const r=e.getBoundingClientRect();return{x:Math.round(r.left),y:Math.round(r.top),w:Math.round(r.width),h:Math.round(r.height)}};
 for(const e of document.querySelectorAll("[id]")){if(els.length>=120)break;if(/^(defs|stop|lineargradient|radialgradient|clippath|mask|filter|marker|pattern|symbol|title|desc|style|script|metadata|tspan)$/i.test(e.tagName)||e.closest("defs,#lt-ov")||e===document.body||e===document.documentElement)continue;const b=R(e);if(b.w+b.h<6||b.x>(window.LT_BOARD||{w:1e4}).w||b.y>(window.LT_BOARD||{h:1e4}).h||b.x+b.w<0||b.y+b.h<0)continue;const t=(e.textContent||"").replace(/\\s+/g," ").trim();if(e.childElementCount<4&&t&&t.length<=40)b.t=t;b.id=e.id;
 /* lines and curves: 9 points along them, so the character can walk along exactly */if(e instanceof SVGGeometryElement&&(b.w>60||b.h>60)&&els.filter(x=>x.p).length<25){try{const L=e.getTotalLength(),m=e.getScreenCTM();if(L>0&&m){b.p=[];for(let i=0;i<=8;i++){const q=e.getPointAtLength(L*i/8);b.p.push([Math.round(m.a*q.x+m.c*q.y+m.e),Math.round(m.b*q.x+m.d*q.y+m.f)])}}}catch(_){}}els.push(b)}
+if(window.LT_ZOOM)for(const e of document.querySelectorAll("#doc i")){const b=R(e);if(b.x<innerWidth&&b.y<innerHeight&&b.x+b.w>0&&b.y+b.h>0)texts.push(b)}
 for(const e of document.body.querySelectorAll("*")){if(texts.length>=150)break;if(/^(script|style|title|desc|tspan|option)$/i.test(e.tagName))continue;if(e.closest("#lt-ov")||(e.closest(".katex")&&!e.classList.contains("katex")))continue;if(!/^text$/i.test(e.tagName)&&!e.classList.contains("katex")&&![...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim()))continue;const b=R(e);if(b.w*b.h>=20)texts.push(b)}
 /* what the student uses: handles, controls, answer boxes */const hot=[...document.querySelectorAll("[data-lt-drag],[data-lt-click],[data-lt-answer],input,button,select,textarea")].slice(0,40).map(R).filter(b=>b.w*b.h>0);
 return{els,texts,hot}};
 /* empty elements with an id: stage spots not filled yet, and timeline events not shown yet */const emptyIds=()=>[...document.querySelectorAll("[id]")].filter(e=>e.matches(".lt-event")&&e.style.visibility==="hidden"||!e.childElementCount&&!e.textContent.trim()&&!/^(img|canvas|input|textarea|video|audio|iframe|use|image|br|hr|stop|path|circle|rect|ellipse|line|polyline|polygon|text|tspan)$/i.test(e.tagName)&&(e.tagName.toLowerCase()==="g"||(()=>{const r=e.getBoundingClientRect();return r.width*r.height===0})())).map(e=>e.id);
 addEventListener("message",async e=>{const d=e.data;if(!d||!/^lt-/.test(d.type))return;
-if(d.type==="lt-point")return parent.postMessage({type:"lt-result",id:d.id,count:point(d),box:lastBox},"*");
+if(d.type==="lt-point"){const count=point(d),z=window.LT_ZOOM,bx=z?boxes():null;/* where the lines are after the zoom, before it starts moving */if(z&&z.move){z.move();z.move=null}return parent.postMessage({type:"lt-result",id:d.id,count,box:lastBox,boxes:bx},"*")}
 if(d.type==="lt-boxes"&&!d.snap)return parent.postMessage({type:"lt-result",id:d.id,...boxes()},"*");
 if(d.type==="lt-patch"){/* a new stage fills an empty spot: add it to the running page instead of reloading it */let ok=false;try{const el=document.getElementById(d.target);if(el&&!el.innerHTML.trim()){const t=document.createElement("template");const svg=el instanceof SVGElement&&!(el instanceof SVGForeignObjectElement);t.innerHTML=svg?"<svg>"+d.html+"</svg>":d.html;const nodes=svg?[...t.content.firstChild.childNodes]:[...t.content.childNodes];el.replaceChildren(...nodes);for(const s of [...el.querySelectorAll("script")]){const n=document.createElement("script");for(const a of s.attributes)n.setAttribute(a.name,a.value);n.textContent=s.textContent;s.replaceWith(n)}if(window.LT&&LT.place)try{LT.place()}catch(_){}try{fit()}catch(_){}ok=true}}catch(_){}return parent.postMessage({type:"lt-result",id:d.id,ok},"*")}
 if(d.type==="lt-clear")return clr();
@@ -663,7 +676,7 @@ export function forgetReads() { readAt.clear(); reported.clear(); shown.clear();
 const reported = new Map();
 export function exportPapers() {
   const used = new Set([...files.values()].flatMap(imageLinks));
-  return { files: [...files], active, sizes: [...sizes], images: [...images].filter(([u]) => used.has(u)) };
+  return { files: [...files], active, sizes: [...sizes], images: [...images].filter(([u]) => used.has(u) && !u.startsWith(ATTACHED)) };
 }
 export function importPapers(data) {
   files.clear(); version.clear(); readAt.clear(); sizes.clear(); images.clear(); imageFails.clear();

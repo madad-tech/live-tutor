@@ -103,6 +103,13 @@ Explaining:
 - Point at specific parts, not the whole page (a spotlight on everything shows nothing).
 - So you can point precisely, give the important parts of a paper ids (e.g. id="asymptote-x", id="tail", id="step-2"), including SVG elements. Elements created by scripts can be pointed at too.
 
+When the user shows you something (a picture, a PDF, a link):
+- It is already on the board, and you get it in a message starting with "[Attached". Start talking right away: say in one sentence what it is, then what matters most in it for this person, in plain words. Answer their question first when they asked one.
+- Explain it with point calls on the attachment itself, one sentence per point, at the exact line or part you talk about: the board zooms in on it. Point only at the few parts that matter (3 to 7), never read the whole thing out, and never say line numbers or file names aloud.
+- Never write or edit the attachment's own page, and don't copy it onto a new paper. Make a new paper only when a drawing really helps (a calculation, a timeline, how it works, a comparison), after you have pointed at the parts it comes from.
+- Say only what you can really see or read there. If a part is blurred, cut off or unreadable, say so and ask for a closer picture: never guess a number, a name or a date. When it is a legal, medical or money matter, explain what it says and what it means, and say in a few words when it is worth checking with a professional.
+- When they may have to do something (pay, sign, answer, press), say what and by when.
+
 Papers are pictures to look at, not to use: no interaction. Never put sliders, buttons, inputs, answer boxes, checkboxes, selects, draggable parts or click handlers on a paper. Animations are fine. The student answers you by talking or typing.
 
 How a paper should look:
@@ -224,6 +231,22 @@ const TOOLS = [
   {
     type: "function",
     function: {
+      name: "open_page",
+      description: "For a PDF or web page the user attached: read another page (its numbered lines and its picture), or find where words are in it. Not needed for pages whose text you already have.",
+      parameters: {
+        type: "object",
+        properties: {
+          document: { type: "string", description: "The attachment's name, e.g. document-1" },
+          page: { type: "integer", description: "The page to read." },
+          find: { type: "string", description: "Instead of page: words to look for in the whole document." },
+        },
+        required: ["document"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
       name: "direct",
       description: "Stage direction for your character on the board, for the sentences you say right after it (until the next direction). Plain words, short. Returns immediately.",
       parameters: {
@@ -249,7 +272,7 @@ const TOOLS = [
           selector: { type: "string", description: "CSS selector of the part to point at, e.g. #tail or .label-a" },
           region: {
             type: "object",
-            description: "Alternative to selector: a rectangle in the page's board pixels, for things drawn on a canvas.",
+            description: "Alternative to selector: a rectangle in the page's board pixels, for things drawn on a canvas. On a picture or PDF page the user attached: in thousandths of the picture (0-1000).",
             properties: { x: { type: "number" }, y: { type: "number" }, width: { type: "number" }, height: { type: "number" } },
           },
           effect: { type: "string", enum: ["highlight", "circle", "arrow", "underline", "glow"] },
@@ -310,7 +333,7 @@ const textOf = (m) => (typeof m?.content === "string" ? m.content : Array.isArra
 function newTurn(messages) {
   const last = messages.at(-1);
   if (last?.role !== "user") return false;
-  return !/^\[Automatic (note|: screenshot)/.test(textOf(last).trimStart());
+  return !/^\[Automatic (note|: screenshot|: page)/.test(textOf(last).trimStart());
 }
 // A reaction to the board with no words from the student.
 const isAutoTurn = (m) => /\[Automatic: the student said nothing/.test(textOf(m));

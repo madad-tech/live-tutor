@@ -146,14 +146,16 @@ const KEEP_DAYS = 30; // conversations are kept this long
 const cut = (s, n) => (typeof s === "string" && s.length > n ? s.slice(0, n) + ` …(${s.length - n} more characters)` : s);
 
 // What the browser sent that is new since the AI's last message: the user's words or tool results.
+// The words of a document the user showed (a contract, a letter) aren't kept in the records.
+const unattached = (s) => (/^\[Attached text\]/.test(s ?? "") ? `[Attached text: ${s.length} characters, not kept]` : s);
 export function newInput(messages) {
   const i = messages.findLastIndex((m) => m.role === "assistant");
   return messages.slice(i + 1).map((m) => ({
     role: m.role,
     ...(m.tool_call_id ? { id: m.tool_call_id } : {}),
     content: Array.isArray(m.content)
-      ? m.content.map((p) => (p.type === "text" ? p.text : "[image]")).join(" ")
-      : cut(m.content, 8000),
+      ? m.content.map((p) => (p.type === "text" ? unattached(p.text) : "[image]")).join(" ")
+      : cut(unattached(m.content), 8000),
   }));
 }
 

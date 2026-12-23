@@ -239,3 +239,17 @@ body.guest #costTotal, body.guest .msg.cost { display: none !important; }
 /* No subtitles under the board for now, and no interrupt button (typing or talking interrupts; Esc too). */
 #subtitle { display: none !important; }
 #stop { display: none !important; }
+
+/* What the user shows: chips above the text box, small pictures in the chat, the drop hint */
+#attached { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+#attached[hidden], #dropHint[hidden] { display: none; }
+.chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; background: #efe9dc; color: #1f3a33; border-radius: 10px; padding: 4px 6px; font-size: 12.5px; }
+.chip img, .msg .shown img { width: 34px; height: 34px; object-fit: cover; border-radius: 6px; background: #fff; }
+.chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 150px; }
+.chip.wait { opacity: .65; }
+.chip button { border: 0; background: none; color: inherit; cursor: pointer; padding: 4px; display: inline-flex; }
+.chip button .ic { width: 14px; height: 14px; }
+.msg .shown { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; white-space: normal; }
+.msg .shown span { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #4f665e; max-width: 100%; overflow-wrap: anywhere; }
+.msg .shown img { width: 48px; height: 48px; }
+#dropHint { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; background: #1f3a33e6; color: #f7f3ea; font-size: 22px; font-weight: 700; text-align: center; padding: 24px; outline: 3px dashed #f2c94c; outline-offset: -18px; }

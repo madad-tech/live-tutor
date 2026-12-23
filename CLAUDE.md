@@ -37,6 +37,17 @@ An always-on AI tutor (a small character on the board) you talk to or type to. I
 - app.js `INTERACTION = false`: events from papers are ignored and the "tutor reacts" option is hidden. The shared-board code, LIB and page checks are kept, to bring it back later (restore the prompt section from git history).
 - Measured (3 real lessons: parabola a/c, demand drop, Pythagoras): 0 controls on the pages, $0.0035-0.0094, 21-55 s.
 
+## Show it anything: pictures, PDFs, links (owner's choice, 2026-12-23)
+
+- The owner said Live Tutor is for general use, not just a tutor. The user shows a picture (any type), a PDF or a link; the tutor explains it and points at it. `public/attach.js` (opening, board pages, what the AI is given, the `open_page` tool), `public/lines.js` (finds lines of text), `api/_routes/open.js` + `api/_web.js` (links), "what the user shows" in app.js (`send()` is the way in for typed and spoken messages).
+- **Pointing**: DeepSeek Flash asked for coordinates finds objects but misses lines of text on tall pages (pixels 8/16; thousandths 13/16; 1 of 8 on a contract). So the app finds the lines and draws pink numbers on the AI's copy, and the AI points at `#L7` (invisible boxes on the board page); objects use `region` in thousandths of the picture. Measured: text 100% on 4 pages including a tilted photo, 45/48 overall.
+- The board page of a picture defines `LT_ZOOM`: the helper calls it before pointing, it zooms to the part and returns its boxes. `fit` is off on these pages.
+- Attached messages (`attached: [names]` in history) stay in the conversation for follow-ups (dropped oldest first over 2.6 MB), and `lessonData` replaces them with a note: pictures and document text are never saved. Text parts starting with `[Attached text]` are left out of the admin records (`newInput`). Keep that prefix.
+- PDFs: text up to 14,000 characters goes with the question, the rest through `open_page`; a scan sends pictures of its first 3 pages. Pages come to the board when pointed at.
+- `public/vendor/pdfjs` (pdf.js 6, Apache-2.0) and `public/vendor/pictures` (libheif LGPL-3.0, utif2 MIT) load only when needed.
+- Measured (17 questions, real DeepSeek): first words 1.0-1.8 s, up to $0.0026 a question without a drawing, 1-2 requests mostly; $0.007 with one. Known: on a page full of text the character can still stand on a line. YouTube links give only the title and description.
+- Test: `node scripts/test/show.cjs cases.json` (screenshots at each point).
+
 ## Architecture
 
 - `public/app.js`: the agent loop runs **in the browser**. Streams each step from `/api/chat`, runs tool calls **as soon as each call's arguments are complete** (while the model keeps writing), sends results back, at most 20 steps per reply (wrap-up note at 12). Speech queue (independent of the turn), barge-in, echo detection, pointing queue, board display, compaction, saving, cost display, shared-board reactions.

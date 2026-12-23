@@ -26,6 +26,7 @@
     <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></symbol>
     <symbol id="i-pause" viewBox="0 0 24 24"><path d="M9 5.5v13M15 5.5v13"/></symbol>
     <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="2"/></symbol>
+    <symbol id="i-clip" viewBox="0 0 24 24"><path d="M20 11.5l-8.2 8.2a5 5 0 0 1-7.1-7.1l8.5-8.5a3.4 3.4 0 0 1 4.8 4.8l-8.4 8.4a1.7 1.7 0 0 1-2.4-2.4l7.6-7.6"/></symbol>
     <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
   </defs>
 </svg>
@@ -67,9 +68,12 @@
     <div id="log"></div>
 
     <form id="composer">
-      <textarea id="text" rows="2" placeholder="Type, or press the mic and talk…"></textarea>
+      <div id="attached" hidden></div>
+      <textarea id="text" rows="2" placeholder="Ask, talk, or paste a picture or a link…"></textarea>
       <div class="row">
         <button type="button" id="mic" title="Talk (hands-free)" aria-label="Talk"><svg class="ic" aria-hidden="true"><use href="#i-mic"/></svg></button>
+        <button type="button" id="attach" title="Show a picture or a PDF (or paste, or drop it here)" aria-label="Show a picture or a PDF"><svg class="ic" aria-hidden="true"><use href="#i-clip"/></svg></button>
+        <input type="file" id="attachFile" accept="image/*,.heic,.heif,.tif,.tiff,.svg,application/pdf,.pdf" multiple hidden />
         <button type="button" id="stop" title="Interrupt (Esc)" aria-label="Interrupt"><svg class="ic" aria-hidden="true"><use href="#i-hand"/></svg></button>
         <button type="button" id="newLesson" title="New lesson (clears the conversation and papers)" aria-label="New lesson"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg></button>
         <button type="button" id="settingsBtn" title="Settings: voice, speed" aria-label="Settings"><svg class="ic" aria-hidden="true"><use href="#i-sliders"/></svg></button>
@@ -116,6 +120,7 @@
     </div>
   </div>
 </main>
+<div id="dropHint" hidden>Drop a picture or a PDF to show it to the tutor</div>
 <script type="module" src="app.js"></script>
 </body>
 </html>

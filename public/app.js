@@ -3,6 +3,7 @@
 // like a coding agent: write_file, read_file, edit_file, view_file. The tools run here,
 // in the browser, and you watch each paper being written live.
 import { paperPicture, runTool, listFiles, getFile, getActive, setActive, onPapersChange, paperDoc, partialJsonString, filledSpot, countMatches, forgetReads, exportPapers, importPapers, paperImage, emptySpots, setBoardCapture, usesMath, mathLoaded, loadMath, getBoardSize, setBoardSize, paperSize, setToldSize, getWriteSize, paperView, checkPaper, setDeferMinor, setImageFetcher } from "./papers.js";
+import { openFile, openWebPage, describe, openPage, ensurePage, isAttached, pagePath, forgetAttachments } from "./attach.js";
 import { createCharacter, checkPlan, checkDraws } from "./character.js";
 
 const $ = (id) => document.getElementById(id);
@@ -1260,7 +1261,7 @@ async function showPoint(pt) {
   return new Promise((resolve) => {
     const done = (v) => { clearTimeout(timer); removeEventListener("message", onMsg); resolve(v); };
     const timer = setTimeout(() => done(null), 500);
-    const onMsg = (e) => { if (e.source === win && e.data?.type === "lt-result" && e.data.id === id) done(e.data.box ?? null); };
+    const onMsg = (e) => { if (e.source === win && e.data?.type === "lt-result" && e.data.id === id) { if (e.data.boxes) character.setBoxes(e.data.boxes); done(e.data.box ?? null); } };
     addEventListener("message", onMsg);
     win.postMessage({ type: "lt-point", id, selector: pt.selector, region: pt.region, effect: pt.effect, label: pt.label }, "*");
   });
@@ -1388,6 +1389,8 @@ function takeStudentEvents() {
 const EFFECTS = ["highlight", "circle", "arrow", "underline", "glow"];
 async function pointTool(t, args) {
   const { path, say, selector, region, effect = "highlight", label } = args ?? {};
+  // A page of a document comes to the board the first time it is pointed at.
+  await ensurePage(path).catch(() => {});
   if (!getFile(path)) return { text: `Error: ${path} does not exist. Files: ${listFiles().join(", ") || "none"}.` };
   if (typeof say !== "string" || !say.trim()) return { text: "Error: say is required: the sentence to speak while pointing." };
   if (!EFFECTS.includes(effect)) return { text: `Error: effect must be one of ${EFFECTS.join(", ")}.` };
@@ -1428,7 +1431,7 @@ function feedSpeech(t, delta, flush = false) {
 }
 
 // ---------- one model step: stream the reply, show writing live ----------
-const ACTIVITY = { write_file: "Drawing", edit_file: "Editing", read_file: "Reading", view_file: "Looking at", point: "Explaining", direct: "Directing", web_search: "Searching the web", read_page: "Reading a web page" };
+const ACTIVITY = { write_file: "Drawing", edit_file: "Editing", read_file: "Reading", view_file: "Looking at", point: "Explaining", direct: "Directing", web_search: "Searching the web", open_page: "Reading", read_page: "Reading a web page" };
 
 const SILENT = "[silent]";
 
@@ -1569,6 +1572,10 @@ async function runCall(t, call) {
     ? { text: "Error: the tool arguments were not valid JSON (the output may have been cut off). Try again; split very large drawings into a smaller write_file plus edit_file calls." }
     : t.looks && name === "write_file" && getFile(args.path) == null
       ? { text: "Error: no new pages now. Fix the page you were told about, or answer only: OK" }
+    : (name === "write_file" || name === "edit_file") && isAttached(args.path)
+      ? { text: `Error: ${args.path} is what the user showed you: it stays as it is. Point at it, or make a new paper under another name.` }
+    : name === "open_page"
+      ? await openPage(args).catch((e) => ({ text: `Error: that page could not be read (${e.message}).` }))
     : name === "point"
       ? await pointTool(t, args)
       : name === "direct"
@@ -1673,7 +1680,7 @@ function pruneImages() {
   let seen = 0;
   for (let i = history.length - 1; i >= 0; i--) {
     const m = history[i];
-    if (!Array.isArray(m.content) || !m.content.some((p) => p.type === "image_url")) continue;
+    if (m.attached || !Array.isArray(m.content) || !m.content.some((p) => p.type === "image_url")) continue;
     if (++seen > KEEP_IMAGES) m.content = m.content.filter((p) => p.type !== "image_url").concat({ type: "text", text: "[older render removed]" });
   }
 }
@@ -1685,6 +1692,7 @@ function pruneImages() {
 function compactHistory() {
   for (let i = history.length - 1; i >= 0; i--) {
     const m = history[i];
+    if (m.attached) continue; // what the user showed: they may ask more about it
     if (m.role === "user" && Array.isArray(m.content)) { history.splice(i, 1); continue; }
     if (m.role === "tool" && m.content.length > 400) m.content = m.content.slice(0, 160) + " …(omitted)";
     delete m.reasoning_content; // the thinking of past replies isn't needed again
@@ -1710,7 +1718,9 @@ function compactHistory() {
 function lessonData() {
   compactHistory();
   const log = [...logEl.children].filter((e) => !e.classList.contains("interim")).map((e) => [e.className.replace(/^msg ?/, ""), e.dataset.text ?? e.textContent]);
-  return { id: lessonId, history, papers: exportPapers(), log, cast: { ...character.exportCast(), about: castAbout } };
+  // Pictures and documents the user showed are theirs: only that something was shown is saved.
+  const kept = history.map((m) => (m.attached ? { role: "user", content: `[The user showed ${m.attached.map((n) => `"${String(n).replace(/[[\]"]/g, "")}"`).join(", ")} here. It wasn't saved with the lesson: ask them to show it again if you need to see it.]` } : m));
+  return { id: lessonId, history: kept, papers: exportPapers(), log, cast: { ...character.exportCast(), about: castAbout } };
 }
 function saveLesson() {
   if (GUEST) return; // a guest trial is not kept: a reload starts over
@@ -1748,6 +1758,7 @@ function clearLesson() {
   updatePlayer();
   lessonId = crypto.randomUUID();
   importPapers({ files: [] });
+  forgetAttachments();
   character.importCast({});
   castAbout = "";
   castTurn = null;
@@ -2067,8 +2078,39 @@ const fixingFrom = new Map();
 // Minor layout problems of a page not explained yet wait for its next stage (papers.js).
 setDeferMinor((path) => !!turn && !turn.auto && !turn.pointed.has(path));
 
+// The user's message in the chat, with what they showed. dataset.text is what is saved: names, no pictures.
+function showUser(text, docs) {
+  const el = addMsg("user", text);
+  if (!docs.length) return;
+  el.dataset.text = [text, docs.map((d) => `(${d.name})`).join(" ")].filter(Boolean).join("\n");
+  const box = document.createElement("div");
+  box.className = "shown";
+  for (const d of docs) {
+    const s = document.createElement("span");
+    if (d.thumb) { const i = new Image(); i.alt = ""; i.src = d.thumb; s.append(i); }
+    s.append(d.name + (d.pages > 1 ? ` · ${d.pages} pages` : ""));
+    box.append(s);
+  }
+  el.append(box);
+  logEl.scrollTop = logEl.scrollHeight;
+}
+// Pictures the user showed stay in the conversation, so they can ask more about them, up to what fits in a
+// request (4 MB); then the oldest go.
+const ATTACHED_ROOM = 2_600_000;
+function trimAttached() {
+  let room = ATTACHED_ROOM;
+  for (let i = history.length - 1; i >= 0; i--) {
+    if (!history[i].attached) continue;
+    history[i].content = history[i].content.map((p) => {
+      if (p.type !== "image_url") return p;
+      room -= p.image_url.url.length;
+      return room >= 0 ? p : { type: "text", text: "[This picture is no longer in the conversation: ask the user to show it again if you need it.]" };
+    });
+  }
+}
+
 // ---------- one tutor reply: talk + tool loop ----------
-async function ask(userText, { auto = false } = {}) {
+async function ask(userText, { auto = false, docs = [], parts = [], failed = [] } = {}) {
   if (!lessonsReady) await lessonsStart(); // the saved lesson is on the board before the first message
   if (GUEST && !(await startGuest())) return;
   interrupt();
@@ -2078,6 +2120,8 @@ async function ask(userText, { auto = false } = {}) {
   let content = auto
     ? board + "\n[Automatic: the student said nothing. React to what they did if it helps them learn; otherwise reply with exactly [silent].]"
     : board ? `${board}\n\nThe student says: ${userText}` : userText;
+  if (failed.length) content += `\n[These links could not be opened: ${failed.join("; ").replace(/[[\]]/g, "")}. Say so in one or two spoken sentences (no lists, no headings), and suggest a screenshot or a PDF of the page instead.]`;
+  if (docs.length && !userText.trim()) content += `[The user sent this without a word: say what it is and explain what matters in it, in the language you have been speaking together, else in this one: ${navigator.language || "en"}.]`;
   if (!content.trim()) return;
   // The board size, at the start of the lesson and again when it changed (screen turned, window resized).
   const note = boardNote();
@@ -2089,12 +2133,18 @@ async function ask(userText, { auto = false } = {}) {
   if (note !== lastBoardNote()) content = note + "\n" + content;
   setToldSize(getBoardSize()); // new papers in this reply get the size the AI was just told
   trace("ask", { auto });
+  // What the user shows comes just before their words, as its own message.
+  if (docs.length) {
+    setActive(pagePath(docs[0]));
+    history.push({ role: "user", content: parts, attached: docs.map((d) => d.name) });
+    trimAttached();
+  }
   history.push({ role: "user", content });
   if (board) mon("board", "board", board.split("\n").slice(1, 2).join(" ") || "student actions", board);
   mon(auto ? "note" : "user", auto ? "auto" : "you", auto ? "the student acted on the board without speaking" : userText);
-  if (!auto) addMsg("user", userText);
+  if (!auto) showUser(userText, docs);
 
-  const t = { auto, controller: new AbortController(), bubble: null, activity: null, speechBuf: "", partial: null, usage: newUsage(), exec: Promise.resolve(), touched: new Set(), errs: new Map(), views: 0, checkAsked: !auto && CHECK_ASKED.test(userText), looks: 0, looked: new Map(), asked: userText, quiet: 0, hurried: 0, nagged: false, errNagged: false, closing: false, closingSteps: 0, spotsNamed: [], said: [], pointed: new Set(), stalls: 0, seen: 0, t0: performance.now() };
+  const t = { auto, controller: new AbortController(), bubble: null, activity: null, speechBuf: "", partial: null, usage: newUsage(), exec: Promise.resolve(), touched: new Set(), errs: new Map(), views: 0, checkAsked: !auto && !docs.length && CHECK_ASKED.test(userText), looks: 0, looked: new Map(), asked: userText, quiet: 0, hurried: 0, nagged: false, errNagged: false, closing: false, closingSteps: 0, spotsNamed: [], said: [], pointed: new Set(), stalls: 0, seen: 0, t0: performance.now() };
   t.seen = history.length;
   turn = t;
   if (!auto && !character.hasBase()) drawCharacter(userText); // the choreographer draws this lesson's character, alongside the reply
@@ -2241,18 +2291,18 @@ async function ask(userText, { auto = false } = {}) {
         }
         if (hurry && call === msg.tool_calls.at(-1)) text += "\n[The student has heard nothing for a while. Stop polishing now: if you are explaining, explain this stage with point calls in your next message (the page is on the board as it is), and fix what is left quietly between stages, together with the next stage's edit_file. Otherwise finish with one short sentence.]";
         history.push({ role: "tool", tool_call_id: call.id, content: text });
-        if (result.image) renders.push([JSON.parse(call.function.arguments).path, result.image]);
+        if (result.image) renders.push([argsOf(call)?.path, result.image, result.about]);
       }
       liveWrite = null;
       showActive();
       t.activity = null;
       updateStatus();
       // Images can't go inside tool results for this model, so each render follows as its own message.
-      for (const [path, image] of renders) {
+      for (const [path, image, about] of renders) {
         history.push({
           role: "user",
           content: [
-            { type: "text", text: `[Automatic: screenshot of ${path} from view_file. This is not a message from the user.]` },
+            { type: "text", text: about ?? `[Automatic: screenshot of ${path} from view_file. This is not a message from the user.]` },
             { type: "image_url", image_url: { url: image } },
           ],
         });
@@ -2330,13 +2380,107 @@ function interrupt() {
   saveLesson();
 }
 
+// ---------- what the user shows: pictures, PDFs, links ----------
+// Files wait as chips above the text box until the next message, typed or spoken. A link in a typed
+// message is opened when it is sent. They stay in the conversation, in memory only (attach.js).
+const MAX_ATTACHED = 4; // per message
+const attachedEl = $("attached");
+let waiting = []; // { name, el, ready: Promise<doc|null> }
+const icon = (id) => { const t = document.createElement("template"); t.innerHTML = `<svg class="ic" aria-hidden="true"><use href="#i-${id}"/></svg>`; return t.content.firstChild; };
+
+function addFiles(files) {
+  for (const file of files) {
+    if (waiting.length >= MAX_ATTACHED) { addMsg("tutor note", `Up to ${MAX_ATTACHED} files at a time.`); break; }
+    const el = document.createElement("div"), name = document.createElement("span"), x = document.createElement("button");
+    el.className = "chip wait";
+    name.textContent = file.name || "picture";
+    x.type = "button"; x.title = "Remove"; x.setAttribute("aria-label", "Remove"); x.append(icon("close"));
+    el.append(name, x);
+    const item = { el };
+    const drop = () => { waiting = waiting.filter((w) => w !== item); el.remove(); attachedEl.hidden = !waiting.length; };
+    item.ready = openFile(file).then((doc) => {
+      el.classList.remove("wait");
+      if (doc.thumb) { const i = new Image(); i.alt = ""; i.src = doc.thumb; el.prepend(i); }
+      return doc;
+    }, (e) => {
+      console.warn("attachment:", e, e.cause ?? "");
+      drop();
+      addMsg("tutor note", `Sorry, ${e.message}.`);
+      return null;
+    });
+    x.onclick = drop;
+    waiting.push(item);
+    attachedEl.append(el);
+    attachedEl.hidden = false;
+  }
+}
+$("attach").addEventListener("click", () => $("attachFile").click());
+$("attachFile").addEventListener("change", (e) => { addFiles([...e.target.files]); e.target.value = ""; textEl.focus(); });
+document.addEventListener("paste", (e) => {
+  const files = [...(e.clipboardData?.files ?? [])];
+  // Text copied from Word or a web page may carry a picture of itself: the text is what is wanted.
+  if (!files.length || e.clipboardData.getData("text/plain").trim()) return;
+  e.preventDefault();
+  addFiles(files);
+});
+{
+  const hint = $("dropHint"), has = (e) => [...(e.dataTransfer?.types ?? [])].includes("Files");
+  addEventListener("dragenter", (e) => { if (has(e)) { e.preventDefault(); hint.hidden = false; } });
+  addEventListener("dragover", (e) => { if (has(e)) e.preventDefault(); });
+  hint.addEventListener("dragleave", () => { hint.hidden = true; });
+  addEventListener("drop", (e) => { hint.hidden = true; if (has(e)) { e.preventDefault(); addFiles([...e.dataTransfer.files]); } });
+}
+
+const LINK = /\b(?:https?:\/\/|www\.)[^\s<>"]+/gi;
+const linksIn = (text) => [...new Set((text.match(LINK) ?? []).map((u) => {
+  u = u.replace(/[.,;:!?'»”]+$/, "");
+  while (/[)\]]$/.test(u) && u.split(/[([]/).length < u.split(/[)\]]/).length) u = u.slice(0, -1);
+  return /^www\./i.test(u) ? "https://" + u : u;
+}))].slice(0, 2);
+async function openLink(url) {
+  const res = await api("/api/open", { url });
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `it could not be opened (${res.status})`);
+  const type = res.headers.get("content-type") ?? "";
+  if (type.startsWith("application/json")) return openWebPage(await res.json());
+  const name = (() => { try { return decodeURIComponent(new URL(url).pathname.split("/").pop()) || new URL(url).hostname; } catch { return "link"; } })();
+  return openFile(await res.blob(), name);
+}
+
+// Every message of the user, typed or spoken, goes through here.
+let sendingId = 0;
+async function send(text) {
+  const items = waiting, links = linksIn(text);
+  if (!items.length && !links.length) { sendingId++; return ask(text); }
+  if (!lessonsReady) await lessonsStart();
+  if (GUEST && !(await startGuest())) return;
+  waiting = [];
+  attachedEl.replaceChildren();
+  attachedEl.hidden = true;
+  interrupt();
+  const id = ++sendingId, lesson = lessonId;
+  setState("thinking", "Looking…");
+  const failed = [];
+  const docs = (await Promise.all([
+    ...items.map((i) => i.ready),
+    ...links.map((u) => openLink(u).catch((e) => { failed.push(`${u.slice(0, 200)}: ${e.message}`); return null; })),
+  ])).filter(Boolean);
+  const parts = [];
+  for (const doc of docs) {
+    if (lesson !== lessonId) return;
+    try { parts.push(...await describe(doc)); } catch (e) { console.error(e); parts.push({ type: "text", text: `[An attachment, "${doc.name.replace(/[[\]"]/g, "")}", could not be read. Say so.]` }); }
+  }
+  if (id !== sendingId || lesson !== lessonId) return; // something else was asked, or a new lesson started
+  if (!docs.length && !failed.length && !text) return updateStatus();
+  return ask(text, { docs, parts, failed });
+}
+
 // ---------- typing ----------
 $("composer").addEventListener("submit", (e) => {
   e.preventDefault();
   const text = textEl.value.trim();
-  if (!text) return;
+  if (!text && !waiting.length) return;
   textEl.value = "";
-  ask(text);
+  send(text);
 });
 textEl.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !e.shiftKey) {
@@ -2399,7 +2543,7 @@ function startRecognition() {
         pending = "";
         interimEl?.remove();
         interimEl = null;
-        if (text) ask(text);
+        if (text) send(text);
       }, interim ? 1200 : 650);
     }
   };

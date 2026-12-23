@@ -9,6 +9,7 @@
 import { recordStep, overLimit, validSession, TAVILY_CREDIT_PRICE, searchEnabled, searchMock as MOCK } from "./_lib.js";
 import { requireUserOrGuest } from "./_auth.js";
 import { allowance, canContinue, charge, rateLimit, tooMany } from "./_usage.js";
+import { publicUrl } from "./_web.js";
 
 const TAVILY = "https://api.tavily.com";
 const MAX_RESULTS = 5;
@@ -41,17 +42,6 @@ function mockAnswer(tool, a) {
     credits: 0,
   };
   return { url: a.url, text: "(Test mode: this is not the real page.) The page would be read here.", credits: 0 };
-}
-
-// Images: http(s) only, and nothing on this machine or a private network.
-function publicUrl(u) {
-  let url;
-  try { url = new URL(u); } catch { return null; }
-  if (!/^https?:$/.test(url.protocol)) return null;
-  const h = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
-  if (h === "localhost" || h.endsWith(".local") || h.endsWith(".internal") || !h.includes(".") && !h.includes(":")) return null;
-  if (/^(127\.|10\.|0\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(h) || h === "::1" || /^f[cd]|^fe80/i.test(h) && h.includes(":")) return null;
-  return url;
 }
 
 // Wikimedia refuses full-size originals to servers ("use thumbnail images"): ask for the 960 px one.
