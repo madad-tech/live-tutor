@@ -2,16 +2,16 @@
 // sees, the question and what the tutor said, and lists what is wrong or missing. It only points things out:
 // the tutor looks at the picture itself, decides, and fixes (public/app.js, secondLook).
 //
-// Which model (checked on 19 real pages, 2026-12-23): gpt-6-luna with low thinking when OPENAI_API_KEY is
-// set, else DeepSeek Flash without thinking (quicker, about twice as many false alarms). REVIEW_MODEL
-// ("model" or "model:effort") picks another; REVIEW=off turns the second look off. When the first choice
-// refuses (an OpenAI account without credits answers 429), DeepSeek looks instead.
+// Which model: gpt-6-luna with low thinking, so it needs OPENAI_API_KEY; without the key, or when OpenAI
+// refuses, there is no second look and the reply just ends. DeepSeek Flash is not used as a backup on
+// purpose: in 30 real lessons (2026-12-23) it missed the worst pages, complained about correct ones, and
+// once made the tutor turn a correct arrow the wrong way. REVIEW_MODEL ("model" or "model:effort") picks
+// another; REVIEW=off turns it off.
 import { tokenCost, recordStep, overLimit, validSession } from "../_lib.js";
 import { requireUserOrGuest } from "../_auth.js";
 import { allowance, canContinue, charge, rateLimit, tooMany } from "../_usage.js";
 
-const BACKUP = "deepseek-flash:off";
-const FIRST = process.env.REVIEW_MODEL || (process.env.OPENAI_API_KEY ? "gpt-6-luna:low" : BACKUP);
+const CHOICE = process.env.REVIEW_MODEL || (process.env.OPENAI_API_KEY ? "gpt-6-luna:low" : "");
 const IMAGE_URL = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/;
 
 const SYSTEM = `You check a board page a tutor has just finished, before the student relies on it. You get the student's question, what the tutor said out loud, and a picture of the page. Report only two kinds of problems.
@@ -27,7 +27,7 @@ Answer with JSON: {"seen": "one or two sentences: what each main part shows and 
 export async function POST(request) {
   const user = await requireUserOrGuest(request);
   if (!user) return Response.json({ error: "sign in required" }, { status: 401 });
-  if (process.env.REVIEW === "off" || process.env.MOCK === "1") return Response.json({ problems: [], off: true });
+  if (!CHOICE || process.env.REVIEW === "off" || process.env.MOCK === "1") return Response.json({ problems: [], off: true });
   const raw = await request.text();
   if (raw.length > 2_000_000) return Response.json({ error: "too large" }, { status: 413 });
   let body;
@@ -41,20 +41,14 @@ export async function POST(request) {
 
   const text = `The student asked: ${String(body.question ?? "").slice(0, 1000)}\n\nThe tutor said: ${String(body.said ?? "").slice(0, 5000) || "(nothing)"}`;
   const started = Date.now();
-  let failed;
-  for (const choice of new Set([FIRST, BACKUP])) {
-    const [model, effort = "off"] = choice.split(":");
-    failed = null;
-    const t0 = Date.now(), step = await look(model, effort, text, body.image);
-    await Promise.all([
-      recordStep(validSession(body.session), { t: t0, ms: Date.now() - t0, model, effort, kind: "review", uid: user.id, input: [{ role: "user", content: `[Second look at ${String(body.paper ?? "").slice(0, 80)}, with its picture]\n${text}` }], ...step.record }, request.headers.get("x-vercel-ip-country") || "").catch((e) => console.error("record:", e.message)),
-      charge(user, step.record.cost).catch((e) => console.error("charge:", e.message)),
-    ]);
-    if (step.problems) return Response.json({ cost: step.record.cost, ms: Date.now() - started, problems: step.problems });
-    failed = step.record.error;
-    if (Date.now() - started > 8000) break; // too late for another look: the reply is waiting
-  }
-  return Response.json({ error: failed }, { status: 502 });
+  const [model, effort = "off"] = CHOICE.split(":");
+  const step = await look(model, effort, text, body.image);
+  await Promise.all([
+    recordStep(validSession(body.session), { t: started, ms: Date.now() - started, model, effort, kind: "review", uid: user.id, input: [{ role: "user", content: `[Second look at ${String(body.paper ?? "").slice(0, 80)}, with its picture]\n${text}` }], ...step.record }, request.headers.get("x-vercel-ip-country") || "").catch((e) => console.error("record:", e.message)),
+    charge(user, step.record.cost).catch((e) => console.error("charge:", e.message)),
+  ]);
+  if (!step.problems) return Response.json({ error: step.record.error }, { status: 502 });
+  return Response.json({ cost: step.record.cost, ms: Date.now() - started, problems: step.problems });
 }
 
 // One model's answer: { problems (null when it failed), record (for the admin page) }.
