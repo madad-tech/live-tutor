@@ -49,7 +49,7 @@ async function run(browser, name, turns) {
   else if (VOICE !== "app") await p.evaluate((v) => { const s = document.getElementById("voice"); if (![...s.options].some((o) => o.value === v)) s.append(new Option(v, v)); s.value = v; s.dispatchEvent(new Event("change")); }, VOICE);
   const out = [];
   for (const [ti, q] of turns.entries()) {
-    const nCost = (await p.$$(".msg.cost")).length, nTutor = (await p.$$(".msg.tutor")).length;
+    const nTutor = (await p.$$(".msg.tutor")).length;
     const t0 = Date.now();
     let firstText = null, workDone = null, shots = 0, lastShot = 0, idle = 0;
     const traceFrom = await p.evaluate(() => window.ltTrace.length);
@@ -58,7 +58,7 @@ async function run(browser, name, turns) {
     while (Date.now() - t0 < 240000) {
       await p.waitForTimeout(250);
       if (!firstText && (await p.$$(".msg.tutor")).length > nTutor) firstText = Date.now() - t0;
-      if (!workDone && (await p.$$(".msg.cost")).length > nCost) workDone = Date.now() - t0;
+      if (!workDone && (await p.evaluate((n) => window.ltTrace.slice(n).some((e) => e.ev === "done"), traceFrom))) workDone = Date.now() - t0;
       if (shots < 3 && Date.now() - lastShot > 3000) {
         for (const f of p.frames()) {
           try {
@@ -86,7 +86,7 @@ async function run(browser, name, turns) {
     if (doneT && lastHush && doneT - lastHush > 1200 && !tr.some((e) => e.ev === "say" && e.t > lastHush)) gaps.push([(lastHush - t0t) / 1000, (doneT - lastHush) / 1000]);
     const boards = tr.filter((e) => e.ev === "board");
     const heard = tr.filter((e) => e.ev === "item" && e.text).map((e) => e.text);
-    out.push({ firstSay: firstSay && (firstSay - t0t) / 1000, silence: gaps.reduce((a, g) => a + g[1], 0), gaps, boardSwaps: boards.filter((b) => !b.live).length, liveFrames: boards.filter((b) => b.live).length, q, firstText, workDone, total: Date.now() - t0 - 2000, cost: await p.$$eval(".msg.cost", (e) => e.at(-1)?.textContent), said: (await p.$$eval(".msg.tutor", (e) => e.at(-1).textContent)).slice(0, 300), heard, repeats: repeatsIn(heard) });
+    out.push({ firstSay: firstSay && (firstSay - t0t) / 1000, silence: gaps.reduce((a, g) => a + g[1], 0), gaps, boardSwaps: boards.filter((b) => !b.live).length, liveFrames: boards.filter((b) => b.live).length, q, firstText, workDone, total: Date.now() - t0 - 2000, said: (await p.$$eval(".msg.tutor", (e) => e.at(-1).textContent)).slice(0, 300), heard, repeats: repeatsIn(heard) });
   }
   const id = await p.evaluate(() => { const k = Object.keys(localStorage).find((k) => k.startsWith("lt-lesson")); return JSON.parse(localStorage.getItem(k)).id; });
   // What the automatic checks still find in the final papers (script errors, overlaps, cut-off text).
@@ -128,8 +128,9 @@ function repeatsIn(heard) {
   const s = (v) => (v ? (v / 1000).toFixed(1) + "s" : "-");
   for (const r of results) {
     console.log(`\n===== ${r.name} [${DEVICE}: ${r.board || "no papers"}]${r.errs.length ? "  PAGE ERRORS: " + r.errs.join(" | ") : ""}`);
+    console.log(` cost of the lesson: $${r.steps.reduce((a, st) => a + (st.cost || 0), 0).toFixed(4)} in ${r.steps.length} requests`);
     for (const [f, v] of Object.entries(r.left ?? {})) console.log(` final ${f}: ${v ? v.replace(/\n/g, " | ") : "no problems found"}`);
-    for (const t of r.turns) console.log(` Q: ${t.q}\n   first text ${s(t.firstText)} | work done ${s(t.workDone)} | all spoken ${s(t.total)} | ${t.cost}\n   heard: first audio ${t.firstSay != null ? t.firstSay.toFixed(1) + "s" : "-"} | silent gaps ${t.silence.toFixed(1)}s${t.gaps.length ? " (" + t.gaps.map((g) => g[1].toFixed(1) + "s at " + g[0].toFixed(0) + "s").join(", ") + ")" : ""} | board: ${t.boardSwaps} changes, ${t.liveFrames} live frames\n   said: ${t.said.slice(0, 200)}${t.repeats?.length ? `\n   ⚠ heard twice: ${t.repeats.map((x) => `"${x.slice(0, 70)}"`).join(", ")}` : ""}`);
+    for (const t of r.turns) console.log(` Q: ${t.q}\n   first text ${s(t.firstText)} | work done ${s(t.workDone)} | all spoken ${s(t.total)}\n   heard: first audio ${t.firstSay != null ? t.firstSay.toFixed(1) + "s" : "-"} | silent gaps ${t.silence.toFixed(1)}s${t.gaps.length ? " (" + t.gaps.map((g) => g[1].toFixed(1) + "s at " + g[0].toFixed(0) + "s").join(", ") + ")" : ""} | board: ${t.boardSwaps} changes, ${t.liveFrames} live frames\n   said: ${t.said.slice(0, 200)}${t.repeats?.length ? `\n   ⚠ heard twice: ${t.repeats.map((x) => `"${x.slice(0, 70)}"`).join(", ")}` : ""}`);
     const results = new Map();
     for (const st of r.steps) for (const m of st.input ?? []) if (m.role === "tool") results.set(m.id, m.content);
     r.steps.forEach((st, i) => {
