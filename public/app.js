@@ -2,7 +2,7 @@
 // The AI talks (its text is spoken) and draws by writing HTML "papers" with tools,
 // like a coding agent: write_file, read_file, edit_file, view_file. The tools run here,
 // in the browser, and you watch each paper being written live.
-import { paperPicture, drawArea, runTool, listFiles, getFile, getActive, setActive, onPapersChange, paperDoc, partialJsonString, filledSpot, countMatches, forgetReads, exportPapers, importPapers, paperImage, emptySpots, setBoardCapture, usesMath, mathLoaded, loadMath, getBoardSize, setBoardSize, paperSize, setToldSize, getWriteSize, paperView, checkPaper, setDeferMinor, setImageFetcher } from "./papers.js";
+import { paperPicture, runTool, listFiles, getFile, getActive, setActive, onPapersChange, paperDoc, partialJsonString, filledSpot, countMatches, forgetReads, exportPapers, importPapers, paperImage, emptySpots, setBoardCapture, usesMath, mathLoaded, loadMath, getBoardSize, setBoardSize, paperSize, setToldSize, getWriteSize, paperView, checkPaper, setDeferMinor, setImageFetcher } from "./papers.js";
 import { createCharacter, checkPlan, checkDraws } from "./character.js";
 
 const $ = (id) => document.getElementById(id);
@@ -484,7 +484,7 @@ function fitStage() {
 function boardNote() {
   const z = getBoardSize(), s = scaleOf(z);
   const minText = Math.max(16, 2 * Math.ceil(8 / s));
-  return `[Board size: ${z.w} x ${z.h}, ${screenKind()}, ${z.h > z.w ? "upright" : "landscape"}; text at least ${minText}px; drawing area ${Object.entries(drawArea(z)).map(([k, a]) => `${a.w} x ${a.h}${k === "draw" ? "" : ` with lt-${k}`}`).join(", ")}]`;
+  return `[Board size: ${z.w} x ${z.h}, ${screenKind()}, ${z.h > z.w ? "upright" : "landscape"}; text at least ${minText}px]`;
 }
 // The last board note in the conversation (compaction keeps user messages with text).
 const lastBoardNote = () => {

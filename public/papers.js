@@ -348,26 +348,8 @@ background:rgba(255,255,255,.9);border-radius:999px;padding:4px 12px;box-shadow:
 const DRAW = "<script>" + (await fetch(new URL("./lt-draw.js", import.meta.url)).then((r) => r.text()).catch(() => ""))
   .replace(/\/\*[\s\S]*?\*\//g, "").replace(/\n\s*/g, " ").replace(/\s{2,}/g, " ") + "<\/script>";
 
-// The page kit: a ready layout every paper can use (<body class="lt-page"> with .lt-title, .lt-draw and
-// .lt-panel), so the browser places the title, the drawing and the text cards instead of the AI guessing
-// pixels. The parts can't overlap; text that doesn't fit its part gets smaller (fit in the helper).
-const kitBox = (size) => {
-  const up = size.h > size.w, room = size.h - 92; // padding 16 + 20, title 44, gap 12
-  const low = Math.round((room - 12) * 0.32);
-  const flat = size.h < 480; // a phone on its side: no room for cards under the drawing, they stay beside it
-  return { up, flat, panel: up ? low : Math.min(340, Math.round(size.w * 0.34)), low, draw: up ? { w: size.w - 40, h: room - 12 - low } : { w: size.w - 60 - Math.min(340, Math.round(size.w * 0.34)), h: room }, wide: { w: size.w - 40, h: room }, below: { w: size.w - 40, h: room - 12 - low } };
-};
-export const drawArea = (size) => { const k = kitBox(size); return k.up || k.flat ? { draw: k.draw, wide: k.wide } : { draw: k.draw, wide: k.wide, below: k.below }; };
-const kitStyle = (size) => {
-  const k = kitBox(size), stack = `"title" 44px "draw" minmax(0,1fr) "panel" ${k.low}px / minmax(0,1fr)`;
-  return `<style>.lt-page{box-sizing:border-box;margin:0;width:${+size.w}px;height:${+size.h}px;padding:16px 20px 20px;display:grid;gap:12px 20px;overflow:hidden;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;font-size:20px;line-height:1.35;grid-template:${k.up ? stack : `"title title" 44px "draw panel" minmax(0,1fr) / minmax(0,1fr) ${k.panel}px`}}
-${k.flat ? "" : `.lt-page.lt-below{grid-template:${stack}}`}.lt-page.lt-wide{grid-template:"title" 44px "draw" minmax(0,1fr) / minmax(0,1fr)}.lt-page.lt-wide>.lt-panel{display:none}
-.lt-page *{box-sizing:border-box}.lt-page>:not(.lt-title,.lt-draw,.lt-panel){position:absolute}.lt-title{grid-area:title;margin:0;font-size:30px;line-height:44px;font-weight:700;white-space:nowrap;overflow:hidden}
-.lt-draw{grid-area:draw;position:relative;min-width:0;min-height:0;overflow:hidden;display:flex;flex-direction:column;justify-content:safe center;gap:10px}.lt-draw>svg{position:absolute;left:0;top:0;width:100%;height:100%}
-.lt-panel{grid-area:panel;min-width:0;min-height:0;overflow:hidden;display:flex;flex-direction:column;gap:12px}.lt-panel>*{flex:none}
-${k.up || k.flat ? "" : ".lt-below>.lt-panel{flex-direction:row}.lt-below>.lt-panel>*{flex:1 1 0;min-width:0}"}
-.lt-panel>:is([id]:empty,script,style){display:none!important}.lt-panel [id]:not(.lt-card):has(>.lt-card){display:flex;flex-direction:column;gap:12px}
-.lt-card{background:#fff;color:#1d3557;border-radius:12px;padding:.5em .7em;box-shadow:0 1px 6px rgba(20,30,50,.12);overflow-wrap:break-word}.lt-card :is(h2,h3,h4){margin:0 0 .2em;font-size:1.05em}.lt-card p{margin:.2em 0}
+// Styles of the ready parts in lt-draw.js that are made of HTML (LT.timeline, LT.cells).
+const PARTS_STYLE = `<style>.lt-timeline,.lt-timeline *,.lt-cells,.lt-cells *{box-sizing:border-box}
 .lt-timeline{position:relative;display:grid;grid-template-rows:minmax(0,1fr) 28px minmax(0,1fr);width:100%;height:100%;font-size:18px;line-height:1.25}.lt-line{grid-row:2;grid-column:1/-1;align-self:center;height:5px;border-radius:3px;background:#8a93a5}
 .lt-event{grid-row:1/3;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;min-width:0;padding:0 5px;--c:#2b6cb0}.lt-event.lt-below-line{grid-row:2/4;flex-direction:column-reverse}
 .lt-event-card{width:100%;background:#fff;color:#1d3557;border-radius:10px;border-top:4px solid var(--c);padding:.4em .5em;margin:8px 0;box-shadow:0 1px 6px rgba(20,30,50,.14);text-align:center;overflow-wrap:break-word}.lt-when{font-weight:700;color:var(--c)}.lt-what{font-weight:600}.lt-more{font-size:.92em}
@@ -375,7 +357,6 @@ ${k.up || k.flat ? "" : ".lt-below>.lt-panel{flex-direction:row}.lt-below>.lt-pa
 .lt-timeline.lt-down{grid-template-rows:none;grid-auto-rows:minmax(0,1fr);grid-template-columns:28px minmax(0,1fr)}.lt-down>.lt-line{grid-row:auto;grid-column:auto;align-self:auto;width:5px;height:auto;position:absolute;top:0;bottom:0;left:11px}.lt-down>.lt-event{grid-column:1/3;grid-row:auto;flex-direction:row-reverse;justify-content:flex-end;padding:0;gap:10px}.lt-down>.lt-event>.lt-event-card{text-align:left;border-top:0;border-left:4px solid var(--c);margin:3px 0}.lt-down .lt-dot{margin:0 4px}
 .lt-cells{width:100%;font-size:20px}.lt-cells-title{font-weight:600;margin-bottom:4px}.lt-cells-row{display:grid;gap:6px}.lt-cell{text-align:center;min-width:0}.lt-value{border:2px solid #457b9d;border-radius:8px;background:#eef4fb;color:#1d3557;font-weight:700;padding:.3em 0}.lt-index{font-size:.75em;opacity:.75}.lt-mark{font-weight:700;color:#b8442f;min-height:1.3em;white-space:nowrap}.lt-out{opacity:.35}.lt-on>.lt-value{background:#ffe08a;border-color:#b7791f}
 </style>`.replace(/\n/g, "");
-};
 
 // Build the document for the frame: our security policy (and helpers) go first.
 // KaTeX (public/vendor/katex-inline.js, 500 KB) only goes into papers that use LT.math. Fetched a little
@@ -391,25 +372,15 @@ const MATH_STUB = "<script>window.LT=window.LT||{};LT.math=function(t,x,o){o=o||
 export const mathLoaded = () => !!KATEX;
 export const usesMath = (content) => /\bLT\.math\s*\(/.test(content);
 
-// The page kit works on <body class="lt-page">. A page that uses its parts but forgot that class gets it
-// (without it, title, drawing and cards are unstyled: seen on a real page the tutor never got right).
-function withKit(s) {
-  if (!/class=["'][^"']*\blt-(title|draw|panel)\b/.test(s) || /class=["'][^"']*\blt-page\b/.test(s)) return s;
-  const body = /<body\b[^>]*>/i.exec(s);
-  if (!body) return s.replace(/<(?!style|script|link|meta|title|!|\/)[a-z][^>]*class=["'][^"']*\blt-/i, (m) => '<body class="lt-page">' + m);
-  const tag = /\bclass=["']/i.test(body[0]) ? body[0].replace(/\bclass=(["'])/i, "class=$1lt-page ") : body[0].replace(/<body/i, '<body class="lt-page"');
-  return s.replace(body[0], () => tag);
-}
-
 export function paperDoc(content, { live = false, size = board } = {}) {
-  let s = withKit(inlineImages(content));
+  let s = inlineImages(content);
   if (live) {
     const lt = s.lastIndexOf("<");
     if (lt > s.lastIndexOf(">")) s = s.slice(0, lt); // drop a half-written tag
   }
   const doctype = /^\s*<!doctype[^>]*>/i.exec(s);
   const boardSize = `<script>window.LT_BOARD={w:${+size.w},h:${+size.h}}<\/script>`;
-  const head = CSP + kitStyle(size) + (live ? LIVE_STYLE : boardSize + HELPER + LIB + DRAW + (usesMath(s) ? KATEX ?? (loadMath(), MATH_STUB) : ""));
+  const head = CSP + PARTS_STYLE + (live ? LIVE_STYLE : boardSize + HELPER + LIB + DRAW + (usesMath(s) ? KATEX ?? (loadMath(), MATH_STUB) : ""));
   return doctype ? doctype[0] + head + s.slice(doctype[0].length) : "<!DOCTYPE html>" + head + s;
 }
 

@@ -309,7 +309,7 @@
     return t;
   };
 
-  /* ---------- HTML parts that lay themselves out (for a .lt-draw or .lt-panel) ---------- */
+  /* ---------- HTML parts that place their own pieces, inside a div of the page ---------- */
   function div(cls, parent, id) { var d = document.createElement("div"); d.className = cls; if (id) d.id = id; if (parent) parent.appendChild(d); return d; }
   /* Events in order along a line: [{when, title, text, id, color}]. Across a wide board (cards above and
      below the line), down an upright one. All places are kept from the start; show: n shows only the
