@@ -2196,7 +2196,7 @@ async function ask(userText, { auto = false } = {}) {
           }
           if (broken.length) t.errNagged = (t.errNagged || 0) + 1;
           const parts = [];
-          if (useSpots) parts.push(`these parts are still empty: ${spots.slice(0, 8).map(({ path, id }) => `#${id} in ${path}`).join(", ")}`);
+          if (useSpots) parts.push(`these parts are still empty (for a timeline: events still hidden, show them all): ${spots.slice(0, 8).map(({ path, id }) => `#${id} in ${path}`).join(", ")}`);
           if (broken.length) parts.push(broken.map(([p, e]) => `${p} still has a script error: ${e}`).join("; "));
           let text = `Not finished: ${parts.join("; and ")}. Everything you said so far was already said aloud: don't say it again.`;
           if (broken.length) text += " Fix the script error quietly with a small edit_file, and don't mention it.";

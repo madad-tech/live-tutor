@@ -277,39 +277,7 @@
     return api;
   };
 
-  /* A right triangle with legs a (upright) and b (flat) and the square on each side, sized to fit box:
-     nothing sticks out or overlaps. squares: false draws only the triangle, then p.square("a"|"b"|"c"). */
-  LT.pythagoras = function (target, o) {
-    o = o || {};
-    var svg = svgOf(target), size = svgSize(svg), box = o.box || { x: 10, y: 10, w: size.w - 20, h: size.h - 20 }, a = o.a || 3, b = o.b || 4, base = o.id || "tri";
-    var k = Math.min(box.w / (2 * a + b), box.h / (2 * b + a)), x0 = box.x + (box.w - k * (2 * a + b)) / 2 + a * k, y0 = box.y + (box.h - k * (2 * b + a)) / 2 + (a + b) * k;
-    var names = Object.assign({ a: "a", b: "b", c: "c" }, o.labels || {}), col = Object.assign({ a: "#c0392b", b: "#1e8449", c: "#6c3fc5" }, o.colors || {});
-    var t = LT.triangle(target, [[x0, y0], [x0 + b * k, y0], [x0, y0 - a * k]], { id: base, fill: o.fill, color: o.color });
-    /* sides: 0 = b (flat), 1 = c (hypotenuse), 2 = a (upright) */
-    var side = { b: 0, c: 1, a: 2 };
-    t.angle(0, { right: true, r: Math.min(24, a * k / 4) });
-    ["a", "b", "c"].forEach(function (n) {
-      /* inside the triangle, next to its side, so it never lies on a square */
-      var s = side[n], p = t.points[s], q = t.points[(s + 1) % 3], mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2, fs = Math.max(13, Math.min(22, a * k / 5));
-      /* straight away from the side, far enough for the label's own width */
-      var gx = q[1] - p[1], gy = p[0] - q[0], L = Math.hypot(gx, gy) || 1, sign = gx * (t.points[s === 0 ? 2 : s === 1 ? 0 : 1][0] - mx) + gy * (t.points[s === 0 ? 2 : s === 1 ? 0 : 1][1] - my) < 0 ? -1 : 1;
-      gx *= sign / L; gy *= sign / L;
-      var off = Math.abs(gx) * String(names[n]).length * fs * 0.3 + Math.abs(gy) * fs * 0.5 + 6;
-      textEl(t.el, mx + gx * off, my + gy * off, names[n], { id: base + "-side-" + n, size: fs, weight: 700, color: col[n] });
-    });
-    var sq = t.square;
-    t.square = function (n, p) {
-      if (typeof n === "number") return sq(n, p);
-      p = p || {};
-      /* drawn again (a later stage): the new one takes its place */
-      ["square-" + n, "square-" + n + "-label"].forEach(function (id) { var old = document.getElementById(p.id ? p.id + id.slice(8) : id); if (old) old.remove(); });
-      return sq(side[n], Object.assign({ id: "square-" + n, color: col[n], fill: col[n] + "2e", size: 24 }, p, { label: p.label || (/^\s*[a-z]\s*=/i.test(names[n]) ? names[n].trim().charAt(0) : names[n]) + "²" }));
-    };
-    if (o.squares !== false) ["a", "b", "c"].forEach(function (n) { t.square(n, { label: (o.squareLabels || {})[n] }); });
-    return t;
-  };
-
-  /* ---------- HTML parts that place their own pieces, inside a div of the page ---------- */
+  /* ---------- A timeline, made of HTML, inside a div of the page ---------- */
   function div(cls, parent, id) { var d = document.createElement("div"); d.className = cls; if (id) d.id = id; if (parent) parent.appendChild(d); return d; }
   /* Events in order along a line: [{when, title, text, id, color}]. Across a wide board (cards above and
      below the line), down an upright one. All places are kept from the start; show: n shows only the
@@ -331,25 +299,6 @@
     });
     var api = { el: el, show: function (k) { items.forEach(function (c, i) { c.style.visibility = i < k ? "" : "hidden"; }); return api; } };
     return api.show(o.show == null ? n : o.show);
-  };
-  /* A row of values in boxes (a list, an array, digits). Several calls stack below each other, one per step.
-     from, to: the part still in play (the rest is faded); marks: {4: "mid"} names under cells; on: [5]
-     highlighted cells; title: text above; index: true shows each position. Ids: id-0, id-1, ... */
-  LT.cells = function (target, values, o) {
-    o = o || {};
-    var base = o.id || "cells", el = div("lt-cells", $(target), base);
-    if (o.title) div("lt-cells-title", el, base + "-title").textContent = o.title;
-    var row = div("lt-cells-row", el);
-    row.style.gridTemplateColumns = "repeat(" + values.length + ",minmax(0,1fr))";
-    values.forEach(function (v, i) {
-      var c = div("lt-cell", row, base + "-" + i), m = (o.marks || {})[i];
-      if (i < (o.from == null ? 0 : o.from) || i > (o.to == null ? 1e9 : o.to)) c.className += " lt-out";
-      if ((o.on || []).indexOf(i) >= 0) c.className += " lt-on";
-      div("lt-value", c).textContent = v;
-      if (o.index) div("lt-index", c).textContent = i;
-      if (o.marks) div("lt-mark", c).textContent = m == null ? "" : m;
-    });
-    return el;
   };
 
   /* An arrow from [x1, y1] to [x2, y2] (svg units); bend curves it (+/- pixels). */

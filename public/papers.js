@@ -219,7 +219,7 @@ for(const e of document.querySelectorAll("[id]")){if(els.length>=120)break;if(/^
 for(const e of document.body.querySelectorAll("*")){if(texts.length>=150)break;if(/^(script|style|title|desc|tspan|option)$/i.test(e.tagName))continue;if(e.closest("#lt-ov")||(e.closest(".katex")&&!e.classList.contains("katex")))continue;if(!/^text$/i.test(e.tagName)&&!e.classList.contains("katex")&&![...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim()))continue;const b=R(e);if(b.w*b.h>=20)texts.push(b)}
 /* what the student uses: handles, controls, answer boxes */const hot=[...document.querySelectorAll("[data-lt-drag],[data-lt-click],[data-lt-answer],input,button,select,textarea")].slice(0,40).map(R).filter(b=>b.w*b.h>0);
 return{els,texts,hot}};
-/* empty elements with an id: stage spots not filled yet */const emptyIds=()=>[...document.querySelectorAll("[id]")].filter(e=>!e.childElementCount&&!e.textContent.trim()&&!/^(img|canvas|input|textarea|video|audio|iframe|use|image|br|hr|stop|path|circle|rect|ellipse|line|polyline|polygon|text|tspan)$/i.test(e.tagName)&&(e.tagName.toLowerCase()==="g"||(()=>{const r=e.getBoundingClientRect();return r.width*r.height===0})())).map(e=>e.id);
+/* empty elements with an id: stage spots not filled yet, and timeline events not shown yet */const emptyIds=()=>[...document.querySelectorAll("[id]")].filter(e=>e.matches(".lt-event")&&e.style.visibility==="hidden"||!e.childElementCount&&!e.textContent.trim()&&!/^(img|canvas|input|textarea|video|audio|iframe|use|image|br|hr|stop|path|circle|rect|ellipse|line|polyline|polygon|text|tspan)$/i.test(e.tagName)&&(e.tagName.toLowerCase()==="g"||(()=>{const r=e.getBoundingClientRect();return r.width*r.height===0})())).map(e=>e.id);
 addEventListener("message",async e=>{const d=e.data;if(!d||!/^lt-/.test(d.type))return;
 if(d.type==="lt-point")return parent.postMessage({type:"lt-result",id:d.id,count:point(d),box:lastBox},"*");
 if(d.type==="lt-boxes"&&!d.snap)return parent.postMessage({type:"lt-result",id:d.id,...boxes()},"*");
@@ -348,14 +348,13 @@ background:rgba(255,255,255,.9);border-radius:999px;padding:4px 12px;box-shadow:
 const DRAW = "<script>" + (await fetch(new URL("./lt-draw.js", import.meta.url)).then((r) => r.text()).catch(() => ""))
   .replace(/\/\*[\s\S]*?\*\//g, "").replace(/\n\s*/g, " ").replace(/\s{2,}/g, " ") + "<\/script>";
 
-// Styles of the ready parts in lt-draw.js that are made of HTML (LT.timeline, LT.cells).
-const PARTS_STYLE = `<style>.lt-timeline,.lt-timeline *,.lt-cells,.lt-cells *{box-sizing:border-box}
+// Styles of LT.timeline (lt-draw.js), which is made of HTML.
+const TIMELINE_STYLE = `<style>.lt-timeline,.lt-timeline *{box-sizing:border-box}
 .lt-timeline{position:relative;display:grid;grid-template-rows:minmax(0,1fr) 28px minmax(0,1fr);width:100%;height:100%;font-size:18px;line-height:1.25}.lt-line{grid-row:2;grid-column:1/-1;align-self:center;height:5px;border-radius:3px;background:#8a93a5}
 .lt-event{grid-row:1/3;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;min-width:0;padding:0 5px;--c:#2b6cb0}.lt-event.lt-below-line{grid-row:2/4;flex-direction:column-reverse}
 .lt-event-card{width:100%;background:#fff;color:#1d3557;border-radius:10px;border-top:4px solid var(--c);padding:.4em .5em;margin:8px 0;box-shadow:0 1px 6px rgba(20,30,50,.14);text-align:center;overflow-wrap:break-word}.lt-when{font-weight:700;color:var(--c)}.lt-what{font-weight:600}.lt-more{font-size:.92em}
 .lt-dot{flex:none;width:20px;height:20px;margin:4px 0;border-radius:50%;background:var(--c);border:3px solid #fff;box-shadow:0 0 0 2px var(--c);z-index:1}
 .lt-timeline.lt-down{grid-template-rows:none;grid-auto-rows:minmax(0,1fr);grid-template-columns:28px minmax(0,1fr)}.lt-down>.lt-line{grid-row:auto;grid-column:auto;align-self:auto;width:5px;height:auto;position:absolute;top:0;bottom:0;left:11px}.lt-down>.lt-event{grid-column:1/3;grid-row:auto;flex-direction:row-reverse;justify-content:flex-end;padding:0;gap:10px}.lt-down>.lt-event>.lt-event-card{text-align:left;border-top:0;border-left:4px solid var(--c);margin:3px 0}.lt-down .lt-dot{margin:0 4px}
-.lt-cells{width:100%;font-size:20px}.lt-cells-title{font-weight:600;margin-bottom:4px}.lt-cells-row{display:grid;gap:6px}.lt-cell{text-align:center;min-width:0}.lt-value{border:2px solid #457b9d;border-radius:8px;background:#eef4fb;color:#1d3557;font-weight:700;padding:.3em 0}.lt-index{font-size:.75em;opacity:.75}.lt-mark{font-weight:700;color:#b8442f;min-height:1.3em;white-space:nowrap}.lt-out{opacity:.35}.lt-on>.lt-value{background:#ffe08a;border-color:#b7791f}
 </style>`.replace(/\n/g, "");
 
 // Build the document for the frame: our security policy (and helpers) go first.
@@ -380,7 +379,7 @@ export function paperDoc(content, { live = false, size = board } = {}) {
   }
   const doctype = /^\s*<!doctype[^>]*>/i.exec(s);
   const boardSize = `<script>window.LT_BOARD={w:${+size.w},h:${+size.h}}<\/script>`;
-  const head = CSP + PARTS_STYLE + (live ? LIVE_STYLE : boardSize + HELPER + LIB + DRAW + (usesMath(s) ? KATEX ?? (loadMath(), MATH_STUB) : ""));
+  const head = CSP + TIMELINE_STYLE + (live ? LIVE_STYLE : boardSize + HELPER + LIB + DRAW + (usesMath(s) ? KATEX ?? (loadMath(), MATH_STUB) : ""));
   return doctype ? doctype[0] + head + s.slice(doctype[0].length) : "<!DOCTYPE html>" + head + s;
 }
 

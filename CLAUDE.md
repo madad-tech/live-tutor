@@ -129,7 +129,7 @@ Production layer. Setup steps and env vars: README "Deploy on Vercel". `ACCESS_C
 
 - **Layout and wrong information (2026-12-23, 30 lessons per version, real DeepSeek)**. Causes found in the old code: every box and label was placed by guessed pixels; the model deleted or hid content to silence a layout warning (WW1 lost 1916-18) and the check then said "no problems"; one DeepSeek 502 or a broken connection ended a lesson with no page; `LT.label` and the auto-fixer moved names away from what they name; geometric checks can't see a wrong fact. What was added:
   - **Page kit: removed (owner's choice, 2026-12-23: "I don't like this kit")**. It was a fixed layout for every page (title, drawing area, column of cards). Don't bring it back; the tutor lays out each page freely with its layout plan. The results below were measured WITH the kit, so the layout gain (39 vs 21) does not describe the current code.
-  - **Ready parts**: `LT.pythagoras`, `LT.timeline`, `LT.cells` (geometry right by construction; the last two fill a div the page places). The best fix for a topic that keeps going wrong is another ready part.
+  - **Ready-made parts: only the timeline is kept (owner's choice, 2026-12-23)**: `LT.timeline`, which fills a div the page places. `LT.pythagoras` and `LT.cells` were removed. Don't add other parts made for one topic; the general LT library (axes, triangle, label, flow, ...) stays. The results below were measured with all three.
   - `lostText` (papers.js): tells the model what text disappeared after a write/edit. New checks: text sticking out of its card, shapes cut off at the svg edge, raw `&gt;` codes shown.
   - `LT._fix` leaves scale marks alone (3+ numbers in a row/column, or 3+ labels of up to 3 characters in a row, like 2F F F 2F).
   - chat.js retries a 5xx/429 twice; a stream that ends without `finish_reason` is treated like a stalled one (app.js) and carried on.
@@ -138,7 +138,7 @@ Production layer. Setup steps and env vars: README "Deploy on Vercel". `ACCESS_C
   - Testing: more than 2-3 browsers at once on this sandbox makes "first text" read 7 s instead of 1.2 s; compare speeds only between runs made side by side.
   - A script variable called `top` (or `parent`, `location`) at the top level is the browser window; the error text is cryptic and cost a lesson all 20 steps. `pageProblems` now names the cause.
   - Results. Side by side at equal load (6 lessons each): first text 1.1 s old / 1.2 s new, work done 45 / 39 s, $0.007 both. 30 lessons old vs new, blind judge (DeepSeek Flash, noisy, each pair in both orders): layout new better 39, old better 21; facts new better 27, old better 24, same 9. So layout is clearly better and facts are not proven better. Lessons with no page: 1 of 30 old, 0 of 30 new.
-  - Still wrong in the last run: pH scale (item lines to the wrong numbers, worse than before), heart, parallel circuit, Moon phases (full Moon cut off), Doppler. Next idea: ready parts for these (number scale with items, circuit, forces on a slope).
+  - Still wrong in the last run: pH scale (item lines to the wrong numbers, worse than before), heart, parallel circuit, Moon phases (full Moon cut off), Doppler.
 
 ## Browser gotchas (checked)
 
