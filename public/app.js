@@ -2050,7 +2050,7 @@ async function secondLook(t, step) {
   if (!bad.length) return false;
   for (const { path, image, problems } of bad) {
     history.push({ role: "user", content: [
-      { type: "text", text: `[Automatic note, not from the user: a second look at ${path} found these possible problems. The picture shows the page as the student sees it now.\n${problems.map((p, i) => `${i + 1}. ${p.part}: ${p.problem}${p.fix ? ` Suggestion: ${p.fix}` : ""}`).join("\n")}\nCheck each one yourself against the picture and the facts; the reviewer can be mistaken. Fix every real one now, in one message: small edits with edit_file (read_file first if you need the exact text), or write_file with the complete page if the drawing is wrong at its base; keep the ids and everything that is right. Work wrong positions and numbers out in code. Everything you said was already said aloud: say nothing about this. Only if something you SAID was wrong, correct it in one short point. If nothing is really wrong, answer only: OK]` },
+      { type: "text", text: `[Automatic note, not from the user: a second look at ${path} found these possible problems. The picture shows the page as the student sees it now.\n${problems.map((p, i) => `${i + 1}. ${p.part}: ${p.problem}${p.fix ? ` Suggestion: ${p.fix}` : ""}`).join("\n")}\nCheck each one yourself against the picture and the facts; the reviewer can be mistaken, and a page that was right must stay as it is. Fix every real one now, in one message: small edits with edit_file (read_file first if you need the exact text), or write_file with the complete page if the drawing is wrong at its base; keep the ids and everything that is right. Work wrong positions and numbers out in code. Everything you said was already said aloud: say nothing about this. Only if something you SAID was wrong, correct it in one short point. If nothing is really wrong, answer only: OK]` },
       { type: "image_url", image_url: { url: image } },
     ] });
     fixingFrom.set(path, getFile(path));
@@ -2104,7 +2104,10 @@ async function ask(userText, { auto = false } = {}) {
     for (let step = 0; ; step++) {
       // The explanation was said to the end: a few rounds of fixes at most (each one reloads the
       // page the student is now trying), then stop.
-      if (t.closing && ((step >= WRAP_UP_AT && !t.looks) || t.closingSteps++ >= CLOSING_STEPS)) break;
+      if (t.closing && ((step >= WRAP_UP_AT && !t.looks) || t.closingSteps++ >= CLOSING_STEPS)) {
+        // Out of fix rounds: a page nobody has looked at yet still gets its one look.
+        if (t.looks || !(await secondLook(t, step))) break;
+      }
       if (step === MAX_STEPS) {
         addMsg("tutor note", `(Stopped after ${MAX_STEPS} steps. Ask me to continue if the drawing isn't finished.)`);
         break;

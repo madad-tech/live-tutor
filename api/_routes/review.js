@@ -21,7 +21,7 @@ const SYSTEM = `You check a board page a tutor has just finished, before the stu
 - a wrong number, date, formula, unit, index or statement, or text or speech that disagrees with the drawing. Work the numbers out again yourself, and count positions one by one;
 - a part that the question, the page's text or the tutor's words need and that is missing from the picture (an empty chart or bar, half of a timeline, one of two things being compared).
 "layout": what a student can see is broken: text on top of other text or lines so it is hard to read, a drawing or text cut off, a part outside its place, labels piled up.
-First compare each drawn part with what is true. Ignore style, spacing, empty space, simplifications that are normal in teaching, and things not to scale. Report only what you are sure of, the most important first, at most 5. Most pages are fine: then return an empty list.
+First compare each drawn part with what is true. When a text and a drawing seem to disagree, first check whether they show different points of view and are both right (a Moon drawn from above is lit on the side facing the Sun, while the text says which side we see lit from Earth). Before you report a number, work it out twice; when the difference is only rounding or you are not certain, leave it out. Ignore style, spacing, empty space, simplifications that are normal in teaching, and things not to scale. Report only what you are sure of, the most important first, at most 5. Most pages are fine: then return an empty list.
 Answer with JSON: {"seen": "one or two sentences: what each main part shows and where", "problems": [{"kind": "wrong" or "layout", "part": "...", "problem": "...", "fix": "..."}]}`;
 
 export async function POST(request) {

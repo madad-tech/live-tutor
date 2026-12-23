@@ -34,9 +34,19 @@
     var sign = num < 0 ? "−" : "", a = Math.abs(num);
     return sign + (a === 1 ? "" : a) + "π" + (den === 2 ? "/2" : "");
   }
+  /* What to draw in: svg shapes put straight into an HTML element (a <div id="drawing">) never show, and
+     nothing says so. Its svg is used instead, or one that fills it is made. */
+  function drawIn(t) {
+    var e = $(t);
+    if (!(e instanceof HTMLElement)) return e;
+    for (var i = 0; i < e.children.length; i++) if (e.children[i].tagName.toLowerCase() === "svg") return e.children[i];
+    var r = e.getBoundingClientRect(), v = mk("svg", null, e);
+    v.style.cssText = "display:block;overflow:visible;width:" + (r.width < 20 ? LT.board.w + "px" : "100%") + ";height:" + (r.height < 20 ? Math.max(200, LT.board.h - r.top - 20) + "px" : "100%");
+    return v;
+  }
   /* the svg (root of the drawing) for an element or selector */
   function svgOf(t) {
-    var e = $(t);
+    var e = drawIn(t);
     if (!e) throw new Error("LT: nothing matches " + t);
     if (e.tagName && e.tagName.toLowerCase() === "svg") return e;
     return e.ownerSVGElement || e;
@@ -128,7 +138,7 @@
     var svg = svgOf(target), size = svgSize(svg);
     var box = o.box || { x: size.x + 50, y: size.y + 20, w: size.w - 70, h: size.h - 60 };
     var X = o.x || [-5, 5], Y = o.y || [-5, 5];
-    var g = mk("g", { id: o.id || "axes", "font-family": "system-ui, sans-serif" }, $(target).tagName.toLowerCase() === "svg" ? svg : $(target));
+    var g = mk("g", { id: o.id || "axes", "font-family": "system-ui, sans-serif" }, drawIn(target));
     var sx = function (x) { return box.x + (x - X[0]) / (X[1] - X[0]) * box.w; };
     var sy = function (y) { return box.y + box.h - (y - Y[0]) / (Y[1] - Y[0]) * box.h; };
     var ix = function (px) { return X[0] + (px - box.x) / box.w * (X[1] - X[0]); };
@@ -225,7 +235,7 @@
   LT.triangle = function (target, pts, o) {
     o = o || {};
     var svg = svgOf(target), base = o.id || "tri";
-    var g = mk("g", { id: base }, $(target).tagName.toLowerCase() === "svg" ? svg : $(target));
+    var g = mk("g", { id: base }, drawIn(target));
     mk("polygon", Object.assign(styleOf(o, { stroke: "#1d3557", width: 3, fill: o.fill || "rgba(69,123,157,.12)" }), { id: base + "-shape", points: pts.map(function (p) { return p.join(","); }).join(" ") }), g);
     var cx = (pts[0][0] + pts[1][0] + pts[2][0]) / 3, cy = (pts[0][1] + pts[1][1] + pts[2][1]) / 3;
     var api = { el: g, points: pts };
@@ -309,14 +319,14 @@
       var mx = (from[0] + to[0]) / 2, my = (from[1] + to[1]) / 2, dx = to[0] - from[0], dy = to[1] - from[1], L = Math.hypot(dx, dy) || 1;
       d = "M" + from + "Q" + (mx - dy / L * o.bend) + "," + (my + dx / L * o.bend) + " " + to;
     } else d = "M" + from + "L" + to;
-    var p = mk("path", Object.assign(styleOf(o, { stroke: color, width: 3 }), { id: o.id, d: d, "marker-end": arrowHead(svg, color), "marker-start": o.both ? arrowHead(svg, color) : null }), $(target));
+    var p = mk("path", Object.assign(styleOf(o, { stroke: color, width: 3 }), { id: o.id, d: d, "marker-end": arrowHead(svg, color), "marker-start": o.both ? arrowHead(svg, color) : null }), drawIn(target));
     if (o.label) LT.label(p, o.label, { color: color, id: o.id ? o.id + "-label" : null });
     return p;
   };
   LT.vector = LT.arrow;
   LT.circle = function (target, cx, cy, r, o) {
     o = o || {};
-    var c = mk("circle", Object.assign(styleOf(o, { stroke: "#1d3557", width: 2.5 }), { id: o.id, cx: cx, cy: cy, r: r }), $(target));
+    var c = mk("circle", Object.assign(styleOf(o, { stroke: "#1d3557", width: 2.5 }), { id: o.id, cx: cx, cy: cy, r: r }), drawIn(target));
     if (o.label) LT.label(c, o.label, { color: o.color, id: o.id ? o.id + "-label" : null });
     return c;
   };
@@ -325,7 +335,7 @@
   /* A rounded box with centred, wrapped text. */
   LT.box = function (target, x, y, w, h, text, o) {
     o = o || {};
-    var g = mk("g", { id: o.id }, $(target));
+    var g = mk("g", { id: o.id }, drawIn(target));
     mk("rect", { id: o.id ? o.id + "-box" : null, x: x, y: y, width: w, height: h, rx: o.r == null ? 12 : o.r, fill: o.fill || "#eef4fb", stroke: o.color || "#457b9d", "stroke-width": o.width || 2 }, g);
     var size = o.size || 18, words = String(text || "").split(/\s+/), lines = [], line = "";
     var maxChars = Math.max(4, Math.floor((w - 16) / (size * 0.55)));
@@ -347,7 +357,7 @@
   LT.flow = function (target, steps, o) {
     o = o || {};
     var svg = svgOf(target), size = svgSize(svg), box = o.box || { x: 10, y: 10, w: size.w - 20, h: size.h - 20 }, base = o.id || "flow";
-    var g = mk("g", { id: base }, $(target)), n = steps.length, gap = o.gap || 40, down = o.dir === "down";
+    var g = mk("g", { id: base }, drawIn(target)), n = steps.length, gap = o.gap || 40, down = o.dir === "down";
     var bw = down ? box.w : (box.w - gap * (n - 1)) / n, bh = down ? (box.h - gap * (n - 1)) / n : Math.min(box.h, o.height || 90);
     var by = down ? box.y : box.y + (box.h - bh) / 2;
     steps.forEach(function (s, i) {
@@ -362,7 +372,7 @@
     o = o || {};
     var svg = svgOf(target), size = svgSize(svg), box = o.box || { x: 30, y: size.h / 2, w: size.w - 60 }, base = o.id || "numberline";
     var from = o.from == null ? -5 : o.from, to = o.to == null ? 5 : o.to, step = o.step || niceStep(to - from, box.w / 60), color = o.color || "#1d3557";
-    var g = mk("g", { id: base }, $(target)), sx = function (v) { return box.x + (v - from) / (to - from) * box.w; };
+    var g = mk("g", { id: base }, drawIn(target)), sx = function (v) { return box.x + (v - from) / (to - from) * box.w; };
     mk("line", { x1: box.x - 10, y1: box.y, x2: box.x + box.w + 14, y2: box.y, stroke: color, "stroke-width": 2.5, "marker-end": arrowHead(svg, color), "marker-start": arrowHead(svg, color) }, g);
     for (var v = Math.ceil(from / step - 1e-9) * step; v <= to + 1e-9; v += step) {
       mk("line", { x1: sx(v), y1: box.y - 7, x2: sx(v), y2: box.y + 7, stroke: color, "stroke-width": 2 }, g);
