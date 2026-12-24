@@ -30,6 +30,22 @@
     <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
   </defs>
 </svg>
+<!-- The first page for signed-in people: a big text box and their lessons. The box is the real composer,
+     moved here and back (app.js "home"). Not for guests (they start on the landing page) or /app?q=. -->
+<script>if (!/[?&](guest|q)=/.test(location.search)) document.body.classList.add("atHome");</script>
+<section id="home" aria-label="Home">
+  <header id="homeTop"><span class="hBrand"><img src="logo.svg" alt="" width="28" height="28" />Bayna</span><a href="/account">Account</a></header>
+  <div id="homeAsk">
+    <h1>What do you want to understand?</h1>
+    <div id="homeBox"></div>
+    <p id="homeNote" role="status"></p>
+  </div>
+  <section id="homeLessons" aria-labelledby="homeLessonsT" hidden>
+    <h2 id="homeLessonsT">Your lessons</h2>
+    <ul id="homeGrid"></ul>
+  </section>
+  <footer id="homeFoot"><a href="/?about">About Bayna</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></footer>
+</section>
 <main>
   <section id="boardWrap">
     <header id="paperBar">
@@ -58,7 +74,7 @@
   </section>
 
   <aside id="side">
-    <div id="avatarBox" data-state="idle"><img id="brandMark" src="logo.svg" alt="" width="26" height="26" /><span id="brandName">Bayna</span><span id="stateDot"></span><div id="status">Ready</div><button type="button" id="credits" hidden aria-label="Share of the limit left">
+    <div id="avatarBox" data-state="idle"><button type="button" id="goHome" title="Home: your lessons"><img id="brandMark" src="logo.svg" alt="" width="26" height="26" /><span id="brandName">Bayna</span></button><span id="stateDot"></span><div id="status">Ready</div><button type="button" id="credits" hidden aria-label="Share of the limit left">
       <svg class="crRing" viewBox="0 0 36 36" aria-hidden="true"><circle class="crBg" cx="18" cy="18" r="15"/><circle class="crArc" cx="18" cy="18" r="15" pathLength="100"/></svg>
       <span class="crPop" aria-hidden="true"></span>
     </button></div>

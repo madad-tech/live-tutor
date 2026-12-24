@@ -142,20 +142,10 @@ section > h2, .sec-title { font-size: clamp(26px, 3.4vw, 36px); text-align: cent
 
 /* ---- Try the tutor on the landing page (guest trial in an iframe) ---- */
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.try { padding-top: 6px; scroll-margin-top: 12px; }
-.try-hint { text-align: center; color: var(--muted); margin: 0; }
-.try .chips { margin-top: 12px; }
 .chips li { padding: 0; border: 0; background: none; }
 .chips button { font: inherit; font-size: 15px; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; cursor: pointer; }
 .chips button:hover { border-color: var(--ink); background: var(--chalk); }
 .chips button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-/* Wider than the text column: the tutor gets most of the screen. */
-.try-frame { width: min(1440px, calc(100vw - 40px)); margin: 18px 0 0 50%; translate: -50% 0; border-radius: 16px; overflow: hidden; box-shadow: 0 10px 40px #1f3a3326; border: 1px solid var(--line); background: #efe9dc; }
-.try-frame iframe { display: block; width: 100%; height: min(900px, 86vh); border: 0; }
-.try-frame .try-shot { max-width: 1040px; margin: 0 auto; }
-.try-frame .try-shot { margin: 0; }
-@media (max-width: 700px) { .try-frame iframe { height: 88vh; } .chips button { font-size: 14px; } }
-
 /* Brand mark in the nav, and the idea band (the philosophy, on the chalkboard). */
 .nav .brand { display: inline-flex; align-items: center; gap: 10px; letter-spacing: -0.2px; }
 .idea { background: var(--ink); color: var(--paper); border-radius: 20px; padding: clamp(32px, 6vw, 64px) clamp(22px, 6vw, 72px); margin: 64px 0 0; }
@@ -180,9 +170,19 @@ section > h2, .sec-title { font-size: clamp(26px, 3.4vw, 36px); text-align: cent
 @keyframes lt-word { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 html.intro-on { overflow: hidden; }
 
-/* An example question opens the tutor full screen */
-.try-frame.full { position: fixed; inset: 0; width: auto; margin: 0; translate: none; z-index: 900; background: var(--paper); padding: 52px 10px 10px; border-radius: 0; max-width: none; }
-.try-frame.full iframe { width: 100%; height: 100%; max-height: none; border-radius: 12px; }
+/* The big text box, the first thing on the landing page */
+.hero#try { scroll-margin-top: 12px; padding: clamp(24px, 7vh, 72px) 0 40px; gap: 26px; }
+.askbox { width: min(760px, 100%); margin: 0 auto; background: var(--card); border: 1px solid var(--line); border-radius: 22px; padding: 18px; box-shadow: 0 20px 50px -24px rgba(31, 58, 51, .4); text-align: left; }
+.askbox:focus-within { border-color: var(--ink); box-shadow: 0 20px 50px -24px rgba(31, 58, 51, .4), 0 0 0 1px var(--ink); }
+.askbox textarea { display: block; width: 100%; border: 0; outline: 0; resize: none; background: none; color: inherit; font: inherit; font-size: clamp(19px, 2.4vw, 24px); line-height: 1.4; padding: 4px 6px; }
+.askbox textarea::placeholder { color: #7d8f87; }
+.askrow { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 10px; }
+.hero .chips { margin: 0 auto; }
+@media (max-width: 700px) { .chips button { font-size: 14px; } }
+
+/* The tutor: behind the page at full size until a question is asked (so the board knows its shape), then full screen */
+.try-frame { position: fixed; inset: 0; z-index: 900; background: var(--paper); padding: 52px 10px 10px; visibility: hidden; pointer-events: none; }
+.try-frame.full { visibility: visible; pointer-events: auto; }
+.try-frame iframe { display: block; width: 100%; height: 100%; border: 0; border-radius: 12px; }
 .try-close { position: absolute; top: 10px; left: 12px; z-index: 2; background: var(--ink); color: #fff; border: 0; border-radius: 999px; padding: 8px 14px; font: inherit; font-weight: 600; cursor: pointer; }
-.try-frame:not(.full) .try-close { display: none; }
 html.tutor-full { overflow: hidden; }

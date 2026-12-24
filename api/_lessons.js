@@ -3,12 +3,15 @@
 import { redis } from "./_lib.js";
 
 // Lessons kept per user: the newest ones; older ones are deleted when a new one is saved.
-export const KEEP = { free: 20, paid: 500 };
+export const KEEP = { free: 100, paid: 500 };
 export const keepFor = (user) => (!user?.plan || user.plan === "free" ? KEEP.free : KEEP.paid);
 // Upstash's free plan takes about 1 MB per request, and the stored text is escaped again inside it.
 export const MAX_BYTES = 800_000;
 
 export const lessonKey = (uid, id) => `lt:lesson:${uid}:${id}`;
+// The small picture of the lesson's last page, for its card on the home screen (base64 JPEG).
+export const picKey = (uid, id) => `lt:lessonpic:${uid}:${id}`;
+export const MAX_PIC = 90_000; // characters of base64
 // The first thing the student said, for the list. From the chat log, else from the history without notes.
 export function lessonTitle(lesson) {
   const fromLog = (lesson.log ?? []).find((e) => Array.isArray(e) && e[0] === "user" && typeof e[1] === "string" && e[1].trim())?.[1];

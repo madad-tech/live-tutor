@@ -52,8 +52,8 @@ async function indexMembers(key) {
 export async function deleteUserData(user) {
   const uid = user.id, u = globEscape(uid);
   const keys = new Set([`lt:user:${uid}`, `lt:lessons:${uid}`, `lt:memory:${uid}`, `lt:lessonmeta:${uid}`]);
-  for (const id of await indexMembers(`lt:lessons:${uid}`)) keys.add(`lt:lesson:${uid}:${id}`);
-  for (const p of [`lt:use:${u}:*`, `lt:lesson:${u}:*`, `lt:memory:${u}:*`]) {
+  for (const id of await indexMembers(`lt:lessons:${uid}`)) keys.add(`lt:lesson:${uid}:${id}`).add(`lt:lessonpic:${uid}:${id}`);
+  for (const p of [`lt:use:${u}:*`, `lt:lesson:${u}:*`, `lt:lessonpic:${u}:*`, `lt:memory:${u}:*`]) {
     try { for (const k of await scanKeys(p)) keys.add(k); } catch (e) { console.warn("account delete: scan", p, e.message); }
   }
   const [emailOwner] = user.email ? await redis([["GET", `lt:email:${user.email}`]]) : [null];

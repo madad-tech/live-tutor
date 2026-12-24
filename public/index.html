@@ -58,37 +58,28 @@
 
 <main id="main">
   <div class="wrap">
-    <header class="hero">
+    <!-- The first thing on the page: a big text box. Enter opens the tutor full screen (site.js). -->
+    <header class="hero" id="try">
       <h1>AI that <em>understands you</em>, so you can understand anything.</h1>
-      <p class="lead">No perfect prompt, no right button. Just talk, the way you would to a person. Bayna answers out loud, draws while it explains, and points at what it means.</p>
-      <div class="ctas">
-        <a class="btn big" href="#try" data-try>Try it now, no sign-up</a>
-        <a class="btn big ghost" href="/login" data-auth-cta>Sign in free with Google</a>
-      </div>
-      <p class="fine hide-signed-in">Try a whole lesson right here, no account needed. Signing in is free: you can keep learning every day and your lessons are saved.</p>
-    </header>
-
-    <section id="try" class="try" aria-labelledby="try-t">
-      <h2 id="try-t" class="sr-only">Try the tutor</h2>
-      <p class="try-hint">Pick a question, or type your own in the tutor below.</p>
+      <form class="askbox" id="askBox">
+        <label class="sr-only" for="askText">What do you want to understand?</label>
+        <textarea id="askText" rows="4" maxlength="4000" placeholder="What do you want to understand?" autofocus></textarea>
+        <div class="askrow"><span class="fine">Free, no sign-up. It answers out loud and draws while it explains.</span><button class="btn big" type="submit">Ask</button></div>
+      </form>
       <ul class="chips" aria-label="Example questions to ask the tutor">
         <li><button type="button" data-ask>Why is a² + b² = c²?</button></li>
-        <li><button type="button" data-ask>Solve 2x + 3 = 11 with me</button></li>
         <li><button type="button" data-ask>What is a derivative, really?</button></li>
         <li><button type="button" data-ask>Why does the moon have phases?</button></li>
         <li><button type="button" data-ask>How does a lens make an image?</button></li>
-        <li><button type="button" data-ask>Inside a plant cell</button></li>
+        <li><button type="button" data-ask>What happens when demand drops?</button></li>
       </ul>
-      <div class="try-frame" id="tryFrame">
-        <button type="button" class="try-close" id="tryClose" hidden>✕ Back to the page</button>
-        <!-- The real tutor, as a guest (a few questions per visit, counted by the server). site.js sets the src. -->
-        <iframe id="tutorFrame" title="Bayna" allow="microphone; autoplay" data-src="/app?guest=1&amp;embed=1"></iframe>
-        <figure class="shot try-shot" hidden>
-          <img src="/assets/board-parabola.webp" width="1280" height="760" alt="A real lesson: the parabola y = ax² + c with sliders for a and c, the tutor's character beside the curve." />
-          <figcaption>You're signed in: the questions open in your tutor. <a href="/app">Open the tutor</a></figcaption>
-        </figure>
-      </div>
-    </section>
+    </header>
+    <!-- The real tutor, as a guest (a free lesson per visit, counted by the server). It loads behind the page, at
+         full size, and shows when a question is asked. site.js sets the src. -->
+    <div class="try-frame" id="tryFrame">
+      <button type="button" class="try-close" id="tryClose" hidden>✕ Back to the page</button>
+      <iframe id="tutorFrame" title="Bayna" allow="microphone; autoplay" data-src="/app?guest=1&amp;embed=1"></iframe>
+    </div>
 
     <section id="how" aria-labelledby="how-t">
       <h2 id="how-t">How it works</h2>

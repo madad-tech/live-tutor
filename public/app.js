@@ -203,7 +203,8 @@ if (GUEST) {
 }
 if (EMBED) document.body.classList.add("embed");
 // The landing page asks its example questions through this.
-window.ltAsk = (q) => { if (typeof q === "string" && q.trim()) ask(q.trim().slice(0, 500)); };
+window.ltAsk = (q) => { if (typeof q === "string" && q.trim()) send(q.trim().slice(0, 4000)); };
+window.ltStop = () => interrupt(); // "Back to the page" on the landing page
 
 // ---------- plan and allowance (usage line, limit banner, paid voices) ----------
 let account = null; // { user, plan, usage } from /api/me
@@ -1761,14 +1762,125 @@ function clearLesson() {
   logEl.replaceChildren();
 }
 
-$("newLesson").addEventListener("click", async () => {
-  if (history.length && !(await askSure("Start a new lesson? This one stays in My lessons.", "New lesson"))) return;
-  interrupt();
-  await endLesson(); // saved to the account, and the tutor's notes about the student updated
+// + and the name in the corner lead to the home page: this lesson is saved and becomes a card there.
+// (Not the browser's Back: each paper loaded in the board's frames adds a history entry, so Back steps through those.)
+$("newLesson").addEventListener("click", () => goHome());
+$("goHome").addEventListener("click", () => { if (!GUEST) goHome(); });
+
+// ---------- home: the first page (a big text box, and the lessons saved to the account) ----------
+// The text box is the composer itself, moved into the home page and back, so the mic, pictures, PDFs and
+// settings work the same in both places. The board stays laid out underneath, so its size is known.
+const atHome = () => document.body.classList.contains("atHome");
+const homeNote = (text) => { $("homeNote").textContent = text; };
+const COMPOSER_HINT = textEl.placeholder;
+function showHome() {
+  document.body.classList.add("atHome");
+  document.querySelector("main").inert = true;
+  homeNote("");
+  $("homeBox").append($("composer"));
+  textEl.placeholder = "Ask anything, or paste a picture or a link…";
+  $("home").scrollTop = 0;
+  if (matchMedia("(pointer: fine)").matches) textEl.focus(); // on a phone it would open the keyboard
+}
+function leaveHome() {
+  if (!atHome()) return;
+  document.body.classList.remove("atHome");
+  document.querySelector("main").inert = false;
+  $("side").append($("composer"));
+  textEl.placeholder = COMPOSER_HINT;
+  if (matchMedia("(pointer: fine)").matches) textEl.focus();
+}
+async function goHome() {
+  if (atHome()) return;
+  const saved = endLesson(); // takes what it saves now; the notes about the student are updated after
   clearLesson();
   addMsg("tutor", GREETING);
   localStorage.removeItem(localLessonKey());
-});
+  showHome();
+  renderHome();
+  await saved;
+  await saving;
+  if (atHome()) renderHome(); // now with this lesson and its picture
+}
+
+let homeRound = 0;
+async function renderHome() {
+  if (!uid) return;
+  const round = ++homeRound;
+  let lessons;
+  try { lessons = await accountLessons(); } catch (e) { if (round === homeRound) homeNote("Couldn't load your lessons: " + e.message); return; }
+  if (round !== homeRound) return;
+  $("homeLessons").hidden = !lessons.length;
+  $("homeGrid").replaceChildren(...lessons.map(lessonCard));
+  drawMissingPictures(lessons, round);
+}
+function lessonCard(l) {
+  const li = document.createElement("li");
+  li.dataset.id = l.id;
+  const open = document.createElement("button");
+  open.type = "button";
+  open.className = "hcOpen";
+  const pic = document.createElement("span");
+  pic.className = "hcPic";
+  if (l.pic) pic.append(cardPicture(l.id, l.pic));
+  const title = document.createElement("span");
+  title.className = "hcTitle";
+  title.dir = "auto";
+  title.textContent = l.title;
+  const when = document.createElement("span");
+  when.className = "hcWhen";
+  when.textContent = new Date(l.updated).toLocaleDateString([], { dateStyle: "medium" });
+  open.append(pic, title, when);
+  open.addEventListener("click", () => openLesson(l.id));
+  const del = document.createElement("button");
+  del.type = "button";
+  del.className = "hcDel";
+  del.title = "Delete this lesson";
+  del.setAttribute("aria-label", `Delete “${l.title}”`);
+  del.innerHTML = '<svg class="ic" aria-hidden="true"><use href="#i-close"/></svg>';
+  del.addEventListener("click", () => deleteLesson(l.id, l.title));
+  li.append(open, del);
+  return li;
+}
+function cardPicture(id, v) {
+  const img = document.createElement("img");
+  img.alt = "";
+  img.loading = "lazy";
+  img.src = `/api/lessons?pic=${encodeURIComponent(id)}&v=${v}`;
+  img.addEventListener("error", () => img.remove());
+  return img;
+}
+
+// The page a lesson's picture shows: the last one on the board, never one with what the user showed
+// (their pictures and documents are not saved).
+function picturePage(papers) {
+  const theirs = (c) => /<html data-attached>/.test(c.slice(0, 60)) || c.includes("https://attached.live-tutor/");
+  const files = (papers?.files ?? []).filter(([, c]) => !theirs(c));
+  const [path, content] = files.find(([p]) => p === papers.active) ?? files.at(-1) ?? [];
+  const size = (papers?.sizes ?? []).find(([p]) => p === path)?.[1];
+  return content ? { content, size: size?.w > 0 && size?.h > 0 ? size : undefined } : null;
+}
+const picSent = new Map(); // lesson id -> the page its saved picture shows
+async function savePicture(id, page, picture) {
+  if (picSent.get(id) === (page?.content ?? "")) return null;
+  const image = page ? (await picture).image : "";
+  const r = await fetch(`/api/lessons?pic=${encodeURIComponent(id)}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ image }) });
+  if (!r.ok) throw new Error(`error ${r.status}`);
+  picSent.set(id, page?.content ?? "");
+  return (await r.json()).pic;
+}
+// Lessons saved before cards had pictures: drawn once from their saved pages, one at a time, while the home page is open.
+async function drawMissingPictures(lessons, round) {
+  for (const l of lessons) {
+    if (l.pic != null || !l.pages) continue;
+    if (!atHome() || round !== homeRound) return;
+    try {
+      const page = picturePage((await accountLesson(l.id)).papers);
+      const v = await savePicture(l.id, page, page && paperView(page.content, page.size));
+      if (v) document.querySelector(`#homeGrid li[data-id="${CSS.escape(l.id)}"] .hcPic`)?.replaceChildren(cardPicture(l.id, v));
+    } catch (e) { console.warn("No picture for a lesson:", e.message); }
+  }
+}
 
 // ---------- lessons on the account, and what the tutor remembers (My lessons 📚) ----------
 // The lesson is saved in this browser (per user) and to the account (api/lessons.js) after each reply.
@@ -1793,6 +1905,7 @@ const hasStudent = (h) => h.some((m) => m.role === "user");
 function accountBody(data) {
   const copy = { ...data, history: data.history.filter((m) => !(m.role === "user" && Array.isArray(m.content))) };
   let body = JSON.stringify({ lesson: copy });
+  if (sizeOf(body) > ACCOUNT_LIMIT) { copy.papers = { ...copy.papers, images: [] }; body = JSON.stringify({ lesson: copy }); } // pictures from the web go first
   if (sizeOf(body) > ACCOUNT_LIMIT) body = JSON.stringify({ lesson: { ...copy, log: copy.log.filter(([c]) => c === "user" || c === "tutor") } });
   return body;
 }
@@ -1807,11 +1920,19 @@ function saveToAccount(data = lessonData()) {
   clearTimeout(saveTimer);
   if (!uid || !hasStudent(data.history)) return saving;
   const body = accountBody(data);
+  // The picture for the lesson's card is taken now (the lesson may be cleared next) and sent after the lesson.
+  const page = body === lastSent ? null : picturePage(data.papers);
+  const picture = page && picSent.get(data.id) !== page.content ? paperView(page.content, page.size) : null;
+  picture?.catch(() => {});
   saving = saving.then(async () => {
     if (body === lastSent) return;
     try {
       const r = await fetch("/api/lessons", { method: "PUT", headers: { "content-type": "application/json" }, body });
-      if (r.ok) { lastSent = body; return; }
+      if (r.ok) {
+        lastSent = body;
+        if (picture) await savePicture(data.id, page, picture).catch((e) => console.warn("No picture for the lesson:", e.message));
+        return;
+      }
       const e = await r.json().catch(() => ({}));
       console.warn("Lesson not saved to the account:", r.status, e.error);
       if (r.status === 413) { lastSent = body; addMsg("tutor note", e.error || "This lesson is too large to save to your account; it is kept in this browser."); }
@@ -1881,7 +2002,7 @@ let lessonsLoaded;
 async function startLessons() {
   const user = await meReady;
   uid = user?.id ?? null;
-  if (GUEST) { restoreLesson(null); addMsg("tutor", "You can try a few questions without signing in. Pick an example above, or ask your own."); lessonsReady = true; return; }
+  if (GUEST) { restoreLesson(null); addMsg("tutor", "You can ask a few questions without signing in."); lessonsReady = true; return; }
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem(localLessonKey()) || "null"); } catch {}
   // The key from before accounts (shared by everyone on this browser): goes to the first person who signs in.
@@ -1940,9 +2061,11 @@ async function renderLessons() {
 }
 async function openLesson(id) {
   if (id === lessonId) return closeLessons();
-  lessonsNote("Opening…");
+  const note = atHome() ? homeNote : lessonsNote;
+  note("Opening…");
   let lesson;
-  try { lesson = await accountLesson(id); } catch (e) { return lessonsNote("Couldn't open it: " + e.message); }
+  try { lesson = await accountLesson(id); } catch (e) { return note("Couldn't open it: " + e.message); }
+  leaveHome();
   interrupt();
   await endLesson();
   clearLesson();
@@ -1955,13 +2078,14 @@ async function deleteLesson(id, title) {
   if (!(await askSure(`Delete “${title}”? This can't be undone.`, "Delete"))) return;
   await saving;
   const r = await fetch(`/api/lessons?id=${encodeURIComponent(id)}`, { method: "DELETE" }).catch(() => null);
-  if (!r?.ok) return lessonsNote("Couldn't delete it.");
+  if (!r?.ok) return (atHome() ? homeNote : lessonsNote)("Couldn't delete it.");
   if (id === lessonId) {
     clearLesson();
     addMsg("tutor", GREETING);
     localStorage.removeItem(localLessonKey());
     lastSent = "";
   }
+  if (atHome()) return renderHome();
   renderLessons();
 }
 function closeLessons() { lessonsPanel.hidden = true; }
@@ -2440,6 +2564,7 @@ async function openLink(url) {
 // Every message of the user, typed or spoken, goes through here.
 let sendingId = 0;
 async function send(text) {
+  leaveHome();
   const items = waiting, links = linksIn(text);
   if (!items.length && !links.length) { sendingId++; return ask(text); }
   if (!lessonsReady) await lessonsStart();
@@ -2522,7 +2647,8 @@ function startRecognition() {
     const heard = (pending + " " + interim).trim();
     // Barge-in: once the user clearly starts talking, the tutor stops.
     if ((turn || speechPending()) && bargeIn.checked && heard.split(/\s+/).length >= 2) { interrupt(); character.turnToStudent(); }
-    if (heard) {
+    if (heard && atHome()) textEl.value = (pending + " " + interim).trim(); // the chat isn't visible there
+    else if (heard) {
       interimEl ??= addMsg("user interim");
       interimEl.textContent = heard;
       logEl.scrollTop = logEl.scrollHeight;
@@ -2534,6 +2660,7 @@ function startRecognition() {
         pending = "";
         interimEl?.remove();
         interimEl = null;
+        if (atHome()) textEl.value = "";
         if (text) send(text);
       }, interim ? 1200 : 650);
     }
@@ -2543,6 +2670,7 @@ function startRecognition() {
       micOn = false;
       micBtn.classList.remove("on");
       setState("idle", "Microphone blocked");
+      homeNote("The microphone is blocked: allow it in your browser's settings.");
     }
   };
   rec.onend = () => { if (micOn) try { rec.start(); } catch {} }; // browsers end sessions now and then
@@ -2552,6 +2680,7 @@ function startRecognition() {
 micBtn.addEventListener("click", () => {
   if (!Recognition) {
     setState("idle", "Voice input needs Chrome, Edge or Safari");
+    homeNote("Voice input needs Chrome, Edge or Safari.");
     return;
   }
   micOn = !micOn;
@@ -2569,7 +2698,9 @@ micBtn.addEventListener("click", () => {
 // Voices load asynchronously in some browsers; touching the list early warms it up.
 if ("speechSynthesis" in window) speechSynthesis.getVoices();
 updateStatus();
+if (atHome()) showHome();
 lessonsStart().then(async () => {
+  if (atHome()) { await saving; renderHome(); }
   // /app?q=…: a question picked on the landing page. It starts a new lesson (the current one stays in My lessons).
   const q = PARAMS.get("q");
   if (!q || GUEST) return;

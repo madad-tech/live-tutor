@@ -35,24 +35,24 @@
   const box = document.getElementById("plans");
   const plans = fetch("/api/plans").then((r) => (r.ok ? r.json() : null)).catch(() => null);
 
-  // The tutor on the landing page: guests get the trial in the iframe; signed-in visitors see a
-  // picture, and the example questions open their own tutor (/app?q=…).
+  // The tutor on the landing page: guests get the trial in the iframe. Signed-in visitors go to their own
+  // first page (/app: the text box and their lessons), unless they came to read about it (/?about, or a #section).
   const frame = document.getElementById("tutorFrame");
-  const tryBox = document.getElementById("try");
   me.then((signedIn) => {
     if (!frame) return;
-    if (signedIn) { frame.remove(); document.querySelector(".try-shot")?.removeAttribute("hidden"); return; }
+    if (signedIn) { if (!location.hash && !new URLSearchParams(location.search).has("about")) location.replace("/app"); frame.remove(); return; }
     frame.src = frame.dataset.src;
   });
-  // An example question shows the tutor full screen; "Back to the page" or Esc returns.
+  // A question (typed or an example) shows the tutor full screen; "Back to the page" or Esc returns.
   const tryFrame = document.getElementById("tryFrame"), tryClose = document.getElementById("tryClose");
   const openFull = (on) => {
     if (!tryFrame) return;
     tryFrame.classList.toggle("full", on);
     document.documentElement.classList.toggle("tutor-full", on);
     if (tryClose) tryClose.hidden = !on;
-    if (!on) tryBox?.scrollIntoView({ block: "start" });
+    if (!on) { frame?.contentWindow?.ltStop?.(); scrollTo(0, 0); askText?.focus(); }
   };
+  const askText = document.getElementById("askText");
   tryClose?.addEventListener("click", () => openFull(false));
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && tryFrame?.classList.contains("full")) openFull(false); });
   // The app exposes window.ltAsk once it has loaded.
@@ -60,15 +60,24 @@
     const tick = (n) => (frame?.contentWindow?.ltAsk ? resolve(frame.contentWindow.ltAsk) : n > 200 ? resolve(null) : setTimeout(() => tick(n + 1), 100));
     tick(0);
   });
-  document.addEventListener("click", async (e) => {
+  document.addEventListener("click", (e) => {
     const b = e.target.closest("[data-ask]");
-    if (!b) return;
-    const q = b.textContent.trim();
+    if (b) askTutor(b.textContent.trim());
+  });
+  document.getElementById("askBox")?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const q = askText.value.trim();
+    if (!q) return askText.focus();
+    askText.value = "";
+    askTutor(q);
+  });
+  askText?.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); askText.form.requestSubmit(); } });
+  async function askTutor(q) {
     if (await me) return location.assign("/app?q=" + encodeURIComponent(q));
     openFull(true);
     const ask = await tutorReady();
     if (ask) ask(q);
-  });
+  }
 
   me.then((signedIn) => {
     if (!signedIn) return;
