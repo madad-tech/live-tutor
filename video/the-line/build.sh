@@ -7,7 +7,7 @@ while read -r id len; do
   src=out/clips/$id.mp4
   if [ -f "ai/$id.mp4" ]; then
     src=out/use/$id.mp4
-    ffmpeg -y -loglevel error -i "ai/$id.mp4" -an -vf "scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080,fps=30,setsar=1,tpad=stop_mode=clone:stop_duration=$len" -t "$len" -c:v libx264 -preset medium -crf 17 -pix_fmt yuv420p -colorspace bt709 -color_primaries bt709 -color_trc bt709 "$src"
+    ffmpeg -nostdin -y -loglevel error -i "ai/$id.mp4" -an -vf "scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080,fps=30,setsar=1,tpad=stop_mode=clone:stop_duration=$len" -t "$len" -c:v libx264 -preset medium -crf 17 -pix_fmt yuv420p -colorspace bt709 -color_primaries bt709 -color_trc bt709 "$src"
   fi
   echo "file '$PWD/$src'" >> out/list.txt
 done < <(node -e 'for (const s of require("./scenes.json").scenes) console.log(s.id, s.to - s.from)')
