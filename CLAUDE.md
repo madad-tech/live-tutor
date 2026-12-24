@@ -1,4 +1,6 @@
-# Live Tutor: notes for Claude
+# Bayna (was "Live Tutor"): notes for Claude
+
+**Name (owner's choice, 2026-12-24): Bayna**, with a y, said "BAY-na": Arabic بين "between", Darija باينة "it's obvious"; for the US market. What people see says Bayna; the repository, the Vercel project, storage keys (`lt-*`), `https://attached.live-tutor/` and code comments keep the old name so nothing breaks. "Live Tutor" further down in this file is the same product. US trademark search and domain purchase: not done as of that date.
 
 An always-on AI tutor (a small character on the board) you talk to or type to. It answers by voice, draws HTML "papers" on a board while you watch, points at their parts while explaining, and reacts to what the student does on the board (shared board). Deployed on Vercel from `main` (repo `madad-tech/live-tutor`). The README has the user-facing details; this file is what a new session needs to know to work on it.
 

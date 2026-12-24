@@ -1,4 +1,4 @@
-# Live Tutor
+# Bayna
 
 An always-on tutor you can **talk to or type to**, shown as a small character that lives on the board. It listens, explains with its voice, and **draws on paper while it talks**: it writes HTML pages you watch appear live, then looks at them and fixes them. You can **interrupt it at any moment**: start talking, start typing, press ✋ or hit `Esc`.
 
@@ -186,7 +186,7 @@ The site: `/` landing page (with the tutor itself: visitors try a few questions 
 | `TAVILY_API_KEY`, `TAVILY_CREDIT_PRICE` | no | web search for the tutor (1,000 free credits a month); price per credit, default `0.008` |
 
 5. **Payments (Stripe)**:
-   1. Products: "Live Tutor Plus" $7/month and "Live Tutor Pro" $15/month, recurring. Copy the price ids.
+   1. Products: "Bayna Plus" $7/month and "Bayna Pro" $15/month, recurring. Copy the price ids.
    2. Developers → Webhooks → endpoint `https://your-domain/api/billing-webhook` with the events `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`, `invoice.payment_failed`. Copy the signing secret.
    3. Settings → Billing → Customer portal: allow updating the card, invoices, cancelling (at period end) and switching between the two prices; return link `https://your-domain/account`.
    4. Test in test mode with card `4242 4242 4242 4242`, then repeat in live mode with the live keys.
