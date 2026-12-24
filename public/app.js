@@ -1869,10 +1869,11 @@ async function savePicture(id, page, picture) {
   picSent.set(id, page?.content ?? "");
   return (await r.json()).pic;
 }
+const PIC_SINCE = 1798148112119; // card pictures taken before this (2026-12-24) could show the drawing small in a corner: taken again
 // Lessons saved before cards had pictures: drawn once from their saved pages, one at a time, while the home page is open.
 async function drawMissingPictures(lessons, round) {
   for (const l of lessons) {
-    if (l.pic != null || !l.pages) continue;
+    if ((l.pic === 0 || l.pic >= PIC_SINCE) || !l.pages) continue;
     if (!atHome() || round !== homeRound) return;
     try {
       const page = picturePage((await accountLesson(l.id)).papers);

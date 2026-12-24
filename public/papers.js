@@ -489,18 +489,20 @@ async function legibility(bare, boxes) {
 
 // Turn a capture from the helper into a JPEG data URL.
 function captureToJpeg({ svg, W, H }, type = "image/jpeg", scale = 1) {
-  if (scale !== 1) svg = svg.replace(/^<svg ([^>]*?)width="\d+" height="\d+"/, `<svg $1width="${W * scale}" height="${H * scale}" viewBox="0 0 ${W} ${H}"`);
+  // Scaled by the canvas, never by the svg's own size: that is the viewport for the page's vw/vh, so a
+  // full-screen drawing (100vw x 100vh) came out half its size in a corner at scale 0.5, and cut off at 2.
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => {
       try {
         const canvas = document.createElement("canvas");
-        canvas.width = Math.min(W * scale, 3200);
-        canvas.height = Math.min(H * scale, 3200);
+        canvas.width = Math.round(Math.min(W * scale, 3200));
+        canvas.height = Math.round(Math.min(H * scale, 3200));
         const ctx = canvas.getContext("2d");
         ctx.fillStyle = "#fff";
         ctx.fillRect(0, 0, canvas.width, canvas.height);
-        ctx.drawImage(img, 0, 0);
+        ctx.imageSmoothingQuality = "high";
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
         resolve(canvas.toDataURL(type, 0.85));
       } catch {
         reject(new Error("this browser can't capture the page as an image"));
