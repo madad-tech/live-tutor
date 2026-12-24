@@ -182,6 +182,9 @@ function setMeter(pct, label) {
   box.querySelector(".crShort").textContent = pct + "%";
   box.setAttribute("aria-label", `${pct}% ${label}`);
 }
+// The number inside the ring shows only after a click (owner's choice); a second click or one elsewhere hides it.
+document.getElementById("credits")?.addEventListener("click", (e) => { e.currentTarget.classList.toggle("open"); });
+document.addEventListener("pointerdown", (e) => { const c = document.getElementById("credits"); if (c && !c.contains(e.target)) c.classList.remove("open"); });
 function showGuestLeft(pct) {
   if (pct == null || Number.isNaN(pct)) return;
   setMeter(pct, pct > 0 ? "of your free lesson left" : "free lesson used · sign in (free) to keep going");
