@@ -236,7 +236,7 @@ function showAccount(j) {
   }
   const vs = document.getElementById("voice");
   if (!paidVoices && vs.value !== "browser") { vs.value = "browser"; vs.dispatchEvent(new Event("change")); }
-  if (!u.busy && u.leftUsd > 0) hideLimit();
+  if (!u.busy && u.percentLeft > 0) hideLimit();
 }
 const refreshUsage = () => fetch("/api/me").then((r) => (r.ok ? r.json() : null)).then(showAccount, () => {});
 function showLimit(limit) {

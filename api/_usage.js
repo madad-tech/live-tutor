@@ -13,6 +13,7 @@
 // Keys:
 //   lt:use:<uid>:d:<YYYY-MM-DD>   string, US$ spent that day (free plan)       expires after 3 days
 //   lt:use:<uid>:p:<periodStart>  string, US$ spent in that period (paid plans) expires after 40 days
+//   <either key above>:all        string, US$ spent in it with the welcome credit included (for the share left)
 //   lt:freepool:<YYYY-MM-DD>      string, US$ spent by all free users that day  expires after 3 days
 //   lt:rl:<kind>:<uid>:<minute>   request counter                                expires after 2 minutes
 //   lt:user:<uid> welcomeLeft     the welcome credit left (US$)
@@ -84,12 +85,13 @@ export async function allowance(user) {
     // No storage: nothing can be counted, so nothing is limited (local tests without a store).
     return { plan: planId, period: p.period, limitUsd: p.limitUsd, usedUsd: 0, welcomeLeft: 0, leftUsd: p.limitUsd, lessonsLeft: Math.floor(p.limitUsd / LESSON_USD), percentLeft: 100, resetsAt: p.resetsAt, busy: false, counted: false };
   }
-  const cmds = [["GET", p.key], ["HGET", `lt:user:${user.id}`, "welcomeLeft"]];
+  const cmds = [["GET", p.key], ["HGET", `lt:user:${user.id}`, "welcomeLeft"], ["GET", `${p.key}:all`]];
   if (isFree(user) && freePoolCap()) cmds.push(["GET", `lt:freepool:${today()}`]);
-  const [used, welcome, pool] = await redis(cmds);
+  const [used, welcome, all, pool] = await redis(cmds);
   const usedUsd = num(used), welcomeLeft = Math.max(0, num(welcome));
   const busy = isFree(user) && freePoolCap() > 0 && num(pool) >= freePoolCap();
   const leftUsd = round(welcomeLeft + p.limitUsd - usedUsd);
+  const spentUsd = Math.max(num(all), usedUsd); // welcome credit included
   return {
     plan: planId,
     period: p.period,
@@ -98,8 +100,9 @@ export async function allowance(user) {
     welcomeLeft: round(welcomeLeft),
     leftUsd,
     lessonsLeft: busy ? 0 : Math.max(0, Math.floor(leftUsd / LESSON_USD + 1e-9)),
-    // The welcome credit is used first, so the share stays at 100% until it is gone.
-    percentLeft: busy ? 0 : percent(leftUsd, p.limitUsd),
+    // The share of all they had when the day (or month) started, welcome credit included, so every
+    // lesson moves it. Against the limit alone it stayed at 100% until the welcome credit was gone.
+    percentLeft: busy ? 0 : percent(leftUsd, leftUsd + spentUsd),
     resetsAt: p.resetsAt,
     busy,
   };
@@ -129,6 +132,7 @@ export async function charge(user, usd) {
   const cmds = [];
   if (fromWelcome > 0) cmds.push(["HINCRBYFLOAT", `lt:user:${user.id}`, "welcomeLeft", -round(fromWelcome)]);
   if (rest > 0) cmds.push(["INCRBYFLOAT", p.key, rest], ["EXPIRE", p.key, p.ttl]);
+  cmds.push(["INCRBYFLOAT", `${p.key}:all`, usd], ["EXPIRE", `${p.key}:all`, p.ttl]);
   if (isFree(user)) { const k = `lt:freepool:${today()}`; cmds.push(["INCRBYFLOAT", k, usd], ["EXPIRE", k, 3 * DAY]); }
   // Per-user totals for the admin page.
   cmds.push(["HINCRBYFLOAT", `lt:user:${user.id}`, "spentUsd", usd]);
