@@ -156,8 +156,6 @@ main.monOpen #monTab { display: none; }
 #lessonsNote:empty { display: none; }
 #memNotes { margin: 0; white-space: pre-wrap; font: 13px/1.4 inherit; font-family: inherit; background: #f7f3ea; border: 1px solid #e3dccb; border-radius: 10px; padding: 8px 10px; }
 /* plan and allowance */
-#usageLine { font-variant-numeric: tabular-nums; }
-#usageLine:empty { display: none; }
 #limitBanner { background: #fbf1d0; border: 1px solid #f2c94c; color: #4a3a05; border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; font-size: 14px; line-height: 1.4; }
 #limitBanner[hidden] { display: none; }
 #limitBanner:not([hidden]) { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
@@ -199,7 +197,7 @@ body.guest #costTotal, body.guest .msg.cost { display: none !important; }
 #costTotal, .msg.cost, #monTab, #monitor { display: none !important; }
 
 /* Credits: a small ring in the panel's top-right corner. Green while there are plenty, red when nearly used up. */
-#credits { order: 5; position: relative; flex: none; width: 34px; height: 34px; padding: 0; border: 0; background: none; cursor: pointer; color: #2f8a57; --left: 0; font-family: inherit; }
+#credits { order: 5; position: relative; flex: none; width: 34px; height: 34px; color: #2f8a57; --left: 0; font-family: inherit; }
 #credits[hidden] { display: none; }
 #credits.low { color: #d64545; }
 .crRing { width: 34px; height: 34px; display: block; transform: rotate(-90deg); }
@@ -208,13 +206,7 @@ body.guest #costTotal, body.guest .msg.cost { display: none !important; }
 #credits.empty .crArc { opacity: 0; }
 .crShort { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 9.5px; font-weight: 800; color: #1f3a33; font-variant-numeric: tabular-nums; letter-spacing: -.2px; }
 #credits.low .crShort { color: #d64545; }
-.crPop { position: absolute; right: 0; top: calc(100% + 8px); z-index: 20; white-space: nowrap; background: #1f3a33; color: #eef3ef; font-size: 12.5px; padding: 6px 10px; border-radius: 8px; box-shadow: 0 6px 18px #1f3a3330; opacity: 0; transform: translateY(-4px); pointer-events: none; transition: opacity .15s, transform .15s; }
-.crPop #crLeft { color: #fff; font-size: 14px; font-variant-numeric: tabular-nums; }
-#credits:hover .crPop, #credits:focus-visible .crPop, #credits.open .crPop { opacity: 1; transform: none; }
-.crUsed { position: absolute; right: 100%; top: 8px; margin-right: 4px; color: #d64545; font-size: 12px; font-weight: 700; opacity: 0; pointer-events: none; white-space: nowrap; }
-.crUsed.go { animation: crUsed 1.4s ease-out; }
-@keyframes crUsed { 0% { opacity: 0; transform: translateY(4px); } 15% { opacity: 1; } 100% { opacity: 0; transform: translateY(-14px); } }
-@media (prefers-reduced-motion: reduce) { .crArc { transition: none; } .crUsed.go { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .crArc { transition: none; } }
 
 /* Icons: one line set (the sprite in app.html), chalk-line strokes in the identity's green */
 .ic { width: 20px; height: 20px; display: block; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }

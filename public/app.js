@@ -171,8 +171,7 @@ function startGuest() {
 }
 // What is left of the limit, in percent (users never see money or credits; the admin sets the limits
 // in US$). Shown as a small ring in the panel's corner: green, red below 20%.
-let meterShown = null;
-function setMeter(pct, label, title) {
+function setMeter(pct, label) {
   const box = document.getElementById("credits");
   if (!box || pct == null || Number.isNaN(pct)) return;
   pct = Math.max(0, Math.min(100, Math.round(pct)));
@@ -181,24 +180,11 @@ function setMeter(pct, label, title) {
   box.classList.toggle("low", pct < 20);
   box.classList.toggle("empty", pct <= 0);
   box.querySelector(".crShort").textContent = pct + "%";
-  document.getElementById("crLeft").textContent = pct + "%";
-  document.getElementById("usageLine").textContent = label;
   box.setAttribute("aria-label", `${pct}% ${label}`);
-  box.title = title;
-  // The share used floats up beside the ring.
-  if (meterShown != null && pct < meterShown) {
-    const used = box.querySelector(".crUsed");
-    used.textContent = "−" + (meterShown - pct) + "%";
-    used.classList.remove("go"); void used.offsetWidth; used.classList.add("go");
-  }
-  meterShown = pct;
 }
-// The ring: tap to show the text (hover shows it too).
-document.getElementById("credits")?.addEventListener("click", (e) => { e.currentTarget.classList.toggle("open"); });
-document.addEventListener("pointerdown", (e) => { const c = document.getElementById("credits"); if (c && !c.contains(e.target)) c.classList.remove("open"); });
 function showGuestLeft(pct) {
   if (pct == null || Number.isNaN(pct)) return;
-  setMeter(pct, pct > 0 ? "of your free lesson left" : "free lesson used · sign in (free) to keep going", "Without signing in, each visit allows about one lesson. Signing in is free.");
+  setMeter(pct, pct > 0 ? "of your free lesson left" : "free lesson used · sign in (free) to keep going");
 }
 // After each request the server says what share was left before it.
 function showLeftPct(pct) {
@@ -224,7 +210,7 @@ function showAccount(j) {
   if (u.percentLeft != null) {
     const when = u.period === "month" ? "this month" : "today";
     const label = u.busy ? "lessons are full today" : u.percentLeft <= 0 ? `limit reached · resets ${u.period === "month" ? "next month" : "tomorrow"}` : `left ${when}`;
-    setMeter(u.busy ? 0 : u.percentLeft, label, `Your ${u.period === "month" ? "monthly" : "daily"} limit. Resets ${new Date(u.resetsAt).toLocaleString()}.`);
+    setMeter(u.busy ? 0 : u.percentLeft, label);
   }
   // Natural voices are paid: shown as "(Plus)" and disabled on the free plan.
   const paidVoices = j.plan?.voices === "all";
