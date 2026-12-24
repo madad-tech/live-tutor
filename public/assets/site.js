@@ -19,7 +19,6 @@
       const price = p.priceMonthly ? `$${p.priceMonthly}<small> / month</small>` : `$0<small> forever</small>`;
       const allow = p.lessonsPerDay ? `About ${p.lessonsPerDay} lessons a day` : p.lessonsPerMonth ? `Up to about ${p.lessonsPerMonth} lessons a month` : "";
       const feats = (p.features || []).filter((f) => f !== allow); // the allowance line already says it
-      if (p.id === "free" && data.welcomeLessons) feats.unshift(`${data.welcomeLessons} extra lessons when you sign up`);
       const cta = p.id === "free" ? (signedIn ? "Open the tutor" : "Start free with Google") : `Choose ${p.name}`;
       return `<article class="card plan${best ? " best" : ""}" data-plan="${esc(p.id)}">
         ${best ? '<span class="tag">Recommended</span>' : ""}
@@ -84,7 +83,6 @@
     if (box) renderPlans(box, data, signedIn);
     const free = data.plans.find((p) => p.id === "free");
     set("[data-free-day]", free?.lessonsPerDay);
-    set("[data-welcome]", data.welcomeLessons);
     set("[data-guest-rounds]", data.guestRounds);
   });
 })();

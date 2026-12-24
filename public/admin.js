@@ -68,7 +68,6 @@ let settingsLoaded = false, systemPrompt = "";
 // Limits in US$ of measured cost (users only see the share left, in percent). A lesson costs about $0.003-0.015.
 const LIMITS = [
   ["freeDailyUsd", "Per signed-in user, per day", "resets at 00:00 UTC"],
-  ["welcomeUsd", "Welcome bonus for a new account", "once, used before the daily limit"],
   ["guestTrialUsd", "Per visitor without an account", "per page load; 0 turns the trial off"],
   ["guestPoolDailyUsd", "All visitors together, per day", "0 = no cap"],
   ["freePoolDailyUsd", "All signed-in users together, per day", "0 = no cap"],

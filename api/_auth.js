@@ -8,8 +8,6 @@
 //   AUTH=off           no sign-in at all: everyone is the user "dev_local" (local tests only)
 
 import { redis, storeKind, today } from "./_lib.js";
-import { WELCOME_CREDIT_USD } from "./_plans.js";
-import { getSettings } from "./_settings.js";
 
 const COOKIE = "lt_s";
 const SESSION_DAYS = 30;
@@ -102,31 +100,28 @@ export async function verifyGoogleToken(token) {
 }
 
 // ---------- users ----------
-// lt:user:<uid>  hash: id, email, name, picture, plan, created, last, welcomeLeft (US$ of welcome credit),
+// lt:user:<uid>  hash: id, email, name, picture, plan, created, last,
 //                periodStart (ms, paid plans), billingCustomer, billingSub, billingStatus
 // lt:email:<email> -> uid
 
 const hashOf = (flat) => { const o = {}; for (let i = 0; i + 1 < (flat?.length ?? 0); i += 2) o[flat[i]] = flat[i + 1]; return o; };
 
-export { WELCOME_CREDIT_USD } from "./_plans.js";
-
 export async function getUser(uid) {
   if (!uid) return null;
-  if (!storeKind()) return { id: uid, email: "", name: "", plan: "free", created: 0, welcomeLeft: 0, nostore: true };
+  if (!storeKind()) return { id: uid, email: "", name: "", plan: "free", created: 0, nostore: true };
   const [flat] = await redis([["HGETALL", `lt:user:${uid}`]]);
   const h = hashOf(flat);
   if (!h.id) return null;
-  return { ...h, created: +h.created || 0, last: +h.last || 0, welcomeLeft: +h.welcomeLeft || 0, periodStart: +h.periodStart || 0, plan: h.plan || "free" };
+  return { ...h, created: +h.created || 0, last: +h.last || 0, periodStart: +h.periodStart || 0, plan: h.plan || "free" };
 }
 
-// Creates the user on first sign-in (with the welcome credit), updates the profile after.
+// Creates the user on first sign-in, updates the profile after.
 export async function upsertUser({ uid, email, name = "", picture = "" }) {
   const now = Date.now();
-  await getSettings(); // the admin's welcome credit
   await redis([
     ["HSETNX", `lt:user:${uid}`, "created", now],
     ["HSETNX", `lt:user:${uid}`, "plan", "free"],
-    ["HSETNX", `lt:user:${uid}`, "welcomeLeft", WELCOME_CREDIT_USD()],
+    ["HDEL", `lt:user:${uid}`, "welcomeLeft"], // the welcome bonus, removed 2026-12-24
     ["HSET", `lt:user:${uid}`, "id", uid, "email", email, "name", name, "picture", picture, "last", now],
     ["SET", `lt:email:${email}`, uid],
     ["SADD", "lt:users", uid],

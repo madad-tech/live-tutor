@@ -5,13 +5,9 @@
 // Free-tier abuse checks:
 //   TURNSTILE_SECRET     Cloudflare Turnstile secret: when set, every sign-in needs a valid token
 //                        (the page shows the widget with TURNSTILE_SITE_KEY, given out by /api/me)
-//   SIGNUPS_PER_IP_DAY   new accounts per IP address per day that get the welcome credit (default 3);
-//                        accounts beyond that can still sign in, with no welcome credit
 
-import { verifyGoogleToken, upsertUser, updateUser, getUser, sessionCookie, devLogin, publicUser } from "../_auth.js";
-import { storeKind, redis, today } from "../_lib.js";
-
-const DAY = 86400;
+import { verifyGoogleToken, upsertUser, sessionCookie, devLogin, publicUser } from "../_auth.js";
+import { storeKind } from "../_lib.js";
 
 const clientIp = (request) =>
   (request.headers.get("x-forwarded-for") ?? "").split(",")[0].trim() || request.headers.get("x-real-ip") || "unknown";
@@ -50,17 +46,6 @@ export async function POST(request) {
   } catch (e) {
     return Response.json({ error: e.message }, { status: 401 });
   }
-  const isNew = !(await getUser(profile.uid));
-  let user = await upsertUser(profile);
-  if (isNew) {
-    // New accounts from one address: only the first few get the welcome credit.
-    const key = `lt:signups:${ip}:${today()}`;
-    const [n] = await redis([["INCR", key], ["EXPIRE", key, 2 * DAY]]);
-    const max = Number(process.env.SIGNUPS_PER_IP_DAY ?? 3);
-    if (n > max) {
-      await updateUser(user.id, { welcomeLeft: 0, signupFlag: "ip-limit" });
-      user = await getUser(user.id);
-    }
-  }
+  const user = await upsertUser(profile);
   return Response.json({ user: publicUser(user) }, { headers: { "set-cookie": await sessionCookie(user.id, request) } });
 }

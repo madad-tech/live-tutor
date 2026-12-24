@@ -2,7 +2,7 @@
 // Files in api/ that start with "_" are not deployed as their own endpoints.
 //
 // Money is counted in US$ of real cost (the server prices every AI step and every voice sentence).
-//   free plan:  PLANS.free.dailyUsd per UTC day, plus the one-time welcome credit (used first)
+//   free plan:  PLANS.free.dailyUsd per UTC day
 //   paid plans: monthlyUsd per billing period, from user.periodStart (else the 1st of the month, UTC)
 //
 // Env:
@@ -13,10 +13,8 @@
 // Keys:
 //   lt:use:<uid>:d:<YYYY-MM-DD>   string, US$ spent that day (free plan)       expires after 3 days
 //   lt:use:<uid>:p:<periodStart>  string, US$ spent in that period (paid plans) expires after 40 days
-//   <either key above>:all        string, US$ spent in it with the welcome credit included (for the share left)
 //   lt:freepool:<YYYY-MM-DD>      string, US$ spent by all free users that day  expires after 3 days
 //   lt:rl:<kind>:<uid>:<minute>   request counter                                expires after 2 minutes
-//   lt:user:<uid> welcomeLeft     the welcome credit left (US$)
 
 import { redis, storeKind, today } from "./_lib.js";
 import { planOf, planIdOf, LESSON_USD, PAYMENTS, GUEST, percent, freePoolDailyUsd } from "./_plans.js";
@@ -67,7 +65,7 @@ async function guestAllowance(user) {
   const busy = GUEST.poolDailyUsd > 0 && num(pool) >= GUEST.poolDailyUsd;
   const roundsLeft = GUEST.rounds ? Math.max(0, GUEST.rounds - rounds) : null;
   const leftUsd = round(GUEST.trialUsd - usedUsd);
-  return { plan: "guest", period: "trial", rounds: GUEST.rounds, roundsLeft, limitUsd: GUEST.trialUsd, usedUsd: round(usedUsd), welcomeLeft: 0, leftUsd, lessonsLeft: busy || leftUsd <= 0 ? 0 : 1, percentLeft: busy ? 0 : percent(leftUsd, GUEST.trialUsd), resetsAt: 0, busy };
+  return { plan: "guest", period: "trial", rounds: GUEST.rounds, roundsLeft, limitUsd: GUEST.trialUsd, usedUsd: round(usedUsd), leftUsd, lessonsLeft: busy || leftUsd <= 0 ? 0 : 1, percentLeft: busy ? 0 : percent(leftUsd, GUEST.trialUsd), resetsAt: 0, busy };
 }
 
 // A guest's new question: counted when it is let through.
@@ -83,26 +81,22 @@ export async function allowance(user) {
   const planId = planIdOf(user);
   if (!storeKind() || user?.nostore) {
     // No storage: nothing can be counted, so nothing is limited (local tests without a store).
-    return { plan: planId, period: p.period, limitUsd: p.limitUsd, usedUsd: 0, welcomeLeft: 0, leftUsd: p.limitUsd, lessonsLeft: Math.floor(p.limitUsd / LESSON_USD), percentLeft: 100, resetsAt: p.resetsAt, busy: false, counted: false };
+    return { plan: planId, period: p.period, limitUsd: p.limitUsd, usedUsd: 0, leftUsd: p.limitUsd, lessonsLeft: Math.floor(p.limitUsd / LESSON_USD), percentLeft: 100, resetsAt: p.resetsAt, busy: false, counted: false };
   }
-  const cmds = [["GET", p.key], ["HGET", `lt:user:${user.id}`, "welcomeLeft"], ["GET", `${p.key}:all`]];
+  const cmds = [["GET", p.key]];
   if (isFree(user) && freePoolCap()) cmds.push(["GET", `lt:freepool:${today()}`]);
-  const [used, welcome, all, pool] = await redis(cmds);
-  const usedUsd = num(used), welcomeLeft = Math.max(0, num(welcome));
+  const [used, pool] = await redis(cmds);
+  const usedUsd = num(used);
   const busy = isFree(user) && freePoolCap() > 0 && num(pool) >= freePoolCap();
-  const leftUsd = round(welcomeLeft + p.limitUsd - usedUsd);
-  const spentUsd = Math.max(num(all), usedUsd); // welcome credit included
+  const leftUsd = round(p.limitUsd - usedUsd);
   return {
     plan: planId,
     period: p.period,
     limitUsd: p.limitUsd,
     usedUsd: round(usedUsd),
-    welcomeLeft: round(welcomeLeft),
     leftUsd,
     lessonsLeft: busy ? 0 : Math.max(0, Math.floor(leftUsd / LESSON_USD + 1e-9)),
-    // The share of all they had when the day (or month) started, welcome credit included, so every
-    // lesson moves it. Against the limit alone it stayed at 100% until the welcome credit was gone.
-    percentLeft: busy ? 0 : percent(leftUsd, leftUsd + spentUsd),
+    percentLeft: busy ? 0 : percent(leftUsd, p.limitUsd),
     resetsAt: p.resetsAt,
     busy,
   };
@@ -116,7 +110,7 @@ export const canStart = (a) => !a.busy && a.leftUsd > 0 && (a.plan !== "guest" |
 // A reply already in progress may take one more step (a small overdraft, with a hard cap).
 export const canContinue = (a) => a.leftUsd > -OVERDRAFT_USD();
 
-// Takes a cost from the welcome credit first, then from the day/period counter.
+// Adds a cost to the day/period counter.
 export async function charge(user, usd) {
   usd = Number(usd);
   if (!user?.id || user.nostore || !storeKind() || !(usd > 0)) return;
@@ -126,18 +120,11 @@ export async function charge(user, usd) {
     return;
   }
   const p = periodOf(user);
-  const [welcome] = await redis([["HGET", `lt:user:${user.id}`, "welcomeLeft"]]);
-  const fromWelcome = Math.min(Math.max(0, num(welcome)), usd);
-  const rest = round(usd - fromWelcome);
-  const cmds = [];
-  if (fromWelcome > 0) cmds.push(["HINCRBYFLOAT", `lt:user:${user.id}`, "welcomeLeft", -round(fromWelcome)]);
-  if (rest > 0) cmds.push(["INCRBYFLOAT", p.key, rest], ["EXPIRE", p.key, p.ttl]);
-  cmds.push(["INCRBYFLOAT", `${p.key}:all`, usd], ["EXPIRE", `${p.key}:all`, p.ttl]);
+  const cmds = [["INCRBYFLOAT", p.key, usd], ["EXPIRE", p.key, p.ttl]];
   if (isFree(user)) { const k = `lt:freepool:${today()}`; cmds.push(["INCRBYFLOAT", k, usd], ["EXPIRE", k, 3 * DAY]); }
   // Per-user totals for the admin page.
   cmds.push(["HINCRBYFLOAT", `lt:user:${user.id}`, "spentUsd", usd]);
   await redis(cmds);
-  user.welcomeLeft = round(num(welcome) - fromWelcome);
 }
 
 // Requests per minute per user. Returns { ok, retryAfter }.

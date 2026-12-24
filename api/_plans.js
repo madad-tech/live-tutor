@@ -56,23 +56,17 @@ export const PLANS = {
   },
 };
 
-// The welcome credit given once at sign-up (used before the daily limit).
-const WELCOME = { usd: Number(process.env.WELCOME_CREDIT_USD ?? 0.1) };
-export const WELCOME_CREDIT_USD = () => WELCOME.usd;
-
 // The limits the admin can change on the admin page (US$), with their defaults from above / the env.
 const FREE_POOL = { usd: Number(process.env.FREE_POOL_DAILY_USD) || 0 };
 export const freePoolDailyUsd = () => FREE_POOL.usd;
 export const LIMIT_DEFAULTS = {
   freeDailyUsd: PLANS.free.dailyUsd,
-  welcomeUsd: WELCOME.usd,
   guestTrialUsd: GUEST.trialUsd,
   guestPoolDailyUsd: GUEST.poolDailyUsd,
   freePoolDailyUsd: FREE_POOL.usd,
 };
 export function applyLimits(l) {
   PLANS.free.dailyUsd = l.freeDailyUsd;
-  WELCOME.usd = l.welcomeUsd;
   GUEST.trialUsd = l.guestTrialUsd;
   GUEST.poolDailyUsd = l.guestPoolDailyUsd;
   FREE_POOL.usd = l.freePoolDailyUsd;

@@ -168,11 +168,9 @@ The site: `/` landing page (with the tutor itself: visitors try a few questions 
 | `DAILY_LIMIT_USD` | recommended | overall spending stop per day (AI + voice, all users) |
 | `FREE_POOL_DAILY_USD` | recommended | what all free users together may spend per day; paid users go on |
 | `FREE_DAILY_USD` | no | free allowance per user per day, default `0.3` with payments off, `0.03` with payments on |
-| `WELCOME_CREDIT_USD` | no | one-time credit at sign-up, default `0.10` (≈ 10 lessons) |
 | `PLUS_MONTHLY_USD`, `PRO_MONTHLY_USD` | no | monthly allowances, default `3` and `8` |
 | `OVERDRAFT_USD` | no | how far a reply already started may go past the allowance, default `0.03` |
 | `RATE_CHAT_PER_MIN`, `RATE_TTS_PER_MIN`, `RATE_CHOREO_PER_MIN` | no | per-user request limits, default 40 / 120 / 30 |
-| `SIGNUPS_PER_IP_DAY` | no | new accounts per IP per day that get the welcome credit, default 3 |
 | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET` | no | Cloudflare Turnstile bot check on sign-in |
 | `MAX_TOKENS` | no | output cap per AI request, default 16000 |
 | `OPENAI_API_KEY`, `OPENAI_TTS_MODEL` | no | OpenAI voices (paid plans) |
@@ -196,7 +194,7 @@ The site: `/` landing page (with the tutor itself: visitors try a few questions 
 
 Each push to the production branch redeploys automatically.
 
-**Plans and allowances.** Defined once in `api/_plans.js` (shown by `/api/plans`). Allowances are in US$ of real AI + voice cost, which the server measures on every request; people see them as lessons (≈ $0.01 each). Free: welcome credit, then a daily allowance, browser voice only. Plus/Pro: monthly allowance from the billing period's start, natural voices. A new question is refused when the allowance is used up (the tutor says so and the app shows an Upgrade banner); a reply already started may finish within `OVERDRAFT_USD`.
+**Plans and allowances.** Defined once in `api/_plans.js` (shown by `/api/plans`). Allowances are in US$ of real AI + voice cost, which the server measures on every request; people see them as lessons (≈ $0.01 each). Free: a daily allowance, browser voice only. Plus/Pro: monthly allowance from the billing period's start, natural voices. A new question is refused when the allowance is used up (the tutor says so and the app shows an Upgrade banner); a reply already started may finish within `OVERDRAFT_USD`.
 
 **Lessons and memory.** Lessons are saved to the account (📚 in the board bar: list, open, delete; free keeps 20, paid 500). The tutor keeps short notes about the student (name, level, goals, topics, mistakes; at most 600 characters), updated with one cheap request at the end of a lesson and given to the tutor at the start of the next one. The student can see and erase them in the 📚 panel.
 
