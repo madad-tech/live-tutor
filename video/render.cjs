@@ -1,17 +1,17 @@
-// node render.cjs            -> out/clips/<scene>.mp4 for every scene
-// node render.cjs --only 03-silence
-// node render.cjs --stills 5,13,24 -> out/stills   |  --keyframes -> out/keyframes (first/last picture of each scene, no words)
+// node render.cjs the-song   -> the-song/out/clips/<scene>.mp4 for every scene
+// --only 03-silence,04-listening   some scenes
+// --stills 5,13,24 -> out/stills   |  --keyframes -> out/keyframes (first/last picture of each scene, no words)
 const { chromium } = require("playwright"), { spawn } = require("child_process"), fs = require("fs"), path = require("path");
-const S = JSON.parse(fs.readFileSync(path.join(__dirname, "scenes.json"))), OUT = path.join(__dirname, "out");
+const DIR = path.join(__dirname, process.argv[2]), S = JSON.parse(fs.readFileSync(path.join(DIR, "scenes.json"))), OUT = path.join(DIR, "out");
 const arg = (n) => { const i = process.argv.indexOf("--" + n); return i < 0 ? null : process.argv[i + 1] ?? true; };
-const open = async (b) => { const p = await b.newPage({ viewport: { width: S.width, height: S.height } }); p.on("pageerror", (e) => { console.error(e); process.exit(1); }); await p.goto("file://" + path.join(__dirname, "film.html")); return p; };
+const open = async (b) => { const p = await b.newPage({ viewport: { width: S.width, height: S.height } }); p.on("pageerror", (e) => { console.error(e); process.exit(1); }); await p.goto("file://" + path.join(DIR, "film.html")); return p; };
 const shot = async (p, t, o = {}) => Buffer.from(await p.evaluate(([t, o]) => { renderFrame(t, o); return document.getElementById("c").toDataURL("image/jpeg", 0.96).split(",")[1]; }, [t, o]), "base64");
 (async () => {
-  const b = await chromium.launch();
-  if (arg("stills")) { const p = await open(b); fs.mkdirSync(OUT + "/stills", { recursive: true }); for (const t of arg("stills").split(",")) fs.writeFileSync(`${OUT}/stills/${t.padStart(5, "0")}.jpg`, await shot(p, +t)); return b.close(); }
+  const b = await chromium.launch({ args: ["--enable-unsafe-swiftshader", "--use-angle=swiftshader"] });
+  if (arg("stills")) { const p = await open(b); fs.mkdirSync(OUT + "/stills", { recursive: true }); for (const t of arg("stills").split(",")) fs.writeFileSync(`${OUT}/stills/${(+t).toFixed(2).padStart(6, "0")}.jpg`, await shot(p, +t)); return b.close(); }
   if (arg("keyframes")) { const p = await open(b); fs.mkdirSync(OUT + "/keyframes", { recursive: true }); for (const s of S.scenes) { fs.writeFileSync(`${OUT}/keyframes/${s.id}-first.jpg`, await shot(p, s.from, { text: false })); fs.writeFileSync(`${OUT}/keyframes/${s.id}-last.jpg`, await shot(p, s.to - 1 / S.fps, { text: false })); } return b.close(); }
   fs.mkdirSync(OUT + "/clips", { recursive: true });
-  const todo = S.scenes.filter((s) => !arg("only") || s.id === arg("only")).sort((x, y) => (y.to - y.from) - (x.to - x.from));
+  const todo = S.scenes.filter((s) => !arg("only") || arg("only").split(",").includes(s.id)).sort((x, y) => (y.to - y.from) - (x.to - x.from));
   await Promise.all(Array.from({ length: 4 }, async () => {
     const p = await open(b);
     for (let s; (s = todo.shift());) {

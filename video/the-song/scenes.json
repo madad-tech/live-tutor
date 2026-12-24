@@ -1,0 +1,15 @@
+{ "fps": 30, "width": 1920, "height": 1080, "duration": 72,
+  "scenes": [
+    { "id": "01-far", "from": 0, "to": 9 },
+    { "id": "02-eye", "from": 9, "to": 13.2 },
+    { "id": "03-alone", "from": 13.2, "to": 18 },
+    { "id": "04-heard", "from": 18, "to": 26 },
+    { "id": "05-world", "from": 26, "to": 40 },
+    { "id": "06-chalk-sky", "from": 40, "to": 50 },
+    { "id": "07-answer", "from": 50, "to": 57 },
+    { "id": "08-name", "from": 57, "to": 72 }
+  ],
+  "voiceAt": [5.0, 14.0, 51.8],
+  "writing": [[51.8, 53.4], [62.6, 65.4], [66.0, 67.0]],
+  "heard": 18, "leap": 30.7, "breach": 38.7, "chalk": 40, "answer": 50.4, "tap": 60.6
+}

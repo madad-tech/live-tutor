@@ -1,0 +1,38 @@
+# Films
+
+Drawn and scored entirely by the code here: no outside site, sound library, stock picture or font. No faces.
+
+- `the-song/`: 72 s. A real whale sings and nobody understands; someone listens, and it becomes a clear vector drawing, then the whole world does, then chalk and a solar system where a yellow whale answers.
+- `the-line/`: 64 s, the first idea, all chalk.
+- `lib/`: chalkboard and handwriting (`chalk.js`), the whale (`whale.js`: one bent 3D body, lit like a real one or turned into its true outline), instruments (`synth.py`).
+
+```bash
+node render.cjs the-song               # the scenes (--only 05-world for one, --stills 11,31 for pictures)
+python3 the-song/sound.py              # the sound
+./build.sh the-song                    # the-song/out/the-song.mp4
+node render.cjs the-song --keyframes   # first and last picture of each scene, without words
+```
+
+Each film is one function of time, `renderFrame(t)` in `film.js`; scenes and moments are in `scenes.json`.
+
+## Replacing scenes with a video model
+
+Give the model the scene's first and last picture (`out/keyframes`) and its prompt, save the result as `<film>/ai/<scene>.mp4`, run `build.sh`. Recorded voices go in `<film>/voices/1.wav`, `2.wav`, `3.wav`. Words are part of our clips, so a replaced scene loses them.
+
+### the-song
+
+Replace **01, 02 and 03**, the real ones. Scene 03 must END on our last picture: scene 04 traces that exact whale. Keep 04-08: the vector whale is traced from our own body, and video models distort logos and letters.
+
+- **01-far:** Real underwater documentary footage, deep dark blue ocean, soft rays of light from the surface. A lone humpback whale emerges slowly from the haze and glides toward the right, one long pale fin sweeping. Marine snow, slow camera, vast and lonely. No people, no text.
+- **02-eye:** Real underwater close-up: the head and eye of a humpback whale gliding past very near, wet dark skin, grooves of the throat, knobs and barnacles, light rippling on its back. It seems to look at us. Slow, silent.
+- **03-alone:** Real underwater footage, side view of the whole humpback whale in the middle of an empty ocean, almost still. A tiny warm yellow light drifts in from the upper right and stops beside its eye.
+
+### the-line
+
+**Style, for every prompt:** Macro film of a real dark green chalkboard (#1F3A33), one hand-drawn chalk line that draws itself, grainy chalk, fine dust falling in soft side light, slow camera, quiet and intimate. Off-white chalk (#EEF3EF); yellow (#F2C94C) only where stated. No people, hands, faces, text or logos.
+
+- **01-thought:** From darkness, a point of chalk trembles, then becomes a hesitant line that wanders, stops, loops back and goes on, as if searching for a word.
+- **02-machine:** A cold grid appears. The line snaps into right angles, a tipping lever, a row of keys, an empty search box, thinner each time.
+- **03-silence:** The line is straight, thin, almost erased. Only dust moves.
+- **04-listening:** The grid fades. A yellow line draws itself below the white one, moves closer and mirrors each of its trembles.
+- **05-understood:** Both lines flow as a wave, become the edges of a leaf, then orbits around a chalk sun; the camera pulls back to a whole chalk sky.
