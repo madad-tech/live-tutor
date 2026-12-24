@@ -54,6 +54,19 @@ def piano(m, t, g, pan=0.0):
     x = sum(np.sin(2 * np.pi * f * k * np.sqrt(1 + B * k * k) * q) * np.exp(-q * (0.55 + 0.42 * k) * (f / 260) ** 0.4) * 0.52 ** (k - 1) for k in range(1, 9))
     x += band(noise(5), 200, 900) * np.exp(-q * 70) * 0.12; x *= np.clip(q / 0.006, 0, 1) * np.clip((5 - q) / 0.3, 0, 1); add(music, x, t, g, pan)
 
+def pluck(m, t, g, pan=0.0):
+    q = np.arange(int(1.1 * SR)) / SR; f = hz(m); add(music, (np.sin(2 * np.pi * f * q) * np.exp(-q * 6.5) + 0.32 * np.sin(2 * np.pi * f * 3.93 * q) * np.exp(-q * 24) + 0.1 * np.sin(2 * np.pi * f * 9.2 * q) * np.exp(-q * 60)) * np.clip(q / 0.002, 0, 1), t, g, pan)
+def bell(m, t, g, pan=0.0):
+    q = np.arange(int(3.5 * SR)) / SR; f = hz(m); x = sum(a * np.sin(2 * np.pi * f * p * q) * np.exp(-q * r) for p, a, r in ((1, 1, 1.3), (2, .5, 2.1), (2.76, .28, 3.2), (5.4, .12, 6))) * np.clip(q / 0.003, 0, 1); add(dry, x, t, g, pan); add(wet, x, t, g, pan)
+def splash(t, g):
+    d = 2.6; q = np.arange(int(d * SR)) / SR; x = band(noise(d), 300, 7000) * np.exp(-q * 2.4) * np.clip(q / 0.03, 0, 1) * (0.55 + 0.45 * slow(d, 26)) + 1.5 * band(noise(d), 60, 260) * np.exp(-q * 4); add(dry, norm(x), t, g); add(wet, norm(x), t, g * 0.7)
+def boom(t, g):
+    q = np.arange(int(2.5 * SR)) / SR; add(dry, np.sin(2 * np.pi * (38 * q + 42 * (1 - np.exp(-q * 9)) / 9)) * np.exp(-q * 2.2), t, g)
+def swell(t, d, g, lo=300, hi=5000):
+    q = np.linspace(0, 1, int(d * SR)); add(wet, norm(band(noise(d), lo, hi) * q ** 2.5 * np.clip((1 - q) / 0.04, 0, 1)), t, g)
+def heart(t, g):
+    for dt, v in ((0, 1), (0.34, 0.7)): q = np.arange(int(0.5 * SR)) / SR; add(dry, np.sin(2 * np.pi * (44 * q + 3 * (1 - np.exp(-q * 30)) / 3)) * np.exp(-q * 11) * np.clip(q / 0.01, 0, 1) * v, t + dt, g)
+
 def finish(cut, lift, drive=1.5):
     """one room for everything; cut and lift are [times, gains]"""
     send = wet + 0.55 * music; d = 3.4; q = np.arange(int(d * SR)) / SR; m = 1 << int(np.ceil(np.log2(n + len(q)))); x = np.arange(n) / SR

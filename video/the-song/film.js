@@ -1,6 +1,5 @@
 // "The song": a real whale nobody understands, a listener that turns it (and the whole world) into clear
 // vector drawing, then chalk: a solar system, an answer. One pure function of time, renderFrame(t).
-const INK = "#1f3a33", PAPER = "#f7f3ea", CLAY = "#d9774f";
 const PH = (t) => t * 0.95 + 1; // the whale's stroke, never cut
 const HEARD = 18, CHALKT = 40;
 
@@ -12,7 +11,6 @@ function shot(t) {
   const k = ramp(t, 11, 19); return { ...base, fov: 0.72, x: mix(-4.6, 0, k), y: mix(-0.7, 0.1, k), z: mix(-21, -17.2, k), yaw: mix(-0.6, -0.36, k), pitch: 0.05, roll: 0.3, fog: 0.022, key: mix(0.72, 1, ramp(t, 17, 19)), light: [0.25, 1.3] };
 }
 const SNOW = (() => { const r = rnd(31); return Array.from({ length: 190 }, () => { const z = Math.pow(r(), 2.2); return [r() * W, r() * H, z, r() * TAU, r()]; }); })();
-const film = (() => { const r = rnd(5), x = layer(512, 512), im = x.createImageData(512, 512); for (let i = 0; i < 512 * 512; i++) { const v = r() * 255; im.data.set([v, v, v, 17], i * 4); } x.putImageData(im, 0, 0); return x.canvas; })();
 function real(ctx, t) {
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.drawImage(sea(t, shot(t)), 0, 0);
   for (const [x, y, z, p, b] of SNOW) { const sp = 5 + z * 60, r = 0.7 + z * 7, px = (((x - t * sp * 1.4 + Math.sin(t * 0.5 + p) * 14) % (W + 60)) + W + 60) % (W + 60) - 30, py = (y + t * sp * 0.25 + Math.cos(t * 0.4 + p) * 10) % H, a = (z > 0.35 ? 0.05 : 0.22) * (0.5 + b * 0.5) * mix(0.35, 1, 1 - py / H), g = ctx.createRadialGradient(px, py, 0, px, py, r); g.addColorStop(0, `rgba(190,235,235,${a})`); g.addColorStop(0.6, `rgba(190,235,235,${a * 0.7})`); g.addColorStop(1, "rgba(190,235,235,0)"); ctx.fillStyle = g; ctx.fillRect(px - r, py - r, 2 * r, 2 * r); }
@@ -21,17 +19,6 @@ function real(ctx, t) {
 }
 
 // ---- 2. vector drawing: outline first, with its points and handles, then colour ----
-const ctl = (ps, closed) => { const n = ps.length, at = (i) => (closed ? ps[(i + n) % n] : ps[clamp(i, 0, n - 1)]), out = []; for (let i = 0; i < (closed ? n : n - 1); i++) { const a = at(i - 1), b = at(i), c = at(i + 1), e = at(i + 2); out.push([b, [b[0] + (c[0] - a[0]) / 6, b[1] + (c[1] - a[1]) / 6], [c[0] - (e[0] - b[0]) / 6, c[1] - (e[1] - b[1]) / 6], c]); } return out; };
-const toPath = (segs, close) => { const p = new Path2D(); segs.forEach(([a, b, c, d], i) => { if (!i) p.moveTo(a[0], a[1]); p.bezierCurveTo(b[0], b[1], c[0], c[1], d[0], d[1]); }); if (close) p.closePath(); return p; };
-const segPts = (segs, k = 7) => segs.flatMap(([a, b, c, d]) => Array.from({ length: k }, (_, i) => { const t = i / k, u = 1 - t; return [u * u * u * a[0] + 3 * u * u * t * b[0] + 3 * u * t * t * c[0] + t * t * t * d[0], u * u * u * a[1] + 3 * u * u * t * b[1] + 3 * u * t * t * c[1] + t * t * t * d[1]]; }));
-const plen = (ps) => ps.reduce((l, p, i) => (i ? l + Math.hypot(p[0] - ps[i - 1][0], p[1] - ps[i - 1][1]) : 0), 0);
-function anchors(ctx, segs, a, reveal = 1, s = 1) {
-  if (a <= 0.01) return; ctx.globalAlpha = a; const n = Math.ceil(segs.length * reveal);
-  ctx.strokeStyle = YELLOW; ctx.lineWidth = 1.4 * s; ctx.beginPath();
-  for (let i = 0; i < n; i += 2) { const [p, c1] = segs[i], pr = segs[(i - 1 + segs.length) % segs.length][2]; const dx = (c1[0] - p[0]) * 1.5, dy = (c1[1] - p[1]) * 1.5; ctx.moveTo(p[0] - dx, p[1] - dy); ctx.lineTo(p[0] + dx, p[1] + dy); } ctx.stroke();
-  for (let i = 0; i < n; i++) { const [p, c1] = segs[i]; ctx.fillStyle = "#fffdf8"; ctx.strokeStyle = INK; ctx.lineWidth = 1.6 * s; const q = 4.6 * s; ctx.beginPath(); ctx.rect(p[0] - q, p[1] - q, q * 2, q * 2); ctx.fill(); ctx.stroke(); if (i % 2 === 0) { ctx.fillStyle = YELLOW; for (const e of [1.5, -1.5]) { ctx.beginPath(); ctx.arc(p[0] + (c1[0] - p[0]) * e, p[1] + (c1[1] - p[1]) * e, 3.6 * s, 0, TAU); ctx.fill(); } } }
-  ctx.globalAlpha = 1;
-}
 
 // the whale from the same body: wire 0..1 outline drawn, col 0..1 colour, pts 0..1 points shown
 function whaleVec(ctx, w, wire, col, pts, sc = 1) {
@@ -60,9 +47,6 @@ const E = []; // {d, fill, at, par, z, sway}
 const put = (z, par, at, items, extra = {}) => items.forEach(([d, fill], i) => E.push({ d, fill, at: at + i * 0.12, par, z, ...extra }));
 const M = (s) => (x, y) => `${(x * s).toFixed(1)} ${(y * s).toFixed(1)}`;
 const shift = (d, x, y) => { let k = 0; return d.replace(/-?\d+(\.\d+)?/g, (n) => (+n + (k++ % 2 ? y : x)).toFixed(1)); }; // absolute M L C Q Z only
-const circle = (x, y, r) => { const c = r * 0.5523; return `M${x - r} ${y}C${x - r} ${y - c} ${x - c} ${y - r} ${x} ${y - r}C${x + c} ${y - r} ${x + r} ${y - c} ${x + r} ${y}C${x + r} ${y + c} ${x + c} ${y + r} ${x} ${y + r}C${x - c} ${y + r} ${x - r} ${y + c} ${x - r} ${y}Z`; };
-const poly = (...p) => "M" + p.map((q) => q.join(" ")).join("L") + "Z";
-const box4 = (x, y, w, h) => poly([x, y], [x + w, y], [x + w, y + h], [x, y + h]);
 const atCam = (c, par, sx) => c * par + sx; // world x that sits at screen offset sx when the camera is at c
 (() => {
   const r = rnd(64);
@@ -137,7 +121,6 @@ const swimR = 745;
 const th = (t, i) => (i ? Math.PI : 0) + Math.PI / 2 + 0.62 - (t - 45.5) * 0.125; // i = 1: the one that answers, across the sun
 function orbitWhale(t, i) { const a = th(t, i), v = orbView(t), k = (i ? 590 : 500) / WL, yaw = Math.atan2(Math.cos(a), Math.sin(a)), px = Math.cos(a) * swimR, pz = Math.sin(a) * swimR; return (p) => { const q = rot(p, yaw, 0, i ? -0.1 : 0.25); return v([px + q[0] * k, q[1] * k, pz + q[2] * k]); }; }
 const blend = (A, B, k) => (k <= 0 ? A : k >= 1 ? B : (p) => { const a = A(p), b = B(p); return [mix(a[0], b[0], k), mix(a[1], b[1], k), mix(a[2], b[2], k)]; });
-const part2 = (ps, r) => part(ps, 0, r);
 function whaleChalk(w, color, a, r, sc, body) { // r: how much of each line is drawn
   if (r <= 0 || a <= 0) return; const c = (ps, cl = true) => { const q = segPts(ctl(ps, cl)); return cl ? [...q, q[0]] : q; };
   const erase = (ps) => { for (const x of [edge, core]) { x.save(); x.globalCompositeOperation = "destination-out"; x.globalAlpha = Math.min(1, r * a); x.beginPath(); ps.forEach((p, i) => (i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1]))); x.fill(); x.restore(); } };
@@ -150,10 +133,6 @@ const STARS2 = (() => { const r = rnd(41); return Array.from({ length: 640 }, ()
 const CON = [[[-820, -3270], [-720, -3330], [-640, -3280], [-540, -3310], [-520, -3230], [-620, -3205], [-640, -3280]], [[560, -3280], [650, -3340], [740, -3290], [840, -3330]], [[600, -2560], [690, -2500], [780, -2530], [830, -2450]]];
 const LOGOT = 57.2, TAP = 60.6;
 const lS = (t) => mix(4.9, 2.7, ramp(t, 61.6, 63)), lY = (t) => mix(CY, 330, ramp(t, 61.6, 63)), lA = (t) => 330 * (1 - ramp(t, 58.6, TAP));
-const resample = (ps, n = N) => { const L = [0]; for (let i = 1; i < ps.length; i++) L.push(L[i - 1] + Math.hypot(ps[i][0] - ps[i - 1][0], ps[i][1] - ps[i - 1][1])); const T = L[L.length - 1]; let j = 0; return Array.from({ length: n }, (_, i) => { const d = (T * i) / (n - 1); while (j < ps.length - 2 && L[j + 1] < d) j++; const k = clamp((d - L[j]) / (L[j + 1] - L[j] || 1)); return [mix(ps[j][0], ps[j + 1][0], k), mix(ps[j][1], ps[j + 1][1], k)]; }); };
-const nearest = (ps, q) => { let b = 0, m = 1e9; ps.forEach((p, i) => { const d = (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2; if (d < m) { m = d; b = i; } }); return b; };
-const area = (ps) => ps.reduce((s, p, i) => { const q = ps[(i + 1) % ps.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0);
-const turnTo = (a, b) => { let q = b.slice(0, -1); if (area(a) * area(q) < 0) q.reverse(); const c = (l) => l.reduce((s, p) => [s[0] + p[0] / l.length, s[1] + p[1] / l.length], [0, 0]), ca = c(a), cb = c(q), k = nearest(q, [cb[0] + (a[0][0] - ca[0]), cb[1] + (a[0][1] - ca[1])]); q = [...q.slice(k), ...q.slice(0, k)]; return resample([...q, q[0]]); };
 const GOLD = (() => { const r = rnd(500); return Array.from({ length: 260 }, (_, i) => { const p = logo([i % 2 ? [40.5, 23.35] : [59.5, 76.65]], CX, CY, 4.9)[0], a = r() * TAU, v = 20 + r() * r() * 330; return [p[0], p[1], Math.cos(a) * v, Math.sin(a) * v, 1 + r() * 2.6, 1.2 + r() * 2]; }); })();
 const X3 = words("Until someone listened.", 440, 985, 0.68), X4 = words(L1s(), CX, 660, 1.02, 8, 23), X5 = words("so you can understand anything.", CX, 772, 1.02), X6 = words("Live Tutor", CX, 950, 0.78);
 function L1s() { return "AI that understands you,"; }
@@ -194,13 +173,6 @@ function chalkWorld(t, text) {
   const age = t - TAP; if (age > 0 && age < 3.4) for (const [x, y, vx, vy, r, life] of GOLD) { const q = age / life; if (q < 1) { const dr = ((1 - Math.exp(-age * 2.2)) / 2.2) * 1.6; dot(x + vx * dr, y + vy * dr + 16 * age * age, r, r > 1.8 ? YELLOW : CHALK, (1 - q) * 0.85); } }
   if (text) { write(X3, t, 51.8, 53.4, 6.4, 1 - ramp(t, 56.4, 57.2)); if (t > 62) { write(X4, t, 62.6, 64, 8.4); write(X5, t, 64, 65.4, 8.4); write(X6, t, 66, 67, 6.4, 0.95); } }
 }
-function planet(q, r, i, c, t) {
-  if (r < 1) return; const [x, y] = q; for (const l of [edge, core]) { l.save(); l.globalCompositeOperation = "destination-out"; l.beginPath(); l.arc(x, y, r * 1.1, 0, TAU); l.fill(); l.restore(); }
-  dot(x, y, r, c, i > 3 ? 0.62 : 1);
-  if (i === 4) for (let k = -2; k <= 2; k++) { const w = Math.sqrt(1 - (k / 3) ** 2) * r; stroke([[x - w, y + (k * r) / 3], [x, y + (k * r) / 3 + r * 0.09], [x + w, y + (k * r) / 3]], 3.4, CHALK, 1); }
-  if (i === 5) for (const m of [1.65, 1.95]) { const e = Array.from({ length: 50 }, (_, j) => { const a = -0.42 + (j / 49) * (Math.PI + 0.84), X = Math.cos(a) * r * m, Y = Math.sin(a) * r * m * 0.34; return [x + X * 0.97 + Y * 0.24, y - X * 0.24 + Y * 0.97]; }); stroke(e, 4, CHALK, 0.95); }
-  if (i === 2) { const a = t * 1.9; dot(x + Math.cos(a) * r * 1.9, y + Math.sin(a) * r * 0.9, r * 0.27, CHALK, 0.9); }
-}
 function song(p, t, at, color, dir) { for (const s of at) for (let i = 0; i < 4; i++) { const k = (t - s - i * 0.28) / 2; if (k <= 0 || k >= 1) continue; const r = 20 + k * 250, m = dir > 0 ? -0.25 : Math.PI + 0.25; stroke(Array.from({ length: 24 }, (_, j) => { const a = m - 0.55 + (j / 23) * 1.1; return [p[0] + Math.cos(a) * r, p[1] + Math.sin(a) * r]; }), 4.5, color, Math.sin(k * Math.PI) * 0.8); } }
 const SPL = (() => { const r = rnd(71); return Array.from({ length: 150 }, () => { const a = -Math.PI / 2 + (r() - 0.5) * 1.5, v = 180 + r() * 620; return [Math.cos(a) * v, Math.sin(a) * v, 2 + r() * 7]; }); })();
 
@@ -219,10 +191,7 @@ function vector(ctx, t) {
     for (const [s, x0] of [[30.75, 1440], [32.75, 2100], [38.75, 3690]]) { const a = t - s; if (a > 0 && a < 2) SPL.forEach(([vx, vy, r], i) => { const q = s > 38 ? 1 : 0.62, x = CX - camX(t) + x0 + vx * (a + 0.32) * q, y = CY - camY(t) + vy * a * q + 420 * a * a; if (y < CY - camY(t) + 20) { ctx.fillStyle = i % 3 ? "#ffffff" : "#8fc7b8"; ctx.beginPath(); ctx.arc(x, y, r * q * (1 - a / 2.4), 0, TAU); ctx.fill(); } }); }
   }
 }
-const tmp = layer();
-const type = (ctx, txt, t, a, b, alpha) => { if (alpha <= 0 || t < a) return; const L = txt.total * clamp((t - a) / (b - a)); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = alpha; ctx.strokeStyle = "#eaf4f1"; ctx.lineWidth = 3.4; ctx.lineCap = ctx.lineJoin = "round"; for (const k of txt.strokes) if (L > k.at) { const p = part(k.pts, 0, (L - k.at) / k.len); ctx.beginPath(); p.forEach((q, i) => (i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]))); ctx.stroke(); } ctx.globalAlpha = 1; };
 const X1 = words("It sang its whole life.", CX, 940, 0.66), X2 = words("No one understood.", CX, 940, 0.66);
-const wave = (ctx, x, y, r, c, a, w) => { if (r <= 0 || a <= 0) return; ctx.globalAlpha = a; ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.stroke(); ctx.globalAlpha = 1; };
 
 window.renderFrame = (t, opts = {}) => {
   const text = opts.text !== false; out.setTransform(1, 0, 0, 1, 0, 0); out.globalAlpha = 1; out.globalCompositeOperation = "source-over";

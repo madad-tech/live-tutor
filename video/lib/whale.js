@@ -64,7 +64,7 @@ function whaleShape(view, ph) {
 
 // ---- the real one ----
 const sea = (() => {
-  const c = document.createElement("canvas"); c.width = W; c.height = H;
+  if (window.noWhale) return null; const c = document.createElement("canvas"); c.width = W; c.height = H;
   const gl = c.getContext("webgl2", { antialias: true, preserveDrawingBuffer: true }); if (!gl) return null;
   const NU = 380, NA = 300, pos = [], tex = [], idx = [], part = []; const r = rnd(12);
   // knobs on the head, like a humpback's

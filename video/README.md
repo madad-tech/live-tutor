@@ -3,8 +3,9 @@
 Drawn and scored entirely by the code here: no outside site, sound library, stock picture or font. No faces.
 
 - `the-song/`: 72 s. A real whale sings and nobody understands; someone listens, and it becomes a clear vector drawing, then the whole world does, then chalk and a solar system where a yellow whale answers.
+- `the-dance/`: 48 s, a test of the same idea with a honey bee: its dance tells the others where the flowers are, and nobody knew it was a language. Real bee, vector (the dance is read), chalk (the sun, the planets, a honeycomb, the logo).
 - `the-line/`: 64 s, the first idea, all chalk.
-- `lib/`: chalkboard and handwriting (`chalk.js`), the whale (`whale.js`: one bent 3D body, lit like a real one or turned into its true outline), instruments (`synth.py`).
+- `lib/`: chalkboard and handwriting (`chalk.js`), the whale (`whale.js`: one bent 3D body, lit like a real one or turned into its true outline), the bee (`bee.js`, the same way, with real strands of hair), vector drawing (`vector.js`), instruments (`synth.py`).
 
 ```bash
 node render.cjs the-song               # the scenes (--only 05-world for one, --stills 11,31 for pictures)
@@ -26,6 +27,14 @@ Replace **01, 02 and 03**, the real ones. Scene 03 must END on our last picture:
 - **01-far:** Real underwater documentary footage, deep dark blue ocean, soft rays of light from the surface. A lone humpback whale emerges slowly from the haze and glides toward the right, one long pale fin sweeping. Marine snow, slow camera, vast and lonely. No people, no text.
 - **02-eye:** Real underwater close-up: the head and eye of a humpback whale gliding past very near, wet dark skin, grooves of the throat, knobs and barnacles, light rippling on its back. It seems to look at us. Slow, silent.
 - **03-alone:** Real underwater footage, side view of the whole humpback whale in the middle of an empty ocean, almost still. A tiny warm yellow light drifts in from the upper right and stops beside its eye.
+
+### the-dance
+
+Replace **01, 02 and 03**; 03 must END on our last picture, because 04 traces that exact bee. Keep 04-07.
+
+- **01-meadow:** Real macro nature footage, a summer meadow out of focus in warm morning light. A single honey bee flies in from the far left and hovers near the centre, facing right, wings a blur, pollen drifting. No people, no text.
+- **02-eye:** Real extreme macro of a hovering honey bee's head: large dark compound eye, golden hairs, antennae moving a little.
+- **03-dance:** Real macro footage, side view of the whole honey bee hovering, shaking its body quickly from side to side in short bursts. A tiny warm yellow light drifts in from the upper right and stops at its eye.
 
 ### the-line
 

@@ -1,0 +1,14 @@
+{ "fps": 30, "width": 1920, "height": 1080, "duration": 48,
+  "scenes": [
+    { "id": "01-meadow", "from": 0, "to": 4.6 },
+    { "id": "02-eye", "from": 4.6, "to": 8 },
+    { "id": "03-dance", "from": 8, "to": 12 },
+    { "id": "04-seen", "from": 12, "to": 16 },
+    { "id": "05-meaning", "from": 16, "to": 24 },
+    { "id": "06-chalk-sun", "from": 24, "to": 34 },
+    { "id": "07-name", "from": 34, "to": 48 }
+  ],
+  "voiceAt": [2.2, 8.6, 29.2],
+  "writing": [[29.2, 30.8], [39.4, 42.2], [42.7, 43.6]],
+  "waggle": [[8.4, 9.5], [10.3, 11.4], [16.2, 17.2], [18.2, 19.2]], "seen": 12, "tap": 38
+}
