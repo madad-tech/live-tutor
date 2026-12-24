@@ -179,12 +179,14 @@ function setMeter(pct, label) {
   box.style.setProperty("--left", String(100 - pct));
   box.classList.toggle("low", pct < 20);
   box.classList.toggle("empty", pct <= 0);
-  box.querySelector(".crShort").textContent = pct + "%";
+  box.querySelector(".crPop").textContent = pct + "%";
   box.setAttribute("aria-label", `${pct}% ${label}`);
 }
-// The number inside the ring shows only after a click (owner's choice); a second click or one elsewhere hides it.
-document.getElementById("credits")?.addEventListener("click", (e) => { e.currentTarget.classList.toggle("open"); });
-document.addEventListener("pointerdown", (e) => { const c = document.getElementById("credits"); if (c && !c.contains(e.target)) c.classList.remove("open"); });
+// The percentage shows only while the cursor is on the ring (CSS); on a touch screen a tap shows and hides it.
+document.addEventListener("pointerdown", (e) => {
+  const c = document.getElementById("credits");
+  c?.classList.toggle("open", e.pointerType === "touch" && c.contains(e.target) && !c.classList.contains("open"));
+});
 function showGuestLeft(pct) {
   if (pct == null || Number.isNaN(pct)) return;
   setMeter(pct, pct > 0 ? "of your free lesson left" : "free lesson used · sign in (free) to keep going");
