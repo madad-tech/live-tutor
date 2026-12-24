@@ -10,7 +10,7 @@
     { "id": "08-chalk", "from": 50.4, "to": 60 },
     { "id": "09-name", "from": 60, "to": 76 }
   ],
-  "name": "Yani",
+  "name": "Bayna",
   "voiceAt": [],
   "say": { "01-ask": 4.9, "02-show": 10.0, "03-yellow": 15.2, "04-light": 18.5, "05-target": 24.2, "06-wow": 27.9, "07-dance": 31.8, "08-city": 38.5, "09-sun": 51.6, "10-always": 60.2, "11-name": 65.6 }
 }

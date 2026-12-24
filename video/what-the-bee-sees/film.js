@@ -1,6 +1,6 @@
 // "What the bee sees": someone asks, a voice explains, and every thing is drawn on the word that names it.
 // Real bee and flower -> vector (ultraviolet, the dance, a whole city) -> chalk (the sun's light) -> the logo.
-const APP = "Yani"; // the product's name: written once at the end, never spoken. To change it: this word, then render 09-name again.
+const APP = "Bayna"; // the product's name: written once at the end, never spoken. To change it: this word, then render 09-name again.
 const V = Object.fromEntries(VOICE.map((v) => [v.id.slice(0, 2), v])), at = (id, word, n = 0) => V[id].words.filter((w) => w[0].toLowerCase().replace(/[^a-z']/g, "") === word)[n][1];
 const TOUCH = 11, UVT = at("05", "target"), HIVE = 30.0, WORLD = 38.3, CHALKT = 50.4, JOIN = 64.4;
 const paintPath = (ctx, ps, close = true) => { ctx.beginPath(); ps.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); if (close) ctx.closePath(); };
