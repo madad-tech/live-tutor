@@ -7,17 +7,6 @@ from synth import start
 S, T, n, dry, wet, music = start(D)
 sec = np.arange(n) / SR
 
-def buzz(t, d, pitch, loud, pan, g, rough=1.0, a=0.15, r=0.3, room=0.25):
-    """wings: a rich low hum, never quite steady. pitch (Hz), loud and pan are [times, values] inside the sound"""
-    q = np.arange(int(d * SR)) / SR; f = np.exp(np.interp(q, pitch[0], np.log(pitch[1]))) * (1 + rough * (0.022 * (slow(d, 9) - 0.5) + 0.03 * (slow(d, 2) - 0.5)) + 0.004 * np.sin(2 * np.pi * 5.5 * q))
-    ph = 2 * np.pi * np.cumsum(f) / SR; x = sum(np.sin(k * ph + k * k * 0.6) / k ** 0.95 * (1 + 0.9 * np.exp(-(((k * 235 - 900) / 420) ** 2))) for k in range(1, 15))
-    x = x * (1 - 0.28 * rough * slow(d, 28)) + 0.5 * rough * norm(band(noise(d), 500, 3200)) * (0.5 + 0.5 * np.sin(ph)); x = norm(x) * np.interp(q, *loud) * env(d, a, r); p = (np.interp(q, *pan) + 1) * np.pi / 4
-    st = np.stack([x * np.cos(p), x * np.sin(p)], 1) * 1.414 * g; i = int(t * SR); st = st[: n - i]; dry[i:i + len(st)] += st; wet[i:i + len(st)] += st * room
-def tune(t, notes, g, pan, rough=0.25): # the same wings, singing
-    ts, hs, c = [], [], 0
-    for m, d in notes: ts += [c + 0.05, c + d - 0.03]; hs += [hz(m)] * 2; c += d
-    buzz(t, c + 0.2, [ts, hs], [[0, 1], [1, 1]], [[0, 1], [pan, pan]], g, rough, 0.08, 0.3, 0.7)
-
 # --- a summer meadow: air, crickets, far birds
 air = np.interp(sec, [0, 1.6, 4.55, 4.65, 7.95, 8.05, 12, 14], [0, 1, 1, .5, .5, 1, .8, 0]); add(dry, norm(band(noise(T), 180, 1400)) * (0.5 + 0.5 * slow(T, 0.6)) * air, 0, 0.05); cr = norm(band(noise(T), 4300, 5600, 0.1)) * (0.5 + 0.5 * np.sign(np.sin(2 * np.pi * 17 * sec))) * (slow(T, 0.8) > 0.4); add(dry, cr * air, 0, 0.018, 0.5)
 for t, f, p in ((1.0, 3100, -.7), (1.25, 3500, -.7), (1.45, 2900, -.7), (3.5, 2600, .8), (3.7, 3000, .8), (9.7, 3300, -.6), (9.95, 3700, -.6), (11.0, 2700, .7)): q = np.arange(int(.16 * SR)) / SR; add(wet, np.sin(2 * np.pi * (f * q + 900 * np.sin(q * 38) / 38)) * np.sin(np.pi * q / .16) ** 2, t, 0.10, p)

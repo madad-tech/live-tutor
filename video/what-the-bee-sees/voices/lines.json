@@ -1,0 +1,14 @@
+{ "voices": { "person": "bIHbv24MWmeRgasZH58o", "tutor": "cgSgspJ2msm6clMCkdW9" },
+  "lines": [
+    { "id": "01-ask", "who": "person", "text": "[curious] How does a bee... know where to go?" },
+    { "id": "02-show", "who": "tutor", "text": "[warm] Let me show you." },
+    { "id": "03-yellow", "who": "tutor", "text": "[gentle] To you, this flower is just yellow." },
+    { "id": "04-light", "who": "tutor", "text": "[curious] But sunlight carries something your eyes can't catch. Ultraviolet." },
+    { "id": "05-target", "who": "tutor", "text": "[whispers] And to her... it's a target." },
+    { "id": "06-wow", "who": "person", "text": "[surprised] Oh, wow. And how does she tell the others?" },
+    { "id": "07-dance", "who": "tutor", "text": "[playful] She dances! The angle says which way. The longer she dances, the farther it is." },
+    { "id": "08-city", "who": "tutor", "text": "[warm] Apples. Almonds. Pumpkins. The market. A good part of what a whole city eats... begins with her." },
+    { "id": "09-sun", "who": "tutor", "text": "[thoughtful] And all of it began with light, that left the sun eight minutes ago." },
+    { "id": "10-always", "who": "tutor", "text": "[gentle] It was always there. You just needed someone to show you." },
+    { "id": "11-name", "who": "tutor", "text": "[warm] AI that understands you, so you can understand anything." }
+  ] }

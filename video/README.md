@@ -2,6 +2,7 @@
 
 Drawn and scored entirely by the code here: no outside site, sound library, stock picture or font. No faces.
 
+- `what-the-bee-sees/`: 76 s, the current film. Someone asks how a bee knows where to go; a voice answers while everything is drawn on the word that names it: ultraviolet, the bee's view of the flower, the dance in the hive, orchards to a whole city, then chalk, the sun's light and the logo.
 - `the-song/`: 72 s. A real whale sings and nobody understands; someone listens, and it becomes a clear vector drawing, then the whole world does, then chalk and a solar system where a yellow whale answers.
 - `the-dance/`: 48 s, a test of the same idea with a honey bee: its dance tells the others where the flowers are, and nobody knew it was a language. Real bee, vector (the dance is read), chalk (the sun, the planets, a honeycomb, the logo).
 - `the-line/`: 64 s, the first idea, all chalk.
@@ -15,6 +16,12 @@ node render.cjs the-song --keyframes   # first and last picture of each scene, w
 ```
 
 Each film is one function of time, `renderFrame(t)` in `film.js`; scenes and moments are in `scenes.json`.
+
+## what-the-bee-sees: voices and name
+
+- Voices are ElevenLabs v3, the only outside service. Lines and voices: `voices/lines.json`. `node voices.mjs [ids]` records them (delete the line's `.words.json`), `node timing.mjs` finds when each word is said, and both `film.js` and `sound.py` follow those times. When a line starts: `say` in `scenes.json`.
+- The product's name is never spoken. It is written once at the end: change `APP` in `film.js`, then `node render.cjs what-the-bee-sees --only 09-name` and `./build.sh what-the-bee-sees`.
+- For a video model, replace 01, 02 and 03; 03 must END on our last picture, because 04 traces that flower and bee. 01 and 02: the prompts of the-dance. 03: *Real macro footage, a honey bee comes down onto the brown centre of a large yellow flower in a sunny meadow and stays there; a tiny warm light drifts in from the upper right and touches the flower.* The subtitles are part of our clips.
 
 ## Replacing scenes with a video model
 

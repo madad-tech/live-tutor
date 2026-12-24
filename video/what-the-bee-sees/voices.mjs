@@ -1,0 +1,7 @@
+// node voices.mjs [ids]  -> voices/<id>.mp3 + <id>.json (when each letter is said). ElevenLabs v3; the key is added by the network proxy, or ELEVENLABS_API_KEY.
+import fs from "fs";
+const D = new URL("./voices/", import.meta.url).pathname, L = JSON.parse(fs.readFileSync(D + "lines.json")), only = process.argv[2]?.split(",");
+await Promise.all([0, 1].map(async (lane) => { for (const [i, l] of L.lines.entries()) { if (i % 2 !== lane || (only && !only.includes(l.id))) continue;
+  const r = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${L.voices[l.who]}/with-timestamps?output_format=mp3_44100_128`, { method: "POST", headers: { "content-type": "application/json", "xi-api-key": process.env.ELEVENLABS_API_KEY ?? "proxy" }, body: JSON.stringify({ text: l.text, model_id: "eleven_v3", seed: l.seed ?? 7, voice_settings: { stability: 0.5 } }) });
+  if (!r.ok) { console.log(l.id, r.status, (await r.text()).slice(0, 300)); continue; } const j = await r.json(); fs.writeFileSync(D + l.id + ".mp3", Buffer.from(j.audio_base64, "base64")); const a = j.alignment; fs.writeFileSync(D + l.id + ".json", JSON.stringify({ text: a.characters.join(""), at: a.character_start_times_seconds, end: a.character_end_times_seconds }));
+  let w = "", s = 0, o = []; a.characters.forEach((c, k) => { if (c === " ") { if (w) o.push(w + "@" + s.toFixed(2)); w = ""; } else { if (!w) s = a.character_start_times_seconds[k]; w += c; } }); o.push(w + "@" + s.toFixed(2)); console.log(l.id, a.character_end_times_seconds.at(-1).toFixed(2), o.join(" ")); } }));

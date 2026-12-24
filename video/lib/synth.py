@@ -67,11 +67,23 @@ def swell(t, d, g, lo=300, hi=5000):
 def heart(t, g):
     for dt, v in ((0, 1), (0.34, 0.7)): q = np.arange(int(0.5 * SR)) / SR; add(dry, np.sin(2 * np.pi * (44 * q + 3 * (1 - np.exp(-q * 30)) / 3)) * np.exp(-q * 11) * np.clip(q / 0.01, 0, 1) * v, t + dt, g)
 
-def finish(cut, lift, drive=1.5):
+def buzz(t, d, pitch, loud, pan, g, rough=1.0, a=0.15, r=0.3, room=0.25):
+    """wings: a rich low hum, never quite steady. pitch (Hz), loud and pan are [times, values] inside the sound"""
+    q = np.arange(int(d * SR)) / SR; f = np.exp(np.interp(q, pitch[0], np.log(pitch[1]))) * (1 + rough * (0.022 * (slow(d, 9) - 0.5) + 0.03 * (slow(d, 2) - 0.5)) + 0.004 * np.sin(2 * np.pi * 5.5 * q))
+    ph = 2 * np.pi * np.cumsum(f) / SR; x = sum(np.sin(k * ph + k * k * 0.6) / k ** 0.95 * (1 + 0.9 * np.exp(-(((k * 235 - 900) / 420) ** 2))) for k in range(1, 15))
+    x = x * (1 - 0.28 * rough * slow(d, 28)) + 0.5 * rough * norm(band(noise(d), 500, 3200)) * (0.5 + 0.5 * np.sin(ph)); x = norm(x) * np.interp(q, *loud) * env(d, a, r); p = (np.interp(q, *pan) + 1) * np.pi / 4
+    st = np.stack([x * np.cos(p), x * np.sin(p)], 1) * 1.414 * g; i = int(t * SR); st = st[: n - i]; dry[i:i + len(st)] += st; wet[i:i + len(st)] += st * room
+def tune(t, notes, g, pan, rough=0.25): # the same wings, singing
+    ts, hs, c = [], [], 0
+    for m, d in notes: ts += [c + 0.05, c + d - 0.03]; hs += [hz(m)] * 2; c += d
+    buzz(t, c + 0.2, [ts, hs], [[0, 1], [1, 1]], [[0, 1], [pan, pan]], g, rough, 0.08, 0.3, 0.7)
+
+def finish(cut, lift, drive=1.5, voice=None, duck=None):
     """one room for everything; cut and lift are [times, gains]"""
     send = wet + 0.55 * music; d = 3.4; q = np.arange(int(d * SR)) / SR; m = 1 << int(np.ceil(np.log2(n + len(q)))); x = np.arange(n) / SR
     rev = np.stack([np.fft.irfft(np.fft.rfft(send[:, c], m) * np.fft.rfft(band(noise(d), 160, 5200) * np.exp(-q * 2.0) * np.clip(q / 0.02, 0, 1), m), m)[:n] for c in (0, 1)], 1)
     mixd = np.tanh((dry + music + rev / 190) * np.interp(x, *cut)[:, None] * np.interp(x, *lift)[:, None] * drive); mixd *= 0.84 / np.abs(mixd).max()
+    if voice is not None: mixd = np.tanh((mixd * 0.8 * duck[:, None] + voice) * 1.15); mixd *= 0.86 / np.abs(mixd).max()
     os.makedirs(D + "/out", exist_ok=True)
     with wave.open(D + "/out/sound.wav", "wb") as w: w.setnchannels(2); w.setsampwidth(2); w.setframerate(SR); w.writeframes((mixd * 32767).astype("<i2").tobytes())
     for a in range(0, int(T), 2): print(a, round(20 * np.log10(np.sqrt((mixd[a * SR:(a + 2) * SR] ** 2).mean()) + 1e-9), 1), end=" | ")

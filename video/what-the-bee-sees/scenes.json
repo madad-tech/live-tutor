@@ -1,0 +1,16 @@
+{ "fps": 30, "width": 1920, "height": 1080, "duration": 76,
+  "scenes": [
+    { "id": "01-meadow", "from": 0, "to": 4.6 },
+    { "id": "02-eye", "from": 4.6, "to": 7.4 },
+    { "id": "03-flower", "from": 7.4, "to": 11 },
+    { "id": "04-show", "from": 11, "to": 15.2 },
+    { "id": "05-light", "from": 15.2, "to": 30.2 },
+    { "id": "06-hive", "from": 30.2, "to": 38.4 },
+    { "id": "07-world", "from": 38.4, "to": 50.4 },
+    { "id": "08-chalk", "from": 50.4, "to": 60 },
+    { "id": "09-name", "from": 60, "to": 76 }
+  ],
+  "name": "Yani",
+  "voiceAt": [],
+  "say": { "01-ask": 4.9, "02-show": 10.0, "03-yellow": 15.2, "04-light": 18.5, "05-target": 24.2, "06-wow": 27.9, "07-dance": 31.8, "08-city": 38.5, "09-sun": 51.6, "10-always": 60.2, "11-name": 65.6 }
+}
