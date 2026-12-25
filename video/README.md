@@ -2,7 +2,8 @@
 
 Drawn and scored entirely by the code here: no outside site, sound library, stock picture or font. No faces.
 
-- `what-the-bee-sees/`: 76 s, the current film. Someone asks how a bee knows where to go; a voice answers while everything is drawn on the word that names it: ultraviolet, the bee's view of the flower, the dance in the hive, orchards to a whole city, then chalk, the sun's light and the logo.
+- `keep-asking/`: 103 s, **the current film**. `what-the-bee-sees` slower and with no voice or subtitles: five typed questions, each answered by what is drawn next, a felt piano, and the slogan "Keep asking." It has no pictures of its own: `cut-times.js` says which second of `what-the-bee-sees` is shown when, and holds the questions; `cut.js` types them. The name comes from `APP` in `what-the-bee-sees/film.js`; the slogan is in `cut.js`. Nothing in it comes from an outside service (font: Nunito, OFL, in `lib/fonts`).
+- `what-the-bee-sees/`: 76 s, with recorded voices. Someone asks how a bee knows where to go; a voice answers while everything is drawn on the word that names it: ultraviolet, the bee's view of the flower, the dance in the hive, orchards to a whole city, then chalk, the sun's light and the logo.
 - `the-song/`: 72 s. A real whale sings and nobody understands; someone listens, and it becomes a clear vector drawing, then the whole world does, then chalk and a solar system where a yellow whale answers.
 - `the-dance/`: 48 s, a test of the same idea with a honey bee: its dance tells the others where the flowers are, and nobody knew it was a language. Real bee, vector (the dance is read), chalk (the sun, the planets, a honeycomb, the logo).
 - `the-line/`: 64 s, the first idea, all chalk.

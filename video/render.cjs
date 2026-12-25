@@ -4,7 +4,7 @@
 const { chromium } = require("playwright"), { spawn } = require("child_process"), fs = require("fs"), path = require("path");
 const DIR = path.join(__dirname, process.argv[2]), S = JSON.parse(fs.readFileSync(path.join(DIR, "scenes.json"))), OUT = path.join(DIR, "out");
 const arg = (n) => { const i = process.argv.indexOf("--" + n); return i < 0 ? null : process.argv[i + 1] ?? true; };
-const open = async (b) => { const p = await b.newPage({ viewport: { width: S.width, height: S.height } }); p.on("pageerror", (e) => { console.error(e); process.exit(1); }); await p.goto("file://" + path.join(DIR, "film.html")); return p; };
+const open = async (b) => { const p = await b.newPage({ viewport: { width: S.width, height: S.height } }); p.on("pageerror", (e) => { console.error(e); process.exit(1); }); await p.goto("file://" + path.join(DIR, "film.html")); await p.evaluate(() => document.fonts.ready.then(() => 0)); return p; };
 const shot = async (p, t, o = {}) => Buffer.from(await p.evaluate(([t, o]) => { renderFrame(t, o); return document.getElementById("c").toDataURL("image/jpeg", 0.96).split(",")[1]; }, [t, o]), "base64");
 (async () => {
   const b = await chromium.launch({ args: ["--enable-unsafe-swiftshader", "--use-angle=swiftshader"] });

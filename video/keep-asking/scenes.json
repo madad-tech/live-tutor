@@ -1,0 +1,64 @@
+{
+ "fps": 30,
+ "width": 1920,
+ "height": 1080,
+ "duration": 103,
+ "scenes": [
+  {
+   "id": "01-meadow",
+   "from": 0,
+   "to": 7.2
+  },
+  {
+   "id": "02-eye",
+   "from": 7.2,
+   "to": 12.6
+  },
+  {
+   "id": "03-flower",
+   "from": 12.6,
+   "to": 18
+  },
+  {
+   "id": "04-show",
+   "from": 18,
+   "to": 23.4
+  },
+  {
+   "id": "05-light",
+   "from": 23.4,
+   "to": 41.4
+  },
+  {
+   "id": "06-hive",
+   "from": 41.4,
+   "to": 54
+  },
+  {
+   "id": "07-orchard",
+   "from": 54,
+   "to": 61.2
+  },
+  {
+   "id": "08-city",
+   "from": 61.2,
+   "to": 68.4
+  },
+  {
+   "id": "09-chalk",
+   "from": 68.4,
+   "to": 81
+  },
+  {
+   "id": "10-comb",
+   "from": 81,
+   "to": 90
+  },
+  {
+   "id": "11-name",
+   "from": 90,
+   "to": 103
+  }
+ ],
+ "voiceAt": []
+}
