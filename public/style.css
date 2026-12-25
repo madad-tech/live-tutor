@@ -291,3 +291,4 @@ body.atHome { overflow: hidden; }
 }
 #goHome { display: flex; align-items: center; gap: 8px; margin-right: auto; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
 body.guest #goHome { cursor: default; }
+#home h1 { text-wrap: balance; }
