@@ -845,7 +845,7 @@ $("btest").addEventListener("click", () => {
   u.rate = bset.rate; u.pitch = bset.pitch;
   speechSynthesis.speak(u);
 });
-let liveMic = false; // the mic goes through ElevenLabs Scribe (the admin's choice), not the browser's recognition
+let liveMic = false; // the mic goes through ElevenLabs or Google (the admin's choice), not the browser's recognition
 // The voices the admin offers, by name (GET /api/config); guests get the device voice only.
 fetch("/api/config").then((r) => r.ok && r.json()).then((cfg) => {
   liveMic = cfg?.listen === "live" && !GUEST; // visitors keep the browser's own recognition (free)
@@ -2729,7 +2729,8 @@ function liveEar() {
       const settle = () => (ear.talking() && Date.now() - finalAt < 3000 ? (sendTimer = setTimeout(settle, 150)) : sendHeard());
       sendTimer = setTimeout(settle, 150);
     },
-    onFail: (why) => {
+    onFail: (why, problem, id) => {
+      if (why === "service" && problem) api("/api/listen", { problem, id }).catch(() => {}); // the admin page shows it
       if (why === "blocked") return micOff("Microphone blocked", "The microphone is blocked: allow it in your browser's settings.");
       if (why === "missing") return micOff("No microphone found", "No microphone was found.");
       if (Recognition) startRecognition();

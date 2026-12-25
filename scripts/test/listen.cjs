@@ -1,8 +1,8 @@
 // Test the live mic (public/listen.js) with real speech: a pretend microphone plays recordings into the app,
 // and the report says what was sent to the tutor, when, and how many seconds of audio were paid for.
-// Needs fake-scribe.mjs and a dev server started with ELEVENLABS_LISTEN_WS (see fake-scribe.mjs).
+// Needs fake-scribe.mjs and a dev server started with its address (see fake-scribe.mjs).
 //
-//   node scripts/test/listen.cjs --audio dir [--port 3200] [--password adminpw] [--version scribe-v3] [--voice el-sarah] [--only question,barge] [--out dir]
+//   node scripts/test/listen.cjs --audio dir [--port 3200] [--password adminpw] [--version scribe-v3|scribe-v2|google-1] [--voice el-sarah] [--only question,barge] [--out dir]
 //
 // dir: <name>.pcm files, 16-bit mono 24 kHz: q1 (a question), yes ("Yes."), barge (an interruption), pause1 +
 // pause2 (one sentence with a pause), fr, ar. --voice: the tutor speaks with it, and 30% of its sound leaks

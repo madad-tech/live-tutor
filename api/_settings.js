@@ -70,14 +70,14 @@ function cleanLimits(l) {
   return out;
 }
 
-// The ElevenLabs versions need the key on the server; without it the browser's own recognition is used.
-export const listenReady = () => !!process.env.ELEVENLABS_API_KEY;
+// A live version needs its provider's key on the server; without it the browser's own recognition is used.
+export const listenReady = (id) => !LISTEN[id].key || !!process.env[LISTEN[id].key];
 
 // What the app may know: voices by name, and the default. Never the model. listen: "live" = the mic goes
 // through /api/listen, "browser" = the browser's own speech recognition.
 export async function publicConfig() {
   const s = await getSettings();
-  return { voices: s.voices.map((id) => ({ id, name: VOICE_NAMES[id] })), defaultVoice: s.defaultVoice, listen: s.listen !== "browser" && listenReady() ? "live" : "browser" };
+  return { voices: s.voices.map((id) => ({ id, name: VOICE_NAMES[id] })), defaultVoice: s.defaultVoice, listen: s.listen !== "browser" && listenReady(s.listen) ? "live" : "browser" };
 }
 
 // Admins: Google accounts listed in ADMIN_EMAILS (comma-separated).

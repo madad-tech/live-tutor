@@ -78,15 +78,15 @@ const limitFields = (l) =>
   `</fieldset>`;
 // What turns the user's speech into text: the versions, with their price and what they cost lately.
 const secs = (s) => (s < 60 ? `${Math.round(s)} s` : `${(s / 60).toFixed(s < 600 ? 1 : 0)} min`);
-const listenFields = (list, chosen, ready) =>
+const listenFields = (list, chosen) =>
   `<fieldset><legend>Mic: what turns the user's speech into text</legend><div class="scroll"><table class="voices"><tr><th>Version</th><th>Provider</th><th class="num">Per second</th><th class="num">Per minute</th><th class="num">Per hour</th><th class="num">Used in the last 30 days</th></tr>` +
   list.map((l) => {
-    const paid = l.usdPerHour > 0, off = paid && !ready;
-    return `<tr><td><label class="chk"><input type="radio" name="listen" value="${esc(l.id)}"${l.id === chosen ? " checked" : ""}${off ? " disabled" : ""}> ${esc(l.name)}${l.model ? ` <span class="muted">${esc(l.model)}</span>` : ""}</label></td><td>${esc(l.provider)}</td>` +
+    const paid = l.usdPerHour > 0, off = !!l.needs;
+    return `<tr><td><label class="chk"><input type="radio" name="listen" value="${esc(l.id)}"${l.id === chosen ? " checked" : ""}${off ? " disabled" : ""}> ${esc(l.name)}${l.model ? ` <span class="muted">${esc(l.model)}</span>` : ""}</label>${off ? `<div class="muted">needs ${esc(l.needs)} in Vercel</div>` : l.problem ? `<div class="muted note">last problem, ${time(l.problem.at)}: ${esc(l.problem.text)}</div>` : ""}</td><td>${esc(l.provider)}</td>` +
       (paid ? `<td class="num">$${(l.usdPerHour / 3600).toFixed(5)}</td><td class="num">$${(l.usdPerHour / 60).toFixed(4)}</td><td class="num">$${l.usdPerHour.toFixed(2)}</td><td class="num">${l.usedSeconds ? `${secs(l.usedSeconds)} · ${usd(l.usedUsd)}` : "—"}</td></tr>` : `<td class="num">free</td><td class="num">free</td><td class="num">free</td><td class="num">not counted</td></tr>`);
   }).join("") +
   `</table></div><p class="muted">You pay for the seconds of audio sent, and audio is sent only while someone is talking (plus a few seconds around it). ` +
-  `If a version can't be used, the browser's own recognition takes over. Visitors without an account always use the browser's.${ready ? "" : " <b>To use Scribe, set ELEVENLABS_API_KEY in Vercel.</b>"}</p></fieldset>`;
+  `If a version can't be used, the browser's own recognition takes over. Visitors without an account always use the browser's. Google's price is its own estimate for normal speech.</p></fieldset>`;
 async function loadSettings() {
   let d;
   try { d = await get("?view=settings"); } catch { return; }
@@ -102,7 +102,7 @@ async function loadSettings() {
     d.voices.map((v) => `<tr><td><label class="chk"><input type="checkbox" name="voices" value="${esc(v.id)}"${s.voices.includes(v.id) ? " checked" : ""}${v.id === "browser" ? " disabled checked" : ""}> ${esc(v.name)}</label></td><td>${esc(v.provider)}</td>` +
       (v.usdPerSecond ? `<td class="num">$${v.usdPerSecond.toFixed(5)}</td><td class="num">$${(v.usdPerSecond * 60).toFixed(3)}</td></tr>` : `<td class="num">free</td><td class="num">free</td></tr>`)).join("") +
     `</table></div><p class="muted">Estimated cost while the voice is speaking, at about 15 characters a second. Providers bill by text, not by time.</p></fieldset>` +
-    listenFields(d.listen, s.listen, d.listenReady) +
+    listenFields(d.listen, s.listen) +
     limitFields(s.limits || {}) +
     `<div class="row"><button type="submit">Save</button><span class="muted" id="settingsMsg"></span></div>` +
     `<details class="sys"><summary class="muted">The system prompt every request starts with (${systemPrompt.length.toLocaleString()} characters)</summary><pre>${esc(systemPrompt)}</pre></details>`;
