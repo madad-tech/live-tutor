@@ -15,8 +15,9 @@ import * as guest from "./_routes/guest.js";
 import * as config from "./_routes/config.js";
 import * as review from "./_routes/review.js";
 import * as open from "./_routes/open.js";
+import * as listen from "./_routes/listen.js";
 
-export const ROUTES = { login, logout, me, plans, checkout, portal, account, lessons, memory, guest, config, review, open };
+export const ROUTES = { login, logout, me, plans, checkout, portal, account, lessons, memory, guest, config, review, open, listen };
 
 function routeOf(request) {
   const url = new URL(request.url);

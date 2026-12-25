@@ -31,6 +31,13 @@ node scripts/test/diagnose.cjs --voice ...                            # also exe
 node scripts/test/diagnose.cjs --device phone ...                     # screen: laptop (default), phone, phone-land, tablet
 ```
 
+The mic with ElevenLabs Scribe (WebSockets can't leave the sandbox, so a stand-in server speaks the same messages and gets the words from the real HTTPS Scribe):
+
+```bash
+ELEVENLABS_API_KEY=... NODE_USE_ENV_PROXY=1 node scripts/test/fake-scribe.mjs 3299      # then the dev server with ELEVENLABS_LISTEN_WS=ws://localhost:3299 (and MOCK=1 for canned lessons)
+node scripts/test/listen.cjs --audio dir --version scribe-v3 --only question,barge,yes  # dir: recordings, see the top of the file; --voice elf-sarah lets the tutor's voice leak into the mic
+```
+
 `my-sessions.json` is `{ "name": ["first message", "follow-up", ...] }`. Sessions run in parallel; each turn waits until the tutor has finished speaking.
 
 ## 3. Read the report

@@ -1,7 +1,8 @@
 // Settings the admin chooses on the admin page (kept in storage as "lt:settings"): which AI model and
-// thinking level every lesson uses, the voice new users start with, and the voices users may pick.
+// thinking level every lesson uses, the voice new users start with, the voices users may pick, and what turns
+// the user's speech into text (LISTEN in _lib.js).
 // Users never see model names: voices are offered by their names only (VOICE_NAMES).
-import { redis, storeKind } from "./_lib.js";
+import { redis, storeKind, LISTEN } from "./_lib.js";
 import { LIMIT_DEFAULTS, applyLimits } from "./_plans.js";
 
 // Every voice the server can speak with, by the name users see.
@@ -20,6 +21,7 @@ export const DEFAULTS = {
   effort: process.env.THINKING || "off",
   defaultVoice: "browser",
   voices: ["browser", "el-sarah", "el-brian", "qw-lingxin", "gpt-coral"],
+  listen: "browser",
   limits: { ...LIMIT_DEFAULTS },
 };
 
@@ -53,6 +55,7 @@ function clean(s, models, efforts) {
     effort: typeof s.effort === "string" && (!efforts || efforts.includes(s.effort)) ? s.effort : DEFAULTS.effort,
     voices,
     defaultVoice: voices.includes(s.defaultVoice) ? s.defaultVoice : "browser",
+    listen: Object.hasOwn(LISTEN, s.listen) ? s.listen : DEFAULTS.listen,
     limits: cleanLimits(s.limits),
   };
 }
@@ -67,10 +70,14 @@ function cleanLimits(l) {
   return out;
 }
 
-// What the app may know: voices by name, and the default. Never the model.
+// The ElevenLabs versions need the key on the server; without it the browser's own recognition is used.
+export const listenReady = () => !!process.env.ELEVENLABS_API_KEY;
+
+// What the app may know: voices by name, and the default. Never the model. listen: "live" = the mic goes
+// through /api/listen, "browser" = the browser's own speech recognition.
 export async function publicConfig() {
   const s = await getSettings();
-  return { voices: s.voices.map((id) => ({ id, name: VOICE_NAMES[id] })), defaultVoice: s.defaultVoice };
+  return { voices: s.voices.map((id) => ({ id, name: VOICE_NAMES[id] })), defaultVoice: s.defaultVoice, listen: s.listen !== "browser" && listenReady() ? "live" : "browser" };
 }
 
 // Admins: Google accounts listed in ADMIN_EMAILS (comma-separated).

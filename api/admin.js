@@ -5,11 +5,11 @@
 //   GET ?view=session&id=...   one conversation: its owner, and every step (what was sent, what came back)
 //   GET ?view=users            accounts (newest first, up to 500), with how many conversations each had
 //   GET ?view=sessions&uid=... one user's conversations
-//   GET ?view=settings         the admin's choices (model, thinking, voices) and what can be chosen
+//   GET ?view=settings         the admin's choices (model, thinking, voices, mic) and what can be chosen
 //   POST {settings: {...}}     save those choices
-import { adminOk, storeKind, days, sessions, sessionSteps, validSession, redis, voiceInfo } from "./_lib.js";
+import { adminOk, storeKind, days, sessions, sessionSteps, validSession, redis, voiceInfo, LISTEN, listenCost, micSeconds } from "./_lib.js";
 import { sessionUid, getUser } from "./_auth.js";
-import { getSettings, saveSettings, VOICE_NAMES, adminEmails, isAdminUser } from "./_settings.js";
+import { getSettings, saveSettings, VOICE_NAMES, adminEmails, isAdminUser, listenReady } from "./_settings.js";
 import { MODELS, EFFORTS, SYSTEM } from "./chat.js";
 
 async function users(limit = 500) {
@@ -54,8 +54,19 @@ const settingsView = async () => ({
   models: Object.keys(MODELS),
   efforts: EFFORTS,
   voices: Object.entries(VOICE_NAMES).map(([id, name]) => ({ id, name, ...voiceInfo(id) })),
+  listen: await listenView(),
+  listenReady: listenReady(),
   system: SYSTEM,
 });
+
+// Seconds of speech by version -> what the admin page shows: version, seconds, cost.
+const micList = (seconds) => Object.entries(seconds).map(([id, s]) => ({ id, name: LISTEN[id].name, seconds: s, usd: listenCost(id, s) }));
+// The mic's versions with their price, and what each was used for in the last 30 days.
+async function listenView() {
+  const used = {};
+  for (const d of await days(30)) for (const [id, s] of Object.entries(d.micSeconds)) used[id] = (used[id] ?? 0) + s;
+  return Object.entries(LISTEN).map(([id, l]) => ({ id, name: l.name, version: l.version, provider: l.provider, model: l.model ?? "", usdPerHour: l.usdPerHour, usedSeconds: used[id] ?? 0, usedUsd: listenCost(id, used[id] ?? 0) }));
+}
 
 export async function GET(request) {
   const ok = await allowed(request);
@@ -70,7 +81,7 @@ export async function GET(request) {
       const h = {}; for (let j = 0; j + 1 < (flat?.length ?? 0); j += 2) h[flat[j]] = flat[j + 1];
       const uid = h.uid || steps.find((s) => s.uid)?.uid || "";
       const owner = uid.startsWith("guest_") ? { id: uid, email: "guest (landing page trial)" } : uid ? await getUser(uid) : null;
-      return json({ steps, title: h.title ?? "", owner: owner && { id: owner.id, email: owner.email ?? "", name: owner.name ?? "" } });
+      return json({ steps, title: h.title ?? "", voice: +h.voice || 0, mic: micList(micSeconds(h)), owner: owner && { id: owner.id, email: owner.email ?? "", name: owner.name ?? "" } });
     }
     if (view === "users") return json({ users: await users() });
     if (view === "sessions") return json({ sessions: await withOwners(await sessions(200, url.searchParams.get("uid") || null)) });

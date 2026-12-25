@@ -76,6 +76,18 @@ export function voiceInfo(id) {
   return { provider, usdPerSecond: key ? voiceCost("a".repeat(CHARS_PER_SECOND), key).usd : 0 };
 }
 
+// ---------- voice input (the mic): speech to text ----------
+// What the admin can choose on the admin page. "browser" = the browser's own speech recognition (free;
+// Chrome, Edge, Safari). The ElevenLabs versions are billed per second of audio sent, silence included,
+// no minimum (elevenlabs.io/pricing/api, 2026-12): the app sends audio only while someone is talking.
+const LISTEN_PRICE = Number(process.env.ELEVENLABS_LISTEN_PRICE) || 0.22; // US$ per hour of audio, both versions
+export const LISTEN = {
+  browser: { name: "Browser", version: "built in", provider: "User's browser (Google, Apple, Microsoft)", usdPerHour: 0 },
+  "scribe-v2": { name: "Scribe v2 Realtime", version: "v2", provider: "ElevenLabs", model: "scribe_v2_realtime", usdPerHour: LISTEN_PRICE },
+  "scribe-v3": { name: "Scribe v3 Live", version: "v3", provider: "ElevenLabs", model: "scribe_v3_live", usdPerHour: LISTEN_PRICE },
+};
+export const listenCost = (id, seconds) => ((LISTEN[id]?.usdPerHour ?? 0) / 3600) * seconds;
+
 // ---------- storage ----------
 // Upstash Redis over its REST API (add it in Vercel: Storage → Upstash for Redis), or an
 // in-memory store when running the local dev server. Without either, nothing is recorded.
@@ -215,6 +227,20 @@ export async function recordVoice(session, chars, usd) {
   ]);
 }
 
+// Seconds of the user's speech turned into text, by version: per day and per conversation.
+export async function recordListen(session, id, seconds) {
+  if (!storeKind()) return;
+  const d = today(), usd = listenCost(id, seconds);
+  await redis([
+    ["HINCRBYFLOAT", `lt:day:${d}`, "mic", usd],
+    ["HINCRBYFLOAT", `lt:day:${d}`, `micSec:${id}`, seconds],
+    ["EXPIRE", `lt:day:${d}`, 400 * DAY],
+    ...(session ? [["HINCRBYFLOAT", `lt:session:${session}`, "mic", usd], ["HINCRBYFLOAT", `lt:session:${session}`, `micSec:${id}`, seconds], ["EXPIRE", `lt:session:${session}`, KEEP_DAYS * DAY]] : []),
+  ]);
+}
+// { "scribe-v3": 41.2, ... } from a day's or a conversation's hash.
+export const micSeconds = (h) => Object.fromEntries(Object.keys(LISTEN).filter((id) => +h[`micSec:${id}`] > 0).map((id) => [id, +h[`micSec:${id}`]]));
+
 // ---------- reading (admin page) ----------
 
 export async function days(n) {
@@ -222,7 +248,7 @@ export async function days(n) {
   const res = await redis(list.flatMap((d) => [["HGETALL", `lt:day:${d}`], ["SCARD", `lt:daysessions:${d}`]]));
   return list.map((d, i) => {
     const h = hash(res[2 * i]);
-    return { day: d, ai: +h.ai || 0, voice: +h.voice || 0, steps: +h.steps || 0, errors: +h.errors || 0, tokens: +h.tokens || 0, cached: +h.cached || 0, voiceChars: +h.voiceChars || 0, sessions: +res[2 * i + 1] || 0 };
+    return { day: d, ai: +h.ai || 0, voice: +h.voice || 0, mic: +h.mic || 0, micSeconds: micSeconds(h), steps: +h.steps || 0, errors: +h.errors || 0, tokens: +h.tokens || 0, cached: +h.cached || 0, voiceChars: +h.voiceChars || 0, sessions: +res[2 * i + 1] || 0 };
   });
 }
 
@@ -232,7 +258,7 @@ export async function sessions(limit = 50, uid = null) {
   const res = await redis(ids.map((id) => ["HGETALL", `lt:session:${id}`]));
   return ids.map((id, i) => {
     const h = hash(res[i]);
-    return { id, title: h.title ?? "", first: +h.first || 0, last: +h.last || 0, steps: +h.steps || 0, errors: +h.errors || 0, ai: +h.ai || 0, voice: +h.voice || 0, tokens: +h.tokens || 0, country: h.country ?? "", uid: h.uid ?? "" };
+    return { id, title: h.title ?? "", first: +h.first || 0, last: +h.last || 0, steps: +h.steps || 0, errors: +h.errors || 0, ai: +h.ai || 0, voice: +h.voice || 0, mic: +h.mic || 0, tokens: +h.tokens || 0, country: h.country ?? "", uid: h.uid ?? "" };
   });
 }
 
@@ -245,7 +271,7 @@ export async function sessionSteps(id) {
 export async function spentToday() {
   const [flat] = await redis([["HGETALL", `lt:day:${today()}`]]);
   const h = hash(flat);
-  return (+h.ai || 0) + (+h.voice || 0);
+  return (+h.ai || 0) + (+h.voice || 0) + (+h.mic || 0);
 }
 
 export async function overLimit() {

@@ -5,6 +5,7 @@
 import { paperPicture, runTool, listFiles, getFile, getActive, setActive, onPapersChange, paperDoc, partialJsonString, filledSpot, countMatches, forgetReads, exportPapers, importPapers, paperImage, emptySpots, setBoardCapture, usesMath, mathLoaded, loadMath, getBoardSize, setBoardSize, paperSize, setToldSize, getWriteSize, paperView, checkPaper, setDeferMinor, setImageFetcher } from "./papers.js";
 import { openFile, openWebPage, describe, openPage, ensurePage, isAttached, pagePath, forgetAttachments } from "./attach.js";
 import { createCharacter, checkPlan, checkDraws } from "./character.js";
+import { createEar, withoutEcho } from "./listen.js";
 
 const $ = (id) => document.getElementById(id);
 const avatarBox = $("avatarBox");
@@ -844,8 +845,10 @@ $("btest").addEventListener("click", () => {
   u.rate = bset.rate; u.pitch = bset.pitch;
   speechSynthesis.speak(u);
 });
+let liveMic = false; // the mic goes through ElevenLabs Scribe (the admin's choice), not the browser's recognition
 // The voices the admin offers, by name (GET /api/config); guests get the device voice only.
 fetch("/api/config").then((r) => r.ok && r.json()).then((cfg) => {
+  liveMic = cfg?.listen === "live" && !GUEST; // visitors keep the browser's own recognition (free)
   if (!cfg?.voices) return;
   const saved = localStorage.getItem("lt-voice2");
   voiceSel.replaceChildren(...cfg.voices.map((v) => {
@@ -2644,65 +2647,114 @@ function isEcho(heard) {
   return words.filter((w) => spoken.has(w)).length / words.length > 0.6;
 }
 
+// What the mic heard, from the browser's recognition or the live one: finished words wait a moment (in case
+// the user goes on), then they are sent. wait: how long; null = don't send yet, more is coming.
+function heardWords(final, interim, wait) {
+  if (final) pending += " " + final;
+  const heard = (pending + " " + interim).trim();
+  // Barge-in: once the user clearly starts talking, the tutor stops.
+  if ((turn || speechPending()) && bargeIn.checked && heard.split(/\s+/).length >= 2) { interrupt(); character.turnToStudent(); }
+  if (heard && atHome()) textEl.value = heard; // the chat isn't visible there
+  else if (heard) {
+    interimEl ??= addMsg("user interim");
+    interimEl.textContent = heard;
+    logEl.scrollTop = logEl.scrollHeight;
+  }
+  clearTimeout(sendTimer);
+  if (pending.trim() && wait != null) sendTimer = setTimeout(sendHeard, wait);
+}
+function sendHeard() {
+  const text = pending.trim();
+  pending = "";
+  interimEl?.remove();
+  interimEl = null;
+  if (atHome()) textEl.value = "";
+  if (text) send(text);
+}
+
 function startRecognition() {
   rec = new Recognition();
   rec.continuous = true;
   rec.interimResults = true;
   rec.lang = navigator.language || "en-US";
   rec.onresult = (e) => {
-    let interim = "";
+    let final = "", interim = "";
     for (let i = e.resultIndex; i < e.results.length; i++) {
       const r = e.results[i];
       const said = r[0].transcript;
       if (isEcho(said)) continue;
-      if (r.isFinal) pending += " " + said;
+      if (r.isFinal) final += " " + said;
       else interim += said;
     }
-    const heard = (pending + " " + interim).trim();
-    // Barge-in: once the user clearly starts talking, the tutor stops.
-    if ((turn || speechPending()) && bargeIn.checked && heard.split(/\s+/).length >= 2) { interrupt(); character.turnToStudent(); }
-    if (heard && atHome()) textEl.value = (pending + " " + interim).trim(); // the chat isn't visible there
-    else if (heard) {
-      interimEl ??= addMsg("user interim");
-      interimEl.textContent = heard;
-      logEl.scrollTop = logEl.scrollHeight;
-    }
-    clearTimeout(sendTimer);
-    if (pending.trim()) {
-      sendTimer = setTimeout(() => {
-        const text = pending.trim();
-        pending = "";
-        interimEl?.remove();
-        interimEl = null;
-        if (atHome()) textEl.value = "";
-        if (text) send(text);
-      }, interim ? 1200 : 650);
-    }
+    heardWords(final, interim, interim ? 1200 : 650);
   };
   rec.onerror = (e) => {
-    if (e.error === "not-allowed" || e.error === "service-not-allowed") {
-      micOn = false;
-      micBtn.classList.remove("on");
-      setState("idle", "Microphone blocked");
-      homeNote("The microphone is blocked: allow it in your browser's settings.");
-    }
+    if (e.error === "not-allowed" || e.error === "service-not-allowed") micOff("Microphone blocked", "The microphone is blocked: allow it in your browser's settings.");
   };
   rec.onend = () => { if (micOn) try { rec.start(); } catch {} }; // browsers end sessions now and then
   rec.start();
 }
 
+// Live speech to text (ElevenLabs Scribe, when the admin chose a version): listen.js. The server says which
+// version; if it can't be used (no key, limit used up, connection refused), the browser's recognition takes over.
+let ear = null, finalAt = 0;
+const notTutor = (text) => withoutEcho(text, recentSpeech.filter(([t]) => Date.now() - t < 30000).map((r) => r[1]).join(" "));
+function liveEar() {
+  return (ear ??= createEar({
+    ticket: async () => {
+      const r = await api("/api/listen", { ticket: true });
+      if (!r.ok) throw new Error(`${r.status} ${await r.text()}`);
+      return r.json();
+    },
+    report: (seconds, id, leaving) => {
+      const body = { seconds, id };
+      if (leaving) navigator.sendBeacon("/api/listen", JSON.stringify({ ...body, session: lessonId }));
+      else api("/api/listen", body).catch(() => {});
+      trace("micSent", { seconds, id });
+    },
+    playing: () => speaking || Date.now() - lastSpokeAt < 300,
+    onPartial: (text, overTutor) => {
+      if (overTutor) text = notTutor(text);
+      if (!text) return;
+      trace("mic", { text });
+      heardWords("", text, null);
+    },
+    onFinal: (text, overTutor) => {
+      if (overTutor) text = notTutor(text);
+      trace("mic", { text, final: true });
+      if (!text && !pending.trim()) { interimEl?.remove(); interimEl = null; return; }
+      finalAt = Date.now();
+      heardWords(text, "", null);
+      // Still talking: wait for the rest of it, at most 3 seconds.
+      const settle = () => (ear.talking() && Date.now() - finalAt < 3000 ? (sendTimer = setTimeout(settle, 150)) : sendHeard());
+      sendTimer = setTimeout(settle, 150);
+    },
+    onFail: (why) => {
+      if (why === "blocked") return micOff("Microphone blocked", "The microphone is blocked: allow it in your browser's settings.");
+      if (why === "missing") return micOff("No microphone found", "No microphone was found.");
+      if (Recognition) startRecognition();
+      else micOff("Voice input isn't available right now", "Voice input isn't available right now. You can type instead.");
+    },
+  }));
+}
+addEventListener("pagehide", () => ear?.settle(true));
+
+function micOff(status, note) {
+  micOn = false;
+  micBtn.classList.remove("on");
+  setState("idle", status);
+  if (note) homeNote(note);
+}
 micBtn.addEventListener("click", () => {
-  if (!Recognition) {
-    setState("idle", "Voice input needs Chrome, Edge or Safari");
-    homeNote("Voice input needs Chrome, Edge or Safari.");
-    return;
-  }
+  if (!micOn && !liveMic && !Recognition) return micOff("Voice input needs Chrome, Edge or Safari", "Voice input needs Chrome, Edge or Safari.");
   micOn = !micOn;
   micBtn.classList.toggle("on", micOn);
   if (micOn) {
-    startRecognition();
+    if (liveMic) liveEar().start(); // each time the mic is turned on, the live one is tried first
+    else startRecognition();
     if (!turn) setState("listening");
   } else {
+    ear?.stop();
     rec?.stop();
     rec = null;
     if (!turn) setState("idle");

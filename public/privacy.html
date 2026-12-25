@@ -50,7 +50,7 @@
   <tr><td>Billing data: subscription status, plan, payment provider customer ID, invoices</td><td>Our payment provider</td><td>To run your subscription</td><td>As long as required by tax and accounting law</td></tr>
   <tr><td>Technical logs: IP address, browser, errors</td><td>Your browser, our hosting provider</td><td>Security and keeping the service running</td><td><span class="ph">[PLACEHOLDER: hosting log retention, e.g. up to 30 days]</span></td></tr>
 </table>
-<p><b>Speech.</b> When you talk to the tutor, speech recognition is done by your browser (in Chrome this means Google's speech service, in Safari Apple's, in Edge Microsoft's), under that company's privacy terms. We receive only the resulting text, never your voice recording.</p>
+<p><b>Speech.</b> When you turn on the microphone and talk to the tutor, your speech is turned into text either by your browser (in Chrome this means Google's speech service, in Safari Apple's, in Edge Microsoft's), under that company's privacy terms, or by our speech provider ElevenLabs. With ElevenLabs, the sound goes from your browser straight to them while you are talking. In both cases we receive only the resulting text, never your voice recording.</p>
 <p><b>Pictures, PDFs and links you show the tutor.</b> Files are opened in your browser. A copy of the picture or page, and the text of the document, go to the AI provider so the tutor can answer. We do not save them with your lesson or in our conversation records; what you ask and what the tutor answers about them is kept like the rest of the conversation, with the file's name. When you give a link, our server opens it for you; if it can't, our web search provider does.</p>
 <p><b>What we do not collect:</b> card numbers, your contacts, your location beyond the country, or anything from other apps or sites.</p>
 
@@ -68,6 +68,7 @@
   <tr><th>Provider</th><th>What for</th><th>What they receive</th><th>Where</th></tr>
   <tr><td>DeepSeek</td><td>The AI that writes the tutor's answers and drawings; optional natural voices</td><td>The text of your conversation and pictures of the board pages; for the voice, the sentences to speak. Not your name or email</td><td>China</td></tr>
   <tr><td>OpenAI</td><td>Optional natural voices (only if you choose an OpenAI voice)</td><td>The sentences to speak</td><td>United States</td></tr>
+  <tr><td>ElevenLabs</td><td>Turning your speech into text; optional natural voices</td><td>The sound of your voice while you talk with the microphone on; for the voice, the sentences to speak. Not your name or email</td><td>United States and others</td></tr>
   <tr><td>Google</td><td>Sign-in</td><td>Google knows you signed in to Bayna</td><td>United States and others</td></tr>
   <tr><td>Vercel</td><td>Hosting the website and servers</td><td>All requests pass through it</td><td><span class="ph">[PLACEHOLDER: hosting region, e.g. United States / EU]</span></td></tr>
   <tr><td>Upstash</td><td>Database (accounts, lessons, conversation records)</td><td>The data stored above</td><td><span class="ph">[PLACEHOLDER: database region]</span></td></tr>

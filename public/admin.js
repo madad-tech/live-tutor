@@ -76,6 +76,17 @@ const limitFields = (l) =>
   `<fieldset class="limits"><legend>Limits (US$ of AI + voice cost; users see only the % left)</legend>` +
   LIMITS.map(([k, label, note]) => `<label>${esc(label)} <span class="usd">$<input type="number" name="lim_${k}" min="0" max="100" step="0.01" value="${esc(l[k] ?? 0)}"></span> <span class="muted">${esc(note)}${k !== "guestPoolDailyUsd" && k !== "freePoolDailyUsd" && l[k] > 0 ? ` · about ${Math.max(1, Math.round(l[k] / 0.01))} lesson${l[k] >= 0.015 ? "s" : ""}` : ""}</span></label>`).join("") +
   `</fieldset>`;
+// What turns the user's speech into text: the versions, with their price and what they cost lately.
+const secs = (s) => (s < 60 ? `${Math.round(s)} s` : `${(s / 60).toFixed(s < 600 ? 1 : 0)} min`);
+const listenFields = (list, chosen, ready) =>
+  `<fieldset><legend>Mic: what turns the user's speech into text</legend><div class="scroll"><table class="voices"><tr><th>Version</th><th>Provider</th><th class="num">Per second</th><th class="num">Per minute</th><th class="num">Per hour</th><th class="num">Used in the last 30 days</th></tr>` +
+  list.map((l) => {
+    const paid = l.usdPerHour > 0, off = paid && !ready;
+    return `<tr><td><label class="chk"><input type="radio" name="listen" value="${esc(l.id)}"${l.id === chosen ? " checked" : ""}${off ? " disabled" : ""}> ${esc(l.name)}${l.model ? ` <span class="muted">${esc(l.model)}</span>` : ""}</label></td><td>${esc(l.provider)}</td>` +
+      (paid ? `<td class="num">$${(l.usdPerHour / 3600).toFixed(5)}</td><td class="num">$${(l.usdPerHour / 60).toFixed(4)}</td><td class="num">$${l.usdPerHour.toFixed(2)}</td><td class="num">${l.usedSeconds ? `${secs(l.usedSeconds)} · ${usd(l.usedUsd)}` : "—"}</td></tr>` : `<td class="num">free</td><td class="num">free</td><td class="num">free</td><td class="num">not counted</td></tr>`);
+  }).join("") +
+  `</table></div><p class="muted">You pay for the seconds of audio sent, and audio is sent only while someone is talking (plus a few seconds around it). ` +
+  `If a version can't be used, the browser's own recognition takes over. Visitors without an account always use the browser's.${ready ? "" : " <b>To use Scribe, set ELEVENLABS_API_KEY in Vercel.</b>"}</p></fieldset>`;
 async function loadSettings() {
   let d;
   try { d = await get("?view=settings"); } catch { return; }
@@ -91,6 +102,7 @@ async function loadSettings() {
     d.voices.map((v) => `<tr><td><label class="chk"><input type="checkbox" name="voices" value="${esc(v.id)}"${s.voices.includes(v.id) ? " checked" : ""}${v.id === "browser" ? " disabled checked" : ""}> ${esc(v.name)}</label></td><td>${esc(v.provider)}</td>` +
       (v.usdPerSecond ? `<td class="num">$${v.usdPerSecond.toFixed(5)}</td><td class="num">$${(v.usdPerSecond * 60).toFixed(3)}</td></tr>` : `<td class="num">free</td><td class="num">free</td></tr>`)).join("") +
     `</table></div><p class="muted">Estimated cost while the voice is speaking, at about 15 characters a second. Providers bill by text, not by time.</p></fieldset>` +
+    listenFields(d.listen, s.listen, d.listenReady) +
     limitFields(s.limits || {}) +
     `<div class="row"><button type="submit">Save</button><span class="muted" id="settingsMsg"></span></div>` +
     `<details class="sys"><summary class="muted">The system prompt every request starts with (${systemPrompt.length.toLocaleString()} characters)</summary><pre>${esc(systemPrompt)}</pre></details>`;
@@ -99,11 +111,11 @@ $("settingsForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const f = new FormData(e.target);
   const limits = Object.fromEntries(LIMITS.map(([k]) => [k, Number(f.get("lim_" + k))]));
-  const settings = { model: f.get("model"), effort: f.get("effort"), defaultVoice: f.get("defaultVoice"), voices: ["browser", ...f.getAll("voices")], limits };
+  const settings = { model: f.get("model"), effort: f.get("effort"), defaultVoice: f.get("defaultVoice"), voices: ["browser", ...f.getAll("voices")], ...(f.get("listen") ? { listen: f.get("listen") } : {}), limits };
   const res = await fetch("/api/admin", { method: "POST", headers: { "content-type": "application/json", ...(password ? { authorization: "Bearer " + password } : {}) }, body: JSON.stringify({ settings }) });
   const d = await res.json().catch(() => ({}));
   if (res.ok) await loadSettings();
-  $("settingsMsg").textContent = res.ok ? `Saved. New requests use these settings within 15 seconds.` : d.error || "Could not save.";
+  $("settingsMsg").textContent = res.ok ? `Saved. New requests use these settings within 15 seconds; the mic, the next time someone turns it on.` : d.error || "Could not save.";
 });
 
 // ---------- one user's conversations ----------
@@ -152,12 +164,12 @@ function renderStore({ store, settings }) {
 function renderTiles({ days, settings }) {
   const d = days.at(-1);
   const sum = (k) => days.reduce((s, x) => s + x[k], 0);
-  const total30 = sum("ai") + sum("voice");
+  const total30 = sum("ai") + sum("voice") + sum("mic");
   const cacheRate = d.tokens ? Math.round((d.cached / d.tokens) * 100) : null;
   const limit = settings.dailyLimit;
   const tiles = [
-    ["Today", usd(d.ai + d.voice), `AI ${usd(d.ai)} · voice ${usd(d.voice)}` + (limit ? ` · limit ${usd(limit)}` : "")],
-    ["Last 30 days", usd(total30), `AI ${usd(sum("ai"))} · voice ${usd(sum("voice"))}`],
+    ["Today", usd(d.ai + d.voice + d.mic), `AI ${usd(d.ai)} · voice ${usd(d.voice)} · mic ${usd(d.mic)}` + (limit ? ` · limit ${usd(limit)}` : "")],
+    ["Last 30 days", usd(total30), `AI ${usd(sum("ai"))} · voice ${usd(sum("voice"))} · mic ${usd(sum("mic"))}`],
     ["Conversations today", d.sessions, `${sum("sessions")} in 30 days`],
     ["AI requests today", d.steps, d.sessions ? `${(d.steps / d.sessions).toFixed(1)} per conversation` : "—"],
     ["Tokens today", tok(d.tokens), cacheRate == null ? "—" : `${cacheRate}% cached (cheap)`],
@@ -166,10 +178,11 @@ function renderTiles({ days, settings }) {
   $("tiles").innerHTML = tiles.map(([l, v, s]) => `<div class="tile"><div class="label">${esc(l)}</div><div class="value">${esc(v)}</div><div class="sub">${esc(s)}</div></div>`).join("");
 }
 
-// Stacked bars: AI (blue) under voice (orange), one bar per day, hover for the numbers.
+// Stacked bars: AI (blue) under voice and mic (orange), one bar per day, hover for the numbers.
 function renderChart(days) {
+  const sound = (d) => d.voice + d.mic;
   const W = 1000, H = 220, L = 52, R = 8, T = 10, B = 26;
-  const max = Math.max(0.001, ...days.map((d) => d.ai + d.voice));
+  const max = Math.max(0.001, ...days.map((d) => d.ai + sound(d)));
   const nice = niceMax(max), ticks = [0, nice / 2, nice];
   const y = (v) => T + (H - T - B) * (1 - v / nice);
   const slot = (W - L - R) / days.length, bw = Math.max(4, Math.min(22, slot * 0.6));
@@ -183,9 +196,9 @@ function renderChart(days) {
   let svg = ticks.map((v) => `<line class="grid" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text class="axis" x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${usd(v)}</text>`).join("");
   days.forEach((d, i) => {
     const x = L + i * slot + (slot - bw) / 2;
-    const yAi = y(d.ai), yAll = y(d.ai + d.voice);
-    const gap = d.ai > 0 && d.voice > 0 ? 2 : 0; // a 2px surface gap between the two parts
-    svg += bar(x, y(0), yAi, "var(--ai)", d.voice === 0);
+    const yAi = y(d.ai), yAll = y(d.ai + sound(d));
+    const gap = d.ai > 0 && sound(d) > 0 ? 2 : 0; // a 2px surface gap between the two parts
+    svg += bar(x, y(0), yAi, "var(--ai)", sound(d) === 0);
     svg += bar(x, yAi - gap, yAll, "var(--voice)", true);
     if (i % 5 === 4 || i === days.length - 1) svg += `<text class="axis" x="${x + bw / 2}" y="${H - 8}" text-anchor="middle">${d.day.slice(5)}</text>`;
     svg += `<rect class="hit" data-i="${i}" x="${L + i * slot}" y="${T}" width="${slot}" height="${H - T - B}"/>`;
@@ -197,7 +210,7 @@ function renderChart(days) {
     r.addEventListener("mousemove", (e) => {
       const d = days[+r.dataset.i];
       tip.hidden = false;
-      tip.innerHTML = `<b>${d.day}</b><br>AI ${usd(d.ai)} · voice ${usd(d.voice)}<br>Total ${usd(d.ai + d.voice)}<br>${d.sessions} conversations · ${d.steps} requests`;
+      tip.innerHTML = `<b>${d.day}</b><br>AI ${usd(d.ai)} · voice ${usd(d.voice)} · mic ${usd(d.mic)}<br>Total ${usd(d.ai + sound(d))}<br>${d.sessions} conversations · ${d.steps} requests`;
       tip.style.left = Math.min(innerWidth - 200, e.clientX + 12) + "px";
       tip.style.top = e.clientY + 12 + "px";
     });
@@ -211,16 +224,16 @@ function niceMax(v) {
 
 function renderDayTable(days) {
   $("dayTable").innerHTML =
-    `<tr><th>Day</th><th class="num">AI</th><th class="num">Voice</th><th class="num">Total</th><th class="num">Conversations</th><th class="num">Requests</th><th class="num">Tokens</th><th class="num">Errors</th></tr>` +
-    [...days].reverse().map((d) => `<tr><td>${d.day}</td><td class="num">${usd(d.ai)}</td><td class="num">${usd(d.voice)}</td><td class="num">${usd(d.ai + d.voice)}</td><td class="num">${d.sessions}</td><td class="num">${d.steps}</td><td class="num">${tok(d.tokens)}</td><td class="num">${d.errors}</td></tr>`).join("");
+    `<tr><th>Day</th><th class="num">AI</th><th class="num">Voice</th><th class="num">Mic</th><th class="num">Total</th><th class="num">Conversations</th><th class="num">Requests</th><th class="num">Tokens</th><th class="num">Errors</th></tr>` +
+    [...days].reverse().map((d) => `<tr><td>${d.day}</td><td class="num">${usd(d.ai)}</td><td class="num">${usd(d.voice)}</td><td class="num">${usd(d.mic)}</td><td class="num">${usd(d.ai + d.voice + d.mic)}</td><td class="num">${d.sessions}</td><td class="num">${d.steps}</td><td class="num">${tok(d.tokens)}</td><td class="num">${d.errors}</td></tr>`).join("");
 }
 
 function renderSessions(list) {
   const t = $("sessions");
   if (!list.length) return void (t.innerHTML = `<tr><td class="muted">No conversations yet.</td></tr>`);
   t.innerHTML =
-    `<tr><th>Last activity</th><th>User</th><th>First message</th><th class="num">Requests</th><th class="num">AI</th><th class="num">Voice</th><th></th></tr>` +
-    list.map((s) => `<tr data-id="${esc(s.id)}" class="${s.id === selected ? "sel" : ""}"><td>${time(s.last)}</td><td>${esc(s.email || "—")}</td><td class="title">${esc(stripNotes(s.title) || "—")}</td><td class="num">${s.steps}</td><td class="num">${usd(s.ai)}</td><td class="num">${usd(s.voice)}</td><td>${s.errors ? `<span class="dot" title="errors">${s.errors}</span>` : ""}${s.country ? ` <span class="muted">${esc(s.country)}</span>` : ""}</td></tr>`).join("");
+    `<tr><th>Last activity</th><th>User</th><th>First message</th><th class="num">Requests</th><th class="num">AI</th><th class="num">Voice</th><th class="num">Mic</th><th></th></tr>` +
+    list.map((s) => `<tr data-id="${esc(s.id)}" class="${s.id === selected ? "sel" : ""}"><td>${time(s.last)}</td><td>${esc(s.email || "—")}</td><td class="title">${esc(stripNotes(s.title) || "—")}</td><td class="num">${s.steps}</td><td class="num">${usd(s.ai)}</td><td class="num">${usd(s.voice)}</td><td class="num">${usd(s.mic)}</td><td>${s.errors ? `<span class="dot" title="errors">${s.errors}</span>` : ""}${s.country ? ` <span class="muted">${esc(s.country)}</span>` : ""}</td></tr>`).join("");
   t.querySelectorAll("tr[data-id]").forEach((tr) => tr.addEventListener("click", () => {
     selected = tr.dataset.id;
     shownSteps = -1;
@@ -251,7 +264,7 @@ function renderDetail(steps, meta = {}) {
   const total = steps.reduce((a, s) => a + (s.cost || 0), 0);
   shownData = steps;
   const who = meta.owner ? `${esc(meta.owner.email || meta.owner.id)}${meta.owner.name ? ` (${esc(meta.owner.name)})` : ""}` : "unknown user";
-  const head = `<h2>${esc(stripNotes(meta.title) || "Conversation")}</h2><div class="muted">${who} · ${steps.length} AI requests · AI cost ${usd(total)} · started ${steps[0] ? time(steps[0].t) : ""}</div>` +
+  const head = `<h2>${esc(stripNotes(meta.title) || "Conversation")}</h2><div class="muted">${who} · ${steps.length} AI requests · AI cost ${usd(total)}${meta.voice ? ` · voice ${usd(meta.voice)}` : ""}${(meta.mic ?? []).map((m) => ` · mic ${esc(m.name)}, ${secs(m.seconds)}, ${usd(m.usd)}`).join("")} · started ${steps[0] ? time(steps[0].t) : ""}</div>` +
     `<div class="row"><button class="ghost" data-copy="all">📋 Copy the whole log</button><button class="ghost" data-copy="json">Copy as JSON</button></div>`;
   let html = `<h3 class="paneTitle">Behind the scenes <span class="muted">every request to the AI: what was sent, the raw answer, each tool call and its result</span></h3>`;
   steps.forEach((s, i) => {
