@@ -83,7 +83,7 @@ const VOICE_MODELS = { deepseek: "DeepSeek TTS", openai: "gpt-4o-mini-tts", elev
 export const NO_MODEL = "Model not recorded";
 // Providers answer with dated names ("gpt-6-luna-2026-11-02"): keep the name of the price list.
 const plainModel = (m) => (/^deepseek-chat/.test(m ?? "") ? "deepseek-flash" : m === "tavily" ? "Tavily search" : Object.keys(PRICES).find((k) => m?.startsWith(k)) ?? (m || NO_MODEL));
-const providerOf = (m) => m === NO_MODEL ? "Not recorded" : /^deepseek/i.test(m) ? "DeepSeek" : /^gpt/.test(m) ? "OpenAI" : /^(eleven|scribe)/i.test(m) ? "ElevenLabs" : /^qwen/i.test(m) ? "Alibaba" : /^gemini/.test(m) ? "Gemini" : /^tavily/i.test(m) ? "Tavily" : "Other";
+const providerOf = (m) => m === NO_MODEL ? "Not recorded" : /^deepseek/i.test(m) ? "DeepSeek" : /^gpt/.test(m) ? "OpenAI" : /^(eleven|scribe)/i.test(m) ? "ElevenLabs" : /^qwen/i.test(m) ? "Alibaba" : /^gemini/i.test(m) ? "Gemini" : /^tavily/i.test(m) ? "Tavily" : "Other";
 const byModel = (d, cat, model, usd) => (usd > 0 ? [["HINCRBYFLOAT", `lt:day:${d}`, `usd:${cat}|${model}`, usd]] : []);
 // The names shown on the admin page: company, product, version, and what it does when it isn't the AI itself.
 // (DeepSeek's own model list calls deepseek-flash "DeepSeek-V4.1-Flash", 2026-12-25.) The stored names stay as they are.
@@ -140,10 +140,20 @@ export async function fillModels() {
 const LISTEN_PRICE = Number(process.env.ELEVENLABS_LISTEN_PRICE) || 0.22; // US$ per hour of audio, both versions
 export const LISTEN = {
   browser: { name: "Browser", version: "built in", provider: "User's browser (Google, Apple, Microsoft)", usdPerHour: 0 },
-  "scribe-v2": { name: "Scribe v2 Realtime", version: "v2", provider: "ElevenLabs", model: "scribe_v2_realtime", usdPerHour: LISTEN_PRICE },
-  "scribe-v3": { name: "Scribe v3 Live", version: "v3", provider: "ElevenLabs", model: "scribe_v3_live", usdPerHour: LISTEN_PRICE },
+  "scribe-v2": { name: "Scribe v2 Realtime", version: "v2", provider: "ElevenLabs", model: "scribe_v2_realtime", usdPerHour: LISTEN_PRICE, key: "ELEVENLABS_API_KEY" },
+  "scribe-v3": { name: "Scribe v3 Live", version: "v3", provider: "ElevenLabs", model: "scribe_v3_live", usdPerHour: LISTEN_PRICE, key: "ELEVENLABS_API_KEY" },
+  // Google bills tokens: $2.50 per 1M in (25 a second) + $15 per 1M out (about 175 a minute) = its own estimate of $0.38 an hour.
+  "google-1": { name: "Gemini Transcribe Live 1", version: "1", provider: "Google", model: "gemini-transcribe-live-1", usdPerHour: Number(process.env.GEMINI_LISTEN_PRICE) || 0.38, key: "GEMINI_API_KEY" },
 };
 export const listenCost = (id, seconds) => ((LISTEN[id]?.usdPerHour ?? 0) / 3600) * seconds;
+// The last time a version could not be used, for the admin page: the app then goes on with the browser's
+// recognition, so nobody would notice.
+export const listenProblem = (id, text) => storeKind() ? redis([["SET", `lt:listen:problem:${id}`, JSON.stringify({ at: Date.now(), text: String(text).slice(0, 200) }), "EX", 30 * DAY]]) : null;
+export async function listenProblems() {
+  const ids = Object.keys(LISTEN).filter((id) => LISTEN[id].model);
+  const got = storeKind() ? await redis(ids.map((id) => ["GET", `lt:listen:problem:${id}`])) : [];
+  return Object.fromEntries(ids.map((id, i) => [id, got[i] ? JSON.parse(got[i]) : null]));
+}
 
 // ---------- storage ----------
 // Upstash Redis over its REST API (add it in Vercel: Storage → Upstash for Redis), or an

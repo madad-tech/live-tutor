@@ -148,3 +148,4 @@ td.title { white-space: normal; max-width: 280px; }
 .costLegend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; }
 .chart .hit:focus { outline: none; fill: #1f3a3314; }
 .tip i { display: inline-block; width: 10px; height: 3px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
+table.voices .note { max-width: 340px; white-space: normal; overflow-wrap: anywhere; }

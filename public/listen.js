@@ -1,5 +1,5 @@
-// The live microphone: sends what the user says to ElevenLabs Scribe and gives back the text as they speak.
-// Which version (v2 Realtime or v3 Live) is the admin's choice: the server puts it in the session's address.
+// The live microphone: sends what the user says to ElevenLabs Scribe or Google and gives back the text as they
+// speak. Which one is the admin's choice: the server gives the session's address (and Google's first message).
 //
 // Audio is billed per second sent, silence included, so nothing is sent while nobody talks: a small detector
 // here (loudness against the room's own noise) starts the sending, with the moment before it so the first
@@ -41,20 +41,36 @@ export function withoutEcho(text, spoken) {
   return rest.join(" ");
 }
 
+// Google's messages, as Scribe's. Its texts come in one message or two, as text or as bytes.
+function google(m) {
+  const c = m.serverContent, out = [];
+  if (m.setupComplete) out.push({ message_type: "session_started" });
+  if (c?.interimInputTranscription) out.push({ message_type: "partial_transcript", text: c.interimInputTranscription.text });
+  if (c?.inputTranscription?.text) out.push({ message_type: "committed_transcript", text: c.inputTranscription.text });
+  if (m.goAway) out.push({ message_type: "leaving" });
+  return out;
+}
+const utf8 = new TextDecoder();
+
 const base64 = (pcm) => btoa(String.fromCharCode(...new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength)));
 
-// ticket() -> {id, url} (throws when live listening isn't available); report(seconds, id, leaving) counts the
+// ticket() -> {id, url, setup?, pause?} (throws when live listening isn't available; setup = Google's protocol;
+// pause = the ms of silence that end a sentence, when that is decided here); report(seconds, id, leaving) counts the
 // audio sent; playing() = the tutor's voice is heard now. onPartial/onFinal(text, overTutor): overTutor = the
-// speech began while the tutor was talking, so it may be its echo. onFail(why): "blocked", "missing" or "service".
+// speech began while the tutor was talking, so it may be its echo. onFail(why, detail, id): "blocked", "missing" or
+// "service" (detail: what a session that had an address said).
 export function createEar({ ticket, report, playing, onPartial, onFinal, onFail }) {
   let on = false, ctx = null, stream = null, node = null;
   let recent = []; // the last 2 s: { pcm, sent, played }
   let ws = null, ready = false, id = null, openedAt = 0, openTimer = 0, spare = null, failures = 0;
   let waiting = []; // frames for a session that isn't open yet, or half a message
   let since = []; // frames of the sentence being said, to send again if the connection drops
+  let pad = 0; // how many of those come from before the speech
+  let newPart = 0; // where in them the user went on talking after a pause
   let samples = 0; // sent and not reported yet
+  let googles = false, pause = 0, ended = false; // ended: Google was told that the sentence is over
   let sending = false, talking = false, loud = 0, lastLoud = 0, lastSent = 0;
-  let partial = "", committed = false, overTutor = null;
+  let partial = "", committed = false, overTutor = null, wasOver = null;
   let lows = [], low = 1, lowN = 0; // the quietest moments of the last ~3 s = the room's noise
 
   const newSpare = () => { spare = { at: performance.now(), ticket: ticket() }; spare.ticket.catch(() => {}); return spare.ticket; };
@@ -69,6 +85,7 @@ export function createEar({ ticket, report, playing, onPartial, onFinal, onFail 
     if (level > (talking ? bar * 0.6 : bar)) { loud++; lastLoud = now; } else loud = 0;
     if (!talking && loud >= (played ? 4 : 2)) {
       talking = true;
+      newPart = Math.max(0, since.length - BEFORE);
       overTutor ??= played;
       if (!sending) begin();
     }
@@ -77,25 +94,28 @@ export function createEar({ ticket, report, playing, onPartial, onFinal, onFail 
     const f = { pcm, sent: false, played };
     recent = [...recent, f].slice(-BEFORE_NEW);
     if (sending) {
-      push(f);
       const quiet = now - lastLoud;
+      if (!ended) push(f);
+      else if (talking) { ended = false; recent.filter((f) => !f.sent).slice(-BEFORE).forEach(push); } // not over after all
+      if (googles && ready && !ended && !committed && !talking && quiet > pause) { flush(); ended = true; ws.send('{"realtimeInput":{"audioStreamEnd":true}}'); }
       if (committed && !talking && quiet > 300) end(); // the sentence came back
       else if (ready && !partial && !committed && quiet > 2500) end(); // a cough, a door
-      else if (quiet > 4000) { const text = partial; end(); close(); if (text) final(text); } // no end came: take what was heard
+      else if (quiet > 4000) { if (partial) final(partial); end(); close(); } // no end came: take what was heard
     } else if (ws && (now - lastSent > IDLE_CLOSE_MS || now - openedAt > RENEW_MS)) close();
   }
 
   function begin() {
-    sending = true; committed = false; since = [];
+    sending = true; committed = ended = false; since = [];
     const fresh = !ws;
     // The tutor's own voice from before the user spoke is sent as silence.
     const before = recent.filter((f) => !f.sent).slice(fresh ? 0 : -BEFORE);
+    pad = Math.max(0, before.length - BEFORE);
     before.forEach((f, i) => push(f.played && i < before.length - BEFORE ? Object.assign(f, { pcm: new Int16Array(f.pcm.length) }) : f));
     if (fresh) connect();
   }
   function end() {
     flush();
-    sending = false; committed = false; partial = ""; overTutor = null;
+    sending = committed = ended = false; partial = ""; wasOver = overTutor; overTutor = null;
     settle();
   }
   function push(f) {
@@ -109,7 +129,7 @@ export function createEar({ ticket, report, playing, onPartial, onFinal, onFail 
       const part = waiting.splice(0, 10), pcm = new Int16Array(part.reduce((n, p) => n + p.length, 0));
       let at = 0;
       for (const p of part) { pcm.set(p, at); at += p.length; }
-      ws.send(JSON.stringify({ message_type: "input_audio_chunk", audio_base_64: base64(pcm), sample_rate: RATE }));
+      ws.send(JSON.stringify(googles ? { realtimeInput: { audio: { data: base64(pcm), mimeType: `audio/pcm;rate=${RATE}` } } } : { message_type: "input_audio_chunk", audio_base_64: base64(pcm), sample_rate: RATE }));
       samples += pcm.length;
       lastSent = performance.now();
     }
@@ -120,7 +140,7 @@ export function createEar({ ticket, report, playing, onPartial, onFinal, onFail 
   }
   function final(text) {
     partial = "";
-    const over = !!overTutor;
+    const over = !!(sending ? overTutor : wasOver); // (a text can come after its sentence was given up)
     overTutor = talking ? playing() : null;
     onFinal(text, over);
   }
@@ -131,19 +151,29 @@ export function createEar({ ticket, report, playing, onPartial, onFinal, onFail 
     openTimer = setTimeout(() => fail("service", "no answer"), OPEN_MS);
     try {
       t = await (spare && performance.now() - spare.at < SPARE_MS ? spare.ticket : newSpare());
-    } catch (e) { return void (ws === mine && fail("service", e.message)); }
+    } catch (e) { return void (ws === mine && fail("service", e.message, false)); }
     spare = null;
     if (ws !== mine) return; // stopped meanwhile
     const s = (ws = new WebSocket(t.url));
     let why = "";
+    googles = !!t.setup; pause = t.pause ?? 0; id = t.id;
+    if (googles) {
+      s.binaryType = "arraybuffer";
+      s.onopen = () => s.send(JSON.stringify({ setup: t.setup }));
+      waiting.splice(0, pad); since.splice(0, pad); // only Scribe needs 2 s of sound to start
+    }
+    pad = 0;
     s.onmessage = (e) => {
       if (ws !== s) return;
       let m;
-      try { m = JSON.parse(e.data); } catch { return; }
+      try { m = JSON.parse(typeof e.data === "string" ? e.data : utf8.decode(e.data)); } catch { return; }
+      for (const x of googles ? google(m) : [m]) got(x);
+    };
+    const got = (m) => {
       const text = String(m.text ?? "").trim();
       if (m.message_type === "session_started") {
         clearTimeout(openTimer);
-        ready = true; id = t.id; openedAt = lastSent = performance.now();
+        ready = true; openedAt = lastSent = performance.now();
         flush();
         newSpare(); // the next session opens without waiting for an address
       } else if (m.message_type === "partial_transcript") {
@@ -152,7 +182,11 @@ export function createEar({ ticket, report, playing, onPartial, onFinal, onFail 
         onPartial(text, !!overTutor);
       } else if (m.message_type === "committed_transcript") {
         if (text) { failures = 0; final(text); }
-        committed = true; since = [];
+        // Talking already again: this text was the part before the pause, and what is being said now is still to come.
+        committed = !talking; ended = false; since = talking ? since.slice(newPart) : [];
+        newPart = 0;
+      } else if (m.message_type === "leaving") {
+        openedAt = -Infinity; // the service will close soon: change sessions after this sentence
       } else if ("error" in m || /error|exceeded|limited|overflow|exhausted|invalid|unaccepted|insufficient|throttled/.test(m.message_type)) {
         why = m.message_type;
         if (!HARMLESS.has(why)) console.warn("listen:", why, m.error ?? "");
@@ -162,10 +196,10 @@ export function createEar({ ticket, report, playing, onPartial, onFinal, onFail 
       if (ws !== s) return;
       const opened = ready;
       drop();
-      if (!opened || (why && !HARMLESS.has(why))) return fail("service", why || `closed ${e.code}`);
+      if (!opened || (why && !HARMLESS.has(why))) return fail("service", why || `closed ${e.code} ${e.reason ?? ""}`.trim());
       if (!sending) return;
       if (++failures > 2) return fail("service", "keeps closing");
-      partial = ""; waiting = [...since]; // in the middle of a sentence: say it again to a new session
+      partial = ""; waiting = [...since]; ended = false; // in the middle of a sentence: say it again to a new session
       connect();
     };
   }
@@ -180,11 +214,11 @@ export function createEar({ ticket, report, playing, onPartial, onFinal, onFail 
     try { s?.close?.(); } catch {}
     if (on && !spare) newSpare();
   }
-  function fail(why, detail) {
+  function fail(why, detail, tell = true) {
     if (!on) return;
     console.warn("listen:", why, detail ?? "");
     stop();
-    onFail(why);
+    onFail(why, tell ? detail : "", id);
   }
 
   // Call it from a click: some browsers only let sound start there.
@@ -223,5 +257,6 @@ export function createEar({ ticket, report, playing, onPartial, onFinal, onFail 
     if (text) final(text);
     overTutor = null;
   }
-  return { start, stop, settle, talking: () => on && talking };
+  // Still talking, or a pause too short to call the sentence over, or the text of the last words is on its way.
+  return { start, stop, settle, talking: () => on && (talking || (googles && sending && !committed) || performance.now() - lastLoud < pause) };
 }
