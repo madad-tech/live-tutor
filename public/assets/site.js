@@ -63,8 +63,8 @@
   document.addEventListener("click", (e) => {
     const b = e.target.closest("[data-ask]");
     if (b) askTutor(b.textContent.trim());
-    const f = e.target.closest("[data-ask-file]");
-    if (f) askAboutFile(f.textContent.trim());
+    const f = e.target.closest("[data-ask-sample]");
+    if (f) askSample(f.textContent.trim());
   });
   document.getElementById("askBox")?.addEventListener("submit", (e) => {
     e.preventDefault();
@@ -74,12 +74,12 @@
     askTutor(q);
   });
   askText?.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); askText.form.requestSubmit(); } });
-  // An example about the visitor's own document: the tutor opens with the question written and asks for the file.
-  async function askAboutFile(q) {
-    if (await me) return location.assign("/app?show=" + encodeURIComponent(q));
+  // The example with a document: the tutor opens with a sample contract attached and explains it.
+  async function askSample(q) {
+    if (await me) return location.assign("/app?sample=" + encodeURIComponent(q));
     openFull(true);
     await tutorReady();
-    frame.contentWindow.ltAskFile?.(q);
+    frame.contentWindow.ltAskSample?.(q);
   }
   async function askTutor(q) {
     if (await me) return location.assign("/app?q=" + encodeURIComponent(q));

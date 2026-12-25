@@ -204,14 +204,18 @@ if (GUEST) {
 if (EMBED) document.body.classList.add("embed");
 // The landing page asks its example questions through this.
 window.ltAsk = (q) => { if (typeof q === "string" && q.trim()) send(q.trim().slice(0, 4000)); };
-// An example about the user's own document ("Explain my contract"): the question is written, the file picker opens.
-window.ltAskFile = (q) => {
-  textEl.value = q;
-  const how = "Add it with the paper clip: a photo or a PDF. Then press Send.";
-  if (document.body.classList.contains("atHome")) homeNote(how);
-  else addMsg("tutor", "Sure, show it to me. " + how);
-  textEl.focus();
-  try { $("attachFile").click(); } catch {} // a browser may refuse without a fresh click: the text above says what to do
+// The landing page's "Explain this contract": a made-up contract is attached and the question sent.
+window.ltAskSample = async (q) => {
+  try {
+    const r = await fetch("/assets/sample-contract.pdf");
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    addFiles([new File([await r.blob()], "Sample contract.pdf", { type: "application/pdf" })]);
+  } catch (e) {
+    console.warn("sample contract:", e);
+    return addMsg("tutor note", "The sample contract didn't load. Add your own with the paper clip.");
+  }
+  addMsg("tutor note", "This is a made-up sample. To ask about your own contract, add it with the paper clip.");
+  send(String(q).slice(0, 500));
 };
 window.ltStop = () => interrupt(); // "Back to the page" on the landing page
 
@@ -2711,8 +2715,8 @@ updateStatus();
 if (atHome()) showHome();
 lessonsStart().then(async () => {
   if (atHome()) {
-    const show = PARAMS.get("show");
-    if (show) { window.history.replaceState(null, "", location.pathname); window.ltAskFile(show.slice(0, 500)); }
+    const sample = PARAMS.get("sample");
+    if (sample) { window.history.replaceState(null, "", location.pathname); window.ltAskSample(sample); }
     await saving;
     renderHome();
   }
