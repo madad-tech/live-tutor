@@ -178,11 +178,11 @@ const E = [];
 })();
 const beeW = (t) => [mix(mix(1240, 1130, ramp(t, 38.4, 41)), 1010, ramp(t, 46, 49.5)) + Math.sin(t * 1.1) * 26, 330 + Math.sin(t * 1.7) * 44 - 125 * ramp(t, 43.6, 46)];
 const SUNW = [1560, 175];
-function world(ctx, t) {
-  reset(ctx); ctx.fillStyle = PAPER; ctx.fillRect(0, 0, W, H); miniSun(ctx, ...SUNW, 92, ramp(t, 38.4, 39.2)); const z = camS(t), cx = camW(t);
+function world(ctx, t, { beeAt: [ox0, oy0] = [0, 0], sunDown = 0 } = {}) { // where the bee is moved to, how far the sun has gone down
+  reset(ctx); ctx.fillStyle = PAPER; ctx.fillRect(0, 0, W, H); miniSun(ctx, SUNW[0], SUNW[1] + sunDown, 92, ramp(t, 38.4, 39.2)); const z = camS(t), cx = camW(t);
   for (const e of E) { const ox = CX - cx * e.par * z + (e.par === 0.12 ? (t - 38) * 5 : 0), x0 = ox + e.x0 * z, x1 = ox + e.x1 * z; if (t < e.at || x1 < -60 || x0 > W + 60) continue; ctx.setTransform(z, 0, 0, z, ox, (GY + 60) * (1 - z)); drawn(ctx, e, (t - e.at) / 0.75, e.c, e.z > 8 ? INK : "#5a9480", z); }
-  reset(ctx); const [bx, by] = beeW(t), tr = Array.from({ length: 60 }, (_, i) => { const q = t - 0.12 - i * 0.03, p = beeW(q); return [p[0] + (camW(q) - cx) * z * 0.55, p[1]]; }); dash(ctx, tr, "#fffdf8", 9, 0, 0, 0.6); dash(ctx, tr, INK, 4, 2, 13, 0.8);
-  for (let i = 0; i < 44; i++) { const T0 = 38.6 + i * 0.27, a = t - T0; if (a < 0 || a > 2.4) continue; const p = beeW(T0), q = rnd(i + 9)(); ctx.globalAlpha = 1 - a / 2.4; ctx.fillStyle = "#e9b233"; ctx.beginPath(); ctx.arc(p[0] + (camW(T0) - cx) * z * 0.7 + Math.sin(a * 3 + i) * 12, p[1] + 60 + a * a * 70 + a * 20, 4 + q * 3.5, 0, TAU); ctx.fill(); } ctx.globalAlpha = 1;
+  reset(ctx); const beeO = (q) => { const p = beeW(q); return [p[0] + ox0, p[1] + oy0]; }, [bx, by] = beeO(t), tr = Array.from({ length: 60 }, (_, i) => { const q = t - 0.12 - i * 0.03, p = beeO(q); return [p[0] + (camW(q) - cx) * z * 0.55, p[1]]; }); dash(ctx, tr, "#fffdf8", 9, 0, 0, 0.6); dash(ctx, tr, INK, 4, 2, 13, 0.8);
+  for (let i = 0; i < 44; i++) { const T0 = 38.6 + i * 0.27, a = t - T0; if (a < 0 || a > 2.4) continue; const p = beeO(T0), q = rnd(i + 9)(); ctx.globalAlpha = 1 - a / 2.4; ctx.fillStyle = "#e9b233"; ctx.beginPath(); ctx.arc(p[0] + (camW(T0) - cx) * z * 0.7 + Math.sin(a * 3 + i) * 12, p[1] + 60 + a * a * 70 + a * 20, 4 + q * 3.5, 0, TAU); ctx.fill(); } ctx.globalAlpha = 1;
   const [j, l] = buzz(t, 5); beeVec(ctx, beeShape(flat(bx + j * 3, by + l * 3, (300 / BL) * WL, { yaw: Math.PI - 0.4, roll: 0.2, pitch: 0.08 }), t, { phi: flap(t) }), 0, 1, 0, 0.5);
 }
 

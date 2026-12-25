@@ -48,7 +48,7 @@ def beats(a, b, k=.5, h=0.0, c=0.0):
         if c and i % 2: clap(t, c * 1.5)
 beats(5, 10, .34, .04); beats(10.5, 14.5, .4, .06); beats(16, 21, .46, .075, .05); beats(26, 31, .36, .05); beats(35.5, 42.5, .42, .06, .04); beats(43, 48.5, .52, .10, .085); beats(50.5, 57, .42, .06, .05); beats(57.5, 63, .52, .095, .08)
 for a, b in ((20.5, 21.5), (42.5, 43), (48.5, 49.5), (63, 63.5)):
-    for i, t in enumerate(np.arange(a, b, .125)): clap(t, .02 + .04 * i * .125 / (b - a))
+    for i, t in enumerate(np.arange(a, b, .125)): clap(t, .012 + .022 * i * .125 / (b - a))
 
 # --- the questions: keys, the send button, the answer
 UP = [69, 74, 76, 81]
@@ -60,44 +60,47 @@ for j, q in enumerate(ASKS):
 for f in FACTS: tap(f["a"], .09, .5 if f.get("right") else 0 if f.get("mid") else -.45, 240)
 
 # --- nature
-air = np.interp(sec, [0, .8, 3, 4.4, 31.4, 31.8, 35, 35.5], [0, 1, 1, 0, 0, 1, 1, 0]); add(dry, norm(band(noise(T), 220, 1500)) * (.5 + .5 * slow(T, .5)) * air, 0, .06)
-for t, f, p in ((.5, 3000, -.7), (.8, 3500, -.7), (2.1, 2700, .8), (32.6, 3200, .6), (32.85, 3600, .6), (34.2, 2900, -.6)): q = np.arange(int(.15 * SR)) / SR; add(wet, np.sin(2 * np.pi * (f * q + 700 * np.sin(q * 38) / 38)) * np.sin(np.pi * q / .15) ** 2, t, .06, p)
-buzz(.1, 4.5, [[0, 2.6, 3.9, 4.5], [238, 230, 62, 34]], [[0, 1.6, 3, 4.5], [.06, .55, .95, .5]], [[0, 3], [-.8, .15]], .17, a=.4, r=.35); buzz(31.5, 1.6, [[0, 1, 1.6], [225, 200, 120]], [[0, .9, 1.6], [.9, .6, 0]], [[0, 1.6], [-.3, .2]], .12, a=.05, r=.2); buzz(43, 5.6, [[0, 5.6], [232, 226]], [[0, 5.6], [.5, .3]], [[0, 5.6], [.1, -.1]], .035, a=.2, r=.5); buzz(50.6, 6.8, [[0, 6.8], [128, 132]], [[0, 1, 6.8], [0, .6, .5]], [[0, 6], [-.4, -.4]], .05, a=.4, r=.5)
+air = np.interp(sec, [0, .8, 3, 4.4, 31.5, 32.7, 34.6, 35.5], [0, 1, 1, 0, 0, 1, 1, 0]); add(dry, norm(band(noise(T), 220, 1500)) * (.5 + .5 * slow(T, .5)) * air, 0, .06)
+for t, f, p in ((.5, 3000, -.7), (.8, 3500, -.7), (2.1, 2700, .8), (32.9, 3200, .6), (33.15, 3600, .6), (34.2, 2900, -.6)): q = np.arange(int(.15 * SR)) / SR; add(wet, np.sin(2 * np.pi * (f * q + 700 * np.sin(q * 38) / 38)) * np.sin(np.pi * q / .15) ** 2, t, .06, p)
+buzz(.1, 4.5, [[0, 2.6, 3.9, 4.5], [238, 230, 62, 34]], [[0, 1.6, 3, 4.5], [.06, .55, .95, .5]], [[0, 3], [-.8, .15]], .17, a=.4, r=.35); buzz(30.2, 2.6, [[0, 2, 2.6], [228, 212, 130]], [[0, 1.6, 2.6], [.35, .8, 0]], [[0, 2.6], [.6, .15]], .10, a=.6, r=.25); buzz(34.2, 1.1, [[0, .4, 1.1], [150, 224, 240]], [[0, .4, 1.1], [.3, .8, .1]], [[0, 1.1], [.2, -.2]], .10, a=.15, r=.4); buzz(43, 5.6, [[0, 5.6], [232, 226]], [[0, 5.6], [.5, .3]], [[0, 5.6], [.1, -.1]], .035, a=.2, r=.5); buzz(50.6, 6.8, [[0, 6.8], [128, 132]], [[0, 1, 6.8], [0, .6, .5]], [[0, 6], [-.4, -.4]], .05, a=.4, r=.5)
 # the air: each half stroke of the wing pushes a soft gust (the film shows 1.5 beats a second)
 for i in range(18): t = 4.5 + i / 3; whoosh(t, .42, .085 if t < 9.4 else .05, 160, 1500, (-.5, .5) if i % 2 else (.5, -.5))
 whoosh(9.6, 1.3, .16, 300, 6000)
 # seeds popping out of the middle, faster and faster; petals
 for i in range(46): t = 10.5 + 1.8 * (i / 46) ** .8; marimba([74, 78, 81, 86, 90][i % 5], t, .025 + .02 * (i % 5 == 0), .5 * np.sin(i))
 for i in range(12): scratch(13.6 + i * .06, .12, .05, np.sin(i))
-whoosh(14.5, 1.1, .15, 120, 2400); 
+whoosh(14.45, 1.5, .11, 120, 2000)
 for i in range(18): t = 16 + i * .25; m = [50, 54, 57, 62, 66, 69, 74, 78, 81][i // 2]; pluck(m + 12, t, .05, -.3 + i * .03)
 # chalk: the light on its way, a clock running, and it lands
-scratch(21.5, 1.2, .10, -.3, 10); scratch(22.5, 2.4, .075, .1, 14)
+whoosh(20.8, 1.7, .08, 200, 3000, (.6, -.5)); scratch(21.5, 1.2, .08, -.3, 10); scratch(22.5, 2.4, .075, .1, 14)
 for i in range(20): click(22.5 + i * .12, .035, -.5 + i * .05, 1.4)
-bell(93, 24.9, .07, .4); bell(98, 25.0, .04, .5); whoosh(25.3, .8, .14)
+bell(93, 24.9, .07, .4); bell(98, 25.0, .04, .5); whoosh(24.9, 1.2, .08)
 # her eyes: the lenses close over everything
 for i in range(34): t = 26.15 + .95 * (i / 34); q = np.arange(int(.05 * SR)) / SR; add(wet, np.sin(2 * np.pi * (900 + 45 * i) * q) * np.exp(-q * 70), t, .05, r.uniform(-.8, .8))
 for i in range(5): bell(70, 27.4 + i * .72, .035, .2)
-whoosh(30.7, .9, .15, 200, 5000)
-for i in range(26): pluck(r.choice([86, 88, 90, 93, 95]), 33.0 + 1.7 * r.random(), .022, r.uniform(-.2, .6)) # pollen jumping
+# the violet flower turns into the real one, lens by lens, where it stands
+for i in range(30): t = 31.55 + 1.1 * (i / 30) ** .8; q = np.arange(int(.09 * SR)) / SR; add(wet, np.sin(2 * np.pi * (2300 - 45 * i) * q) * np.exp(-q * 42), t, .035, r.uniform(-.8, .8))
+swell(31.3, 1.5, .06)
+for i in range(26): pluck(r.choice([86, 88, 90, 93, 95]), 33.2 + 1.3 * r.random(), .022, r.uniform(-.2, .6)) # pollen jumping
+for i in range(5): marimba([74, 78, 81, 83, 86][i], 34.78 + i * .06, .05, -.2 + i * .15) # five petals open over the flower
 # ten grains, ten seeds; the petals; the apple; its five points
 for i in range(10): marimba([74, 76, 78, 81, 83, 86, 88, 90, 93, 98][i], 36.15 + i * .125 + .12, .085, -.4 + i * .08)
 whoosh(37.6, 1.0, .07, 900, 6000, (0, -.7)); swell(38, 1.3, .05)
 for i in range(5): bell([74, 78, 81, 86, 90][i], 40.4 + i * .125, .06, -.4 + i * .2)
-whoosh(41.4, .5, .08); tap(41.9, .22); whoosh(42.2, .9, .10); tap(43, .3, 0, 150)
+whoosh(41.4, .5, .08); tap(41.9, .22); whoosh(41.9, 1.2, .07); tap(43, .3, 0, 150)
 # the long way: everything is drawn as it passes
 for i in range(42): scratch(43 + i * .135, .13, .032, r.uniform(-.9, .1))
-for i in range(24): q = np.arange(int(.05 * SR)) / SR; add(dry, np.sin(2 * np.pi * r.choice([1175, 1480, 1760]) * q) * np.exp(-q * 60), 48.85 + i * .026, .045, r.uniform(-.8, .8)) # lights going on
+for i in range(24): q = np.arange(int(.05 * SR)) / SR; add(dry, np.sin(2 * np.pi * r.choice([1175, 1480, 1760]) * q) * np.exp(-q * 60), 48.5 + i * .05, .04, r.uniform(-.8, .8)) # lights going on
 for i in range(16): tap(49.55 + i * .06, .05, np.sin(i), 300 - i * 8)
 for i in range(int((56.8 - 50.9) / .0625)): t = 50.9 + i * .0625; (hat(t, .03 if (t % 1) < .5 else 0, -.4, .03)) # the waggle
-whoosh(56.9, .7, .16)
+whoosh(56.5, 1.0, .08, 250, 4200, (.6, 0))
 # circles, squeeze, walls unrolled
 for i in range(14): marimba([62, 66, 69, 74, 78][i % 5], 57.5 + i * .04, .05, np.sin(i * 2)); 
-click(59.5, .25); click(59.62, .12); boom(59.5, .3); whoosh(60.75, .5, .08)
+click(59.5, .25); click(59.62, .12); boom(59.5, .3); whoosh(60.75, .8, .06, 250, 4200, (0, -.5))
 for i in range(3): pluck([62, 66, 74][i] + 12, 60.95 + i * .1, .08, -.2 + i * .2); whoosh(61.4 + i * .12, .7, .05, 800, 5000)
 bell(86, 62.35, .08); bell(90, 62.45, .05)
 # home, one drop, a breath, and it divides
-scratch(63.5, .9, .10, 0, 9); 
+whoosh(62.7, .9, .06, 250, 4200, (-.5, 0)); scratch(63.3, 1.0, .08, 0, 9)
 for i, m in enumerate([74, 69, 66]): piano(m, 63.75 + i * .25, .07)
 q = np.arange(int(.35 * SR)) / SR; add(wet, np.sin(2 * np.pi * (620 * q + 260 * q ** 2)) * np.exp(-q * 13), 65.45, .30); add(dry, np.sin(2 * np.pi * (620 * q + 260 * q ** 2)) * np.exp(-q * 16), 65.45, .16)
 heart(66.5, .42); heart(67.0, .5); swell(66, 1.5, .16); [bell(m, 65.6 + i * .12, .03) for i, m in enumerate([74, 78, 81, 86, 90])]

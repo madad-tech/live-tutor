@@ -27,7 +27,8 @@ cd follow-the-gold && python3 air.py 10.5 && python3 air_lines.py   # the air: a
 cd .. && node render.cjs follow-the-gold && python3 follow-the-gold/sound.py && ./build.sh follow-the-gold
 ```
 
-- `script.js` holds every question and fact on screen, the slogan and the name, with their times. The pictures are in `1-fly.js` to `6-divide.js`. 120 beats a minute, so every cut is on a half second.
+- `script.js` holds every question and fact on screen, the slogan and the name, with their times. The pictures are in `1-fly.js` to `6-divide.js`. 120 beats a minute, so every change is on a half second.
+- **No hard changes**: something always stays on screen and becomes the next thing (bee, whirl, seeds, flower, seed, sun, Earth, flower, violet flower, real flower, blossom, apple, tree, city windows, cells, hive on the map, middle cell, brackets). The violet flower and the real one share one camera (`rig`, `shot7` in `3-see.js`); the real flower in `lib/bee.js` has the drawn one's petals, seeds, stem and leaves (`window.SUNFLOWER`).
 - `air.py` solves the Navier-Stokes equations in two dimensions around a flapping wing section (Reynolds number 420), shown about 150 times slower than a bee. It is a slice of the air, not a full three-dimensional bee.
 
 **Real shots.** Two scenes stand in for real footage: `01-fly` and `07-land`. Our words, marks and transitions are laid on top, so the video needs none of them:
@@ -40,7 +41,7 @@ node render.cjs follow-the-gold --keyframes    # first and last picture of each 
 ```
 
 - **01-fly** (4.5 s, must END on our last picture: the drawn bee takes the real one's place): *Real macro nature footage in slow motion, a summer meadow out of focus in warm morning light. One honey bee flies in from the left and hovers right of the centre, side view, facing right, wings beating, pollen in the air. Shallow depth of field. No people, no text.*
-- **07-land** (4 s, must START on our first picture: hairs, charges and pollen are drawn over the bee): *Real extreme macro footage, a honey bee lands on the brown centre of a large yellow sunflower and walks slowly in place, side view, facing right; the hairs on her back catch the light and pollen grains stick to them. No people, no text.*
+- **07-land** (4 s, must START on our first picture without words, `out/keyframes/07-land-first.jpg`, and keep the camera almost still: the violet flower turns into the real one where it stands, so both must match): *Real macro footage of one large yellow sunflower facing the camera, right of the centre, on a green stem with two leaves, a sunny meadow far out of focus behind it. A honey bee flies in from the upper right, lands on the brown disc and stays there while pollen sticks to her hairs; after about two and a half seconds she takes off upwards and leaves the picture. Steady camera, soft morning light. No people, no text.*
 - **Suggested third, 50.4 to 53.5 s** (inside 10-home; its layer must be separated from the drawn bees first): *Real macro footage inside a beehive, dozens of honey bees on a honeycomb of regular hexagonal cells, one bee in the middle waggling her body from side to side as she walks in a straight line. Warm, dim light. No people, no text.*
 
 `node mark.cjs follow-the-gold` writes `out/follow-the-gold-marked.mp4`: the film with coloured sides wherever a real video goes (`shots` in `scenes.json`; pink = ready, blue = suggested).
