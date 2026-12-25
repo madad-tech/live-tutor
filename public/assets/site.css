@@ -186,3 +186,5 @@ html.intro-on { overflow: hidden; }
 .try-frame iframe { display: block; width: 100%; height: 100%; border: 0; border-radius: 12px; }
 .try-close { position: absolute; top: 10px; left: 12px; z-index: 2; background: var(--ink); color: #fff; border: 0; border-radius: 999px; padding: 8px 14px; font: inherit; font-weight: 600; cursor: pointer; }
 html.tutor-full { overflow: hidden; }
+/* The slogan is two words: bigger than a sentence would be */
+.hero#try h1 { font-size: clamp(48px, 8vw, 88px); }

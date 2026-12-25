@@ -22,7 +22,7 @@ An always-on AI tutor (a small character on the board) you talk to or type to. I
 - "Chalk & Paper": chalkboard green `#1F3A33` frame (player, buttons, active tab), warm paper `#F7F3EA` background, chalk `#EEF3EF`, yellow `#F2C94C` accent; Nunito (Google Fonts) for the interface (owner's choice 2026-12-22, was DM Sans).
 - Logo (owner's choice): a tilted hexagon cut by a zigzag into two bracket halves that touch at both ends (`public/logo.svg`, `favicon.svg`, `apple-touch-icon.png`). Shown with the name at the top of the side panel and in the admin header. Design explorations: the "Live Tutor visual identity" canvas artifact.
 - The site pages (landing, login, account, legal, 404) use the same identity through the variables at the top of `public/assets/site.css`; `assets/og.png` is the share image (rendered from HTML with Playwright).
-- Marketing voice (owner's doc "The idea: bridging people and AI"): for **anyone**, not only students; the idea first ("AI that understands you, so you can understand anything"; people had to learn their tools' language, AI can learn ours); simple; **no human faces** in promotion. The landing has an "idea" band with that philosophy.
+- Marketing voice (owner's doc "The idea: bridging people and AI"): for **anyone**, not only students; **slogan "Keep asking."** on its own (owner's choice, 2026-12-25; it replaced "AI that understands you, so you can understand anything" on the landing page, titles and share image); the idea (people had to learn their tools' language, AI can learn ours); simple; **no human faces** in promotion. The landing has an "idea" band with that philosophy.
 
 ## Admin and app changes (owner's choices, 2026-12-22)
 
