@@ -85,10 +85,22 @@ export const NO_MODEL = "Model not recorded";
 const plainModel = (m) => (/^deepseek-chat/.test(m ?? "") ? "deepseek-flash" : m === "tavily" ? "Tavily search" : Object.keys(PRICES).find((k) => m?.startsWith(k)) ?? (m || NO_MODEL));
 const providerOf = (m) => m === NO_MODEL ? "Not recorded" : /^deepseek/i.test(m) ? "DeepSeek" : /^gpt/.test(m) ? "OpenAI" : /^(eleven|scribe)/i.test(m) ? "ElevenLabs" : /^qwen/i.test(m) ? "Alibaba" : /^gemini/.test(m) ? "Gemini" : /^tavily/i.test(m) ? "Tavily" : "Other";
 const byModel = (d, cat, model, usd) => (usd > 0 ? [["HINCRBYFLOAT", `lt:day:${d}`, `usd:${cat}|${model}`, usd]] : []);
+// The names shown on the admin page: company, product, version, and what it does when it isn't the AI itself.
+// (DeepSeek's own model list calls deepseek-flash "DeepSeek-V4.1-Flash", 2026-12-25.) The stored names stay as they are.
+const FULL_NAMES = {
+  "deepseek-flash": "DeepSeek V4.1 Flash", "deepseek-v4-pro": "DeepSeek V4 Pro",
+  "gpt-6-luna": "OpenAI GPT-6 Luna", "gpt-5.6-luna": "OpenAI GPT-5.6 Luna", "gpt-4.1-mini": "OpenAI GPT-4.1 mini", "gpt-5.4-mini": "OpenAI GPT-5.4 mini", "gpt-5.5": "OpenAI GPT-5.5",
+  "gemini-3.5-flash": "Google Gemini 3.5 Flash", "gemini-3.5-flash-lite": "Google Gemini 3.5 Flash-Lite",
+  "qwen4-max": "Alibaba Qwen 4 Max", "qwen3.7-plus": "Alibaba Qwen 3.7 Plus", "qwen3.6-flash": "Alibaba Qwen 3.6 Flash",
+  "Tavily search": "Tavily (web search)",
+  "DeepSeek TTS": "DeepSeek TTS (voice)", "gpt-4o-mini-tts": "OpenAI GPT-4o mini TTS (voice)", "Eleven v3": "ElevenLabs v3 (voice)", "Eleven Flash v2.5": "ElevenLabs Flash v2.5 (voice)", "Qwen Audio 3.0 TTS": "Alibaba Qwen Audio 3.0 TTS Plus (voice)",
+  "Scribe v2 Realtime": "ElevenLabs Scribe v2 Realtime (transcription)", "Scribe v3 Live": "ElevenLabs Scribe v3 Live (transcription)",
+};
+const fullName = (cat, m) => (m === NO_MODEL ? `${cat === "ai" ? "AI" : "Voice"} model not recorded` : FULL_NAMES[m] ?? m);
 // A day's costs as [{cat, provider, model, usd}]. What was spent before models were recorded has no model.
 function costsOf(h) {
   const out = [], known = { ai: 0, voice: 0 };
-  const add = (cat, model, usd) => out.push({ cat, provider: providerOf(model), model, usd });
+  const add = (cat, model, usd) => out.push({ cat, provider: providerOf(model), model: fullName(cat, model), usd });
   for (const k in h) {
     const m = /^usd:(ai|voice)\|(.+)$/.exec(k);
     if (m) { known[m[1]] += +h[k]; add(m[1], m[2], +h[k]); }
@@ -296,7 +308,7 @@ export async function days(n) {
   return list.map((d, i) => {
     const h = hash(res[2 * i]), costs = costsOf(h);
     return { day: d, ai: +h.ai || 0, voice: +h.voice || 0, mic: +h.mic || 0, micSeconds: micSeconds(h), costs,
-      unfilled: d !== today() && !h.filled && costs.some((c) => c.cat === "ai" && c.model === NO_MODEL), steps: +h.steps || 0, errors: +h.errors || 0, tokens: +h.tokens || 0, cached: +h.cached || 0, voiceChars: +h.voiceChars || 0, sessions: +res[2 * i + 1] || 0 };
+      unfilled: d !== today() && !h.filled && costs.some((c) => c.cat === "ai" && c.provider === "Not recorded"), steps: +h.steps || 0, errors: +h.errors || 0, tokens: +h.tokens || 0, cached: +h.cached || 0, voiceChars: +h.voiceChars || 0, sessions: +res[2 * i + 1] || 0 };
   });
 }
 

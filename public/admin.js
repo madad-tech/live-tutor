@@ -186,12 +186,12 @@ let filling = false, drawn = "";
 const pick = { range: "30", by: "cat", from: "", to: "", ...(() => { try { return JSON.parse(localStorage.getItem("lt-admin-costs")) || {}; } catch { return {}; } })() };
 
 // Colours belong to a name and never change while the page is open. Grey = the model wasn't recorded.
-const HUES = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"], GREY = "#a9aeb5", REST = "All other models";
+const HUES = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"], GREY = "#a9aeb5", REST = "#6b7280";
 const NAMES = { ai: "AI", voice: "Voice", mic: "Mic" };
 const colours = { cat: new Map([["AI", 0], ["Voice", 1], ["Mic", 2]]), provider: new Map(["DeepSeek", "OpenAI", "ElevenLabs", "Alibaba", "Gemini", "Tavily"].map((n, i) => [n, i])), model: new Map() };
 const seriesOf = (c) => (pick.by === "cat" ? NAMES[c.cat] : c[pick.by]);
 const noModel = (n) => /not recorded$/i.test(n);
-const hue = (n) => (noModel(n) ? GREY : n === REST || n === "Other" ? "#6b7280" : HUES[colours[pick.by].get(n)]);
+const hue = (n) => (noModel(n) ? GREY : HUES[colours[pick.by].get(n)] ?? REST); // more names than colours: dark grey, still named
 
 function gotDays(days) {
   for (const d of days) costDays.set(d.day, d);
@@ -235,8 +235,7 @@ function drawCosts() {
   for (const d of days) for (const c of d.costs) totals.set(seriesOf(c), (totals.get(seriesOf(c)) ?? 0) + c.usd);
   if (pick.by === "model") for (const [n] of [...totals].sort((a, b) => b[1] - a[1])) if (!noModel(n) && !colours.model.has(n) && colours.model.size < HUES.length) colours.model.set(n, colours.model.size);
   const slot = (n) => (noModel(n) ? 99 : colours[pick.by].get(n) ?? 98);
-  const name = (c) => { const n = seriesOf(c); return pick.by === "model" && slot(n) === 98 ? REST : n; };
-  const add = (into, d) => { for (const c of d.costs) into.by.set(name(c), (into.by.get(name(c)) ?? 0) + c.usd); into.sessions += d.sessions; into.steps += d.steps; };
+  const add = (into, d) => { for (const c of d.costs) into.by.set(seriesOf(c), (into.by.get(seriesOf(c)) ?? 0) + c.usd); into.sessions += d.sessions; into.steps += d.steps; };
   const all = { by: new Map(), sessions: 0, steps: 0 };
   days.forEach((d) => add(all, d));
   if (pick.by === "cat") for (const n of Object.values(NAMES)) if (!all.by.has(n)) all.by.set(n, 0); // always the three categories
