@@ -86,8 +86,11 @@ async function loadSettings() {
   $("settingsForm").innerHTML =
     `<label>AI model <select name="model">${d.models.map((m) => opt(m, m, s.model)).join("")}</select></label>` +
     `<label>Thinking <select name="effort">${d.efforts.map((e) => opt(e, e === "off" ? "off (fast, recommended)" : e + " (slower)", s.effort)).join("")}</select></label>` +
-    `<label>Default voice <select name="defaultVoice">${d.voices.map((v) => opt(v.id, `${v.name} · ${v.id}`, s.defaultVoice)).join("")}</select></label>` +
-    `<fieldset><legend>Voices users can pick (in the app's ⚙ settings, by name)</legend>${d.voices.map((v) => `<label class="chk"><input type="checkbox" name="voices" value="${esc(v.id)}"${s.voices.includes(v.id) ? " checked" : ""}${v.id === "browser" ? " disabled checked" : ""}> ${esc(v.name)} <span class="muted">${esc(v.id)}</span></label>`).join("")}</fieldset>` +
+    `<label>Default voice <select name="defaultVoice">${d.voices.map((v) => opt(v.id, `${v.name} · ${v.provider}`, s.defaultVoice)).join("")}</select></label>` +
+    `<fieldset><legend>Voices users can pick (in the app's ⚙ settings, by name)</legend><div class="scroll"><table class="voices"><tr><th>Voice</th><th>Provider</th><th class="num">Per second</th><th class="num">Per minute</th></tr>` +
+    d.voices.map((v) => `<tr><td><label class="chk"><input type="checkbox" name="voices" value="${esc(v.id)}"${s.voices.includes(v.id) ? " checked" : ""}${v.id === "browser" ? " disabled checked" : ""}> ${esc(v.name)}</label></td><td>${esc(v.provider)}</td>` +
+      (v.usdPerSecond ? `<td class="num">$${v.usdPerSecond.toFixed(5)}</td><td class="num">$${(v.usdPerSecond * 60).toFixed(3)}</td></tr>` : `<td class="num">free</td><td class="num">free</td></tr>`)).join("") +
+    `</table></div><p class="muted">Estimated cost while the voice is speaking, at about 15 characters a second. Providers bill by text, not by time.</p></fieldset>` +
     limitFields(s.limits || {}) +
     `<div class="row"><button type="submit">Save</button><span class="muted" id="settingsMsg"></span></div>` +
     `<details class="sys"><summary class="muted">The system prompt every request starts with (${systemPrompt.length.toLocaleString()} characters)</summary><pre>${esc(systemPrompt)}</pre></details>`;

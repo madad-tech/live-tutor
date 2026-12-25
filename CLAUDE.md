@@ -27,6 +27,7 @@ An always-on AI tutor (a small character on the board) you talk to or type to. I
 ## Admin and app changes (owner's choices, 2026-12-22)
 
 - `/admin` opens for a signed-in Google account in `ADMIN_EMAILS` (the owner sets it in Vercel; never commit the address) or with `ADMIN_PASSWORD`. Sections: costs, settings (model, thinking, default voice, offered voices, the system prompt to read), users (click → their conversations, `lt:usessions:<uid>`), conversation detail in two panes: the conversation as lived (left) and the raw steps (right: input messages, raw output, tool calls with results).
+- The voices table in settings shows each voice's provider and estimated cost per second and minute of speech (owner, 2026-12-25): `voiceInfo` in _lib.js, from the per-character prices at 15 characters a second.
 - Conversations record their owner (`uid` on `lt:session:<id>`); the title is the student's first words after the `[Board size…]`/`[About this student…]` notes.
 - Status: one plain word only (Ready, Listening, Thinking, Drawing, Looking, Searching, Talking, Paused; `statusWord` in app.js), never file names or tool details; the board bar's activity line is empty.
 - The tutor app: no code view (`</>` removed; download is a picture only), page tabs without ".html", voice options in the settings panel. Icons: one line set (SVG sprite `#i-*` at the top of app.html, `.ic` in style.css: 2px round strokes in the board green), no emoji buttons.

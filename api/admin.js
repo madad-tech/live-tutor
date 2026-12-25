@@ -7,7 +7,7 @@
 //   GET ?view=sessions&uid=... one user's conversations
 //   GET ?view=settings         the admin's choices (model, thinking, voices) and what can be chosen
 //   POST {settings: {...}}     save those choices
-import { adminOk, storeKind, days, sessions, sessionSteps, validSession, redis } from "./_lib.js";
+import { adminOk, storeKind, days, sessions, sessionSteps, validSession, redis, voiceInfo } from "./_lib.js";
 import { sessionUid, getUser } from "./_auth.js";
 import { getSettings, saveSettings, VOICE_NAMES, adminEmails, isAdminUser } from "./_settings.js";
 import { MODELS, EFFORTS, SYSTEM } from "./chat.js";
@@ -53,7 +53,7 @@ const settingsView = async () => ({
   settings: await getSettings(),
   models: Object.keys(MODELS),
   efforts: EFFORTS,
-  voices: Object.entries(VOICE_NAMES).map(([id, name]) => ({ id, name })),
+  voices: Object.entries(VOICE_NAMES).map(([id, name]) => ({ id, name, ...voiceInfo(id) })),
   system: SYSTEM,
 });
 

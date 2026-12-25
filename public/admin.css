@@ -98,7 +98,11 @@ td.title { white-space: normal; max-width: 280px; }
 .settings fieldset { flex-basis: 100%; border: 1px solid var(--line); border-radius: 10px; display: flex; flex-wrap: wrap; gap: 6px 16px; }
 .settings legend { color: var(--ink2); font-size: 13px; padding: 0 4px; }
 .settings .chk { flex-direction: row; align-items: center; gap: 6px; color: var(--ink); }
-.settings .row { flex-basis: 100%; display: flex; gap: 10px; align-items: center; }
+.settings fieldset { min-width: 0; }
+.settings .voices { width: auto; }
+.settings .voices th, .settings .voices td { padding: 4px 24px 4px 0; }
+.settings fieldset .scroll, .settings fieldset p { flex-basis: 100%; min-width: 0; margin: 0; }
+.settings .row {flex-basis: 100%; display: flex; gap: 10px; align-items: center; }
 .settings .sys { flex-basis: 100%; }
 .settings .sys pre { white-space: pre-wrap; background: #f7f3ea; padding: 10px; border-radius: 8px; max-height: 360px; overflow: auto; font-size: 12px; }
 #settingsBox > summary { cursor: pointer; margin-bottom: 0; }

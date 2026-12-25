@@ -63,6 +63,19 @@ export function voiceCost(text, provider = "deepseek") {
   return { chars, usd: (chars / 10000) * price };
 }
 
+// For the admin page: who makes a voice (by its id), and about what a second of its speech costs. Providers bill
+// by characters (OpenAI by tokens), so this assumes ordinary English speech: 900 characters a minute.
+const CHARS_PER_SECOND = 15;
+export function voiceInfo(id) {
+  const [provider, key] = id === "browser" ? ["User's device", null]
+    : id.startsWith("el-") ? ["ElevenLabs (v3, with feeling)", "elevenlabs-v3"]
+    : id.startsWith("elf-") ? ["ElevenLabs (Flash, fast)", "elevenlabs"]
+    : id.startsWith("gpt-") ? ["OpenAI", "openai"]
+    : id.startsWith("qw-") ? ["Alibaba (Qwen)", "qwen"]
+    : ["DeepSeek", "deepseek"];
+  return { provider, usdPerSecond: key ? voiceCost("a".repeat(CHARS_PER_SECOND), key).usd : 0 };
+}
+
 // ---------- storage ----------
 // Upstash Redis over its REST API (add it in Vercel: Storage → Upstash for Redis), or an
 // in-memory store when running the local dev server. Without either, nothing is recorded.
