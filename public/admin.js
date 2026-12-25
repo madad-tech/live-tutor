@@ -1,7 +1,7 @@
 // Admin page: costs, conversations and every step the agent took (tool calls and their results).
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-const usd = (x) => "$" + (x >= 1 ? x.toFixed(2) : x >= 0.01 ? x.toFixed(3) : x.toFixed(4));
+const usd = (x) => "$" + (!x ? "0" : x >= 1 ? x.toFixed(2) : x >= 0.01 ? x.toFixed(3) : x.toFixed(4));
 const tok = (n) => (n >= 1e6 ? (n / 1e6).toFixed(2) + "M" : n >= 1e3 ? Math.round(n / 1e3) + "k" : String(n));
 const time = (t) => new Date(t).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 const clock = (t) => new Date(t).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit" });
@@ -54,8 +54,8 @@ async function load() {
   $("app").hidden = false;
   renderStore(data);
   renderTiles(data);
-  renderChart(data.days);
-  renderDayTable(data.days);
+  gotDays(data.days);
+  showCosts();
   if (!userFilter) renderSessions(data.sessions);
   else loadUserSessions();
   if (selected) loadSession(selected);
@@ -178,55 +178,137 @@ function renderTiles({ days, settings }) {
   $("tiles").innerHTML = tiles.map(([l, v, s]) => `<div class="tile"><div class="label">${esc(l)}</div><div class="value">${esc(v)}</div><div class="sub">${esc(s)}</div></div>`).join("");
 }
 
-// Stacked bars: AI (blue) under voice and mic (orange), one bar per day, hover for the numbers.
-function renderChart(days) {
-  const sound = (d) => d.voice + d.mic;
-  const W = 1000, H = 220, L = 52, R = 8, T = 10, B = 26;
-  const max = Math.max(0.001, ...days.map((d) => d.ai + sound(d)));
-  const nice = niceMax(max), ticks = [0, nice / 2, nice];
-  const y = (v) => T + (H - T - B) * (1 - v / nice);
-  const slot = (W - L - R) / days.length, bw = Math.max(4, Math.min(22, slot * 0.6));
-  const bar = (x, y0, y1, color, roundTop) => {
-    const h = y0 - y1;
-    if (h <= 0.5) return "";
-    if (!roundTop) return `<rect x="${x}" y="${y1}" width="${bw}" height="${h}" fill="${color}"/>`;
-    const r = Math.min(4, h, bw / 2);
-    return `<path d="M${x} ${y0} V${y1 + r} Q${x} ${y1} ${x + r} ${y1} H${x + bw - r} Q${x + bw} ${y1} ${x + bw} ${y1 + r} V${y0} Z" fill="${color}"/>`;
-  };
-  let svg = ticks.map((v) => `<line class="grid" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text class="axis" x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${usd(v)}</text>`).join("");
-  days.forEach((d, i) => {
-    const x = L + i * slot + (slot - bw) / 2;
-    const yAi = y(d.ai), yAll = y(d.ai + sound(d));
-    const gap = d.ai > 0 && sound(d) > 0 ? 2 : 0; // a 2px surface gap between the two parts
-    svg += bar(x, y(0), yAi, "var(--ai)", sound(d) === 0);
-    svg += bar(x, yAi - gap, yAll, "var(--voice)", true);
-    if (i % 5 === 4 || i === days.length - 1) svg += `<text class="axis" x="${x + bw / 2}" y="${H - 8}" text-anchor="middle">${d.day.slice(5)}</text>`;
-    svg += `<rect class="hit" data-i="${i}" x="${L + i * slot}" y="${T}" width="${slot}" height="${H - T - B}"/>`;
-  });
-  const el = $("chart");
-  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Cost per day, last 30 days">${svg}</svg>`;
-  const tip = $("tip");
-  el.querySelectorAll(".hit").forEach((r) => {
-    r.addEventListener("mousemove", (e) => {
-      const d = days[+r.dataset.i];
-      tip.hidden = false;
-      tip.innerHTML = `<b>${d.day}</b><br>AI ${usd(d.ai)} · voice ${usd(d.voice)} · mic ${usd(d.mic)}<br>Total ${usd(d.ai + sound(d))}<br>${d.sessions} conversations · ${d.steps} requests`;
-      tip.style.left = Math.min(innerWidth - 200, e.clientX + 12) + "px";
-      tip.style.top = e.clientY + 12 + "px";
+// ---------- the cost graph: any dates, by category, provider or model ----------
+const DAY_MS = 86400e3, isoDay = (t) => new Date(t).toISOString().slice(0, 10); // days are UTC, as on the server
+const costDays = new Map(); // day -> its costs, for every day loaded so far
+let costFrom = null; // the oldest day loaded
+let filling = false, drawn = "";
+const pick = { range: "30", by: "cat", from: "", to: "", ...(() => { try { return JSON.parse(localStorage.getItem("lt-admin-costs")) || {}; } catch { return {}; } })() };
+
+// Colours belong to a name and never change while the page is open. Grey = the model wasn't recorded.
+const HUES = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"], GREY = "#a9aeb5", REST = "All other models";
+const NAMES = { ai: "AI", voice: "Voice", mic: "Mic" };
+const colours = { cat: new Map([["AI", 0], ["Voice", 1], ["Mic", 2]]), provider: new Map(["DeepSeek", "OpenAI", "ElevenLabs", "Alibaba", "Gemini", "Tavily"].map((n, i) => [n, i])), model: new Map() };
+const seriesOf = (c) => (pick.by === "cat" ? NAMES[c.cat] : c[pick.by]);
+const noModel = (n) => /not recorded$/i.test(n);
+const hue = (n) => (noModel(n) ? GREY : n === REST || n === "Other" ? "#6b7280" : HUES[colours[pick.by].get(n)]);
+
+function gotDays(days) {
+  for (const d of days) costDays.set(d.day, d);
+  if (days.length && (!costFrom || days[0].day < costFrom)) costFrom = days[0].day;
+  if (days.some((d) => d.unfilled) && !filling) {
+    filling = true; // once per visit: find the AI models of older days in the saved conversations
+    fetch("/api/admin", { method: "POST", headers: { "content-type": "application/json", ...(password ? { authorization: "Bearer " + password } : {}) }, body: '{"fillModels":true}' })
+      .then((r) => (r.ok ? load() : null)).catch(() => {});
+  }
+}
+// The chosen dates, first and last included.
+function chosen() {
+  const today = isoDay(Date.now());
+  if (pick.range === "custom" && pick.from && pick.to) return pick.from <= pick.to ? [pick.from, pick.to] : [pick.to, pick.from];
+  return [isoDay(Date.now() - ((+pick.range || 30) - 1) * DAY_MS), today];
+}
+async function showCosts() {
+  localStorage.setItem("lt-admin-costs", JSON.stringify(pick));
+  document.querySelectorAll("#costRange button").forEach((b) => b.setAttribute("aria-pressed", b.value === pick.range));
+  document.querySelectorAll("#costBy button").forEach((b) => b.setAttribute("aria-pressed", b.value === pick.by));
+  $("costCustom").hidden = pick.range !== "custom";
+  const [from, to] = chosen();
+  $("costFrom").value = from; $("costTo").value = to;
+  $("costFrom").max = $("costTo").max = isoDay(Date.now());
+  $("costFrom").min = $("costTo").min = isoDay(Date.now() - 399 * DAY_MS);
+  if (costFrom && from < costFrom) {
+    $("chart").classList.add("loading");
+    const n = Math.min(400, Math.round((Date.parse(isoDay(Date.now())) - Date.parse(from)) / DAY_MS) + 1);
+    try { gotDays((await get("?view=costs&days=" + n)).days); } catch (e) { $("costTotal").textContent = "Could not load these dates: " + e.message; return; } finally { $("chart").classList.remove("loading"); }
+    if (chosen()[0] !== from) return; // the dates changed meanwhile: that click draws
+  }
+  drawCosts();
+}
+function drawCosts() {
+  const [from, to] = chosen(), days = [];
+  for (let t = Date.parse(from); t <= Date.parse(to); t += DAY_MS) { const day = isoDay(t); days.push(costDays.get(day) ?? { day, costs: [], sessions: 0, steps: 0, tokens: 0, errors: 0 }); }
+  const width = $("chart").clientWidth, now = JSON.stringify([pick.by, width, days]);
+  if (now === drawn || !width) return;
+  drawn = now;
+  const totals = new Map();
+  for (const d of days) for (const c of d.costs) totals.set(seriesOf(c), (totals.get(seriesOf(c)) ?? 0) + c.usd);
+  if (pick.by === "model") for (const [n] of [...totals].sort((a, b) => b[1] - a[1])) if (!noModel(n) && !colours.model.has(n) && colours.model.size < HUES.length) colours.model.set(n, colours.model.size);
+  const slot = (n) => (noModel(n) ? 99 : colours[pick.by].get(n) ?? 98);
+  const name = (c) => { const n = seriesOf(c); return pick.by === "model" && slot(n) === 98 ? REST : n; };
+  const add = (into, d) => { for (const c of d.costs) into.by.set(name(c), (into.by.get(name(c)) ?? 0) + c.usd); into.sessions += d.sessions; into.steps += d.steps; };
+  const all = { by: new Map(), sessions: 0, steps: 0 };
+  days.forEach((d) => add(all, d));
+  if (pick.by === "cat") for (const n of Object.values(NAMES)) if (!all.by.has(n)) all.by.set(n, 0); // always the three categories
+  const series = [...all.by.keys()].sort((a, b) => slot(a) - slot(b));
+  const total = (x) => [...x.by.values()].reduce((s, v) => s + v, 0);
+  // One bar per day; per week (from Monday) when there would be too many.
+  const weekly = days.length > 92, bars = [];
+  for (const d of days) {
+    const monday = isoDay(Date.parse(d.day) - ((new Date(d.day).getUTCDay() + 6) % 7) * DAY_MS);
+    const key = weekly ? monday : d.day;
+    if (bars.at(-1)?.key !== key) bars.push({ key, first: d.day, by: new Map(), sessions: 0, steps: 0 });
+    bars.at(-1).last = d.day;
+    add(bars.at(-1), d);
+  }
+  const nice = (day) => new Date(day).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC", ...(from.slice(0, 4) !== to.slice(0, 4) ? { year: "numeric" } : {}) });
+  $("costTitle").textContent = weekly ? "Cost per week" : "Cost per day";
+  $("costTotal").textContent = `${usd(total(all))} in total, ${from === to ? nice(from) : `${nice(from)} to ${nice(to)}`} (UTC days)`;
+  $("costLegend").innerHTML = series.map((n) => `<span><i style="background:${hue(n)}"></i>${esc(n)} <b>${usd(all.by.get(n))}</b></span>`).join("") || `<span>Nothing was spent on these dates.</span>`;
+  drawBars(bars, series, total, nice, width);
+  $("dayTable").innerHTML =
+    `<tr><th>Day</th>${series.map((n) => `<th class="num">${esc(n)}</th>`).join("")}<th class="num">Total</th><th class="num">Conversations</th><th class="num">Requests</th><th class="num">Tokens</th><th class="num">Errors</th></tr>` +
+    [...days].reverse().map((d) => { const x = { by: new Map(), sessions: 0, steps: 0 }; add(x, d); return `<tr><td>${d.day}</td>${series.map((n) => `<td class="num">${usd(x.by.get(n) ?? 0)}</td>`).join("")}<td class="num">${usd(total(x))}</td><td class="num">${d.sessions}</td><td class="num">${d.steps}</td><td class="num">${tok(d.tokens)}</td><td class="num">${d.errors}</td></tr>`; }).join("");
+}
+// Stacked bars, hover (or Tab) for the numbers.
+function drawBars(bars, series, total, nice, W) {
+  const H = 240, L = 54, R = 8, T = 10, B = 26;
+  const max = niceMax(Math.max(0.001, ...bars.map(total))), y = (v) => T + (H - T - B) * (1 - v / max);
+  const slot = (W - L - R) / bars.length, bw = Math.max(2, Math.min(28, slot * 0.65)), every = Math.ceil(bars.length / Math.max(1, Math.floor((W - L) / 70)));
+  let svg = [0, max / 2, max].map((v) => `<line class="grid" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text class="axis" x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${usd(v)}</text>`).join("");
+  bars.forEach((b, i) => {
+    const x = L + i * slot + (slot - bw) / 2, parts = series.filter((n) => b.by.get(n) > 0);
+    let sum = 0;
+    parts.forEach((n, k) => {
+      const y0 = y(sum) - (k ? 2 : 0), y1 = y((sum += b.by.get(n))), h = y0 - y1; // a 2px gap between the parts
+      if (h <= 0.5) return;
+      const r = k === parts.length - 1 ? Math.min(4, h, bw / 2) : 0;
+      svg += `<path fill="${hue(n)}" d="M${x} ${y0} V${y1 + r} Q${x} ${y1} ${x + r} ${y1} H${x + bw - r} Q${x + bw} ${y1} ${x + bw} ${y1 + r} V${y0} Z"/>`;
     });
-    r.addEventListener("mouseleave", () => (tip.hidden = true));
+    if ((bars.length - 1 - i) % every === 0) svg += `<text class="axis" x="${Math.min(x + bw / 2, W - 22)}" y="${H - 8}" text-anchor="middle">${nice(b.first).split(",")[0]}</text>`;
+    svg += `<rect class="hit" tabindex="0" data-i="${i}" x="${L + i * slot}" y="${T}" width="${slot}" height="${H - T - B}"/>`;
+  });
+  const el = $("chart"), tip = $("tip");
+  tip.hidden = true;
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Cost over time, in US dollars">${svg}</svg>`;
+  el.querySelectorAll(".hit").forEach((r) => {
+    const b = bars[+r.dataset.i];
+    const show = (cx, cy) => {
+      tip.innerHTML = `<div>${nice(b.first)}${b.last !== b.first ? " to " + nice(b.last) : ""}</div>` +
+        [...series].reverse().filter((n) => b.by.get(n) > 0).map((n) => `<div><i style="background:${hue(n)}"></i><b>${usd(b.by.get(n))}</b> ${esc(n)}</div>`).join("") +
+        `<div><b>${usd(total(b))}</b> total</div><div>${b.sessions} conversations · ${b.steps} requests</div>`;
+      tip.hidden = false;
+      tip.style.left = Math.max(4, Math.min(innerWidth - tip.offsetWidth - 8, cx + 12)) + "px";
+      tip.style.top = Math.min(innerHeight - tip.offsetHeight - 8, cy + 12) + "px";
+    };
+    r.addEventListener("mousemove", (e) => show(e.clientX, e.clientY));
+    r.addEventListener("focus", () => { const q = r.getBoundingClientRect(); show(q.left, q.top + 20); });
+    for (const ev of ["mouseleave", "blur"]) r.addEventListener(ev, () => (tip.hidden = true));
   });
 }
 function niceMax(v) {
   const p = 10 ** Math.floor(Math.log10(v));
   return [1, 2, 2.5, 5, 10].map((m) => m * p).find((m) => m >= v);
 }
-
-function renderDayTable(days) {
-  $("dayTable").innerHTML =
-    `<tr><th>Day</th><th class="num">AI</th><th class="num">Voice</th><th class="num">Mic</th><th class="num">Total</th><th class="num">Conversations</th><th class="num">Requests</th><th class="num">Tokens</th><th class="num">Errors</th></tr>` +
-    [...days].reverse().map((d) => `<tr><td>${d.day}</td><td class="num">${usd(d.ai)}</td><td class="num">${usd(d.voice)}</td><td class="num">${usd(d.mic)}</td><td class="num">${usd(d.ai + d.voice + d.mic)}</td><td class="num">${d.sessions}</td><td class="num">${d.steps}</td><td class="num">${tok(d.tokens)}</td><td class="num">${d.errors}</td></tr>`).join("");
-}
+$("costRange").addEventListener("click", (e) => {
+  if (!e.target.value) return;
+  if (e.target.value === "custom") [pick.from, pick.to] = chosen(); // start from the dates on screen
+  pick.range = e.target.value;
+  showCosts();
+});
+$("costBy").addEventListener("click", (e) => { if (e.target.value) { pick.by = e.target.value; showCosts(); } });
+for (const [id, k] of [["costFrom", "from"], ["costTo", "to"]]) $(id).addEventListener("change", (e) => { if (e.target.value && e.target.checkValidity()) { pick[k] = e.target.value; showCosts(); } });
+addEventListener("resize", () => drawCosts());
 
 function renderSessions(list) {
   const t = $("sessions");

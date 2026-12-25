@@ -163,7 +163,7 @@ export async function POST(request) {
   }
   const cost = voiceCost(text, provider);
   await Promise.all([
-    recordVoice(validSession(body.session), cost.chars, cost.usd).catch((e) => console.error("record:", e.message)),
+    recordVoice(validSession(body.session), cost.chars, cost.usd, provider).catch((e) => console.error("record:", e.message)),
     charge(user, cost.usd).catch((e) => console.error("charge:", e.message)),
   ]);
   return new Response(res.body, { headers: { "content-type": "audio/pcm", "cache-control": "no-store", "x-audio-rate": "24000", "x-cost": String(cost.usd) } });

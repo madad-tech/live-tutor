@@ -36,7 +36,8 @@ main { padding: 14px 16px 40px; display: flex; flex-direction: column; gap: 14px
 .key { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-left: 8px; }
 .key.ai { background: var(--ai); }
 .key.voice { background: var(--voice); }
-.chart svg { display: block; width: 100%; height: 220px; }
+.chart svg { display: block; width: 100%; height: 240px; }
+.chart.loading { opacity: .45; }
 .chart .grid { stroke: #eef0f3; }
 .chart .axis { fill: var(--ink2); font-size: 11px; }
 .chart .hit { fill: transparent; cursor: default; }
@@ -133,3 +134,17 @@ td.title { white-space: normal; max-width: 280px; }
 .settings fieldset.limits { display: grid; grid-template-columns: max-content max-content 1fr; gap: 6px 12px; align-items: center; text-align: left; }
 .settings fieldset.limits legend { grid-column: 1 / -1; }
 .settings fieldset.limits label { display: contents; }
+
+/* The cost graph's filters and legend */
+.costBar { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-bottom: 10px; }
+.seg { display: inline-flex; flex-wrap: wrap; background: #efe9dc; border-radius: 9px; padding: 3px; }
+.seg button { background: none; color: var(--ink); padding: 4px 10px; border-radius: 7px; font-size: 13px; }
+.seg button[aria-pressed=true] { background: #1f3a33; color: #fff; }
+.dates { display: inline-flex; flex-wrap: wrap; gap: 8px; font-size: 13px; color: var(--ink2); }
+.dates[hidden] { display: none; }
+.dates input { font: inherit; padding: 3px 6px; border: 1px solid #d8d0bd; border-radius: 7px; background: #fffdf8; color: var(--ink); }
+.costLegend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; color: var(--ink2); margin-bottom: 8px; }
+.costLegend b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.costLegend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; }
+.chart .hit:focus { outline: none; fill: #1f3a3314; }
+.tip i { display: inline-block; width: 10px; height: 3px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }

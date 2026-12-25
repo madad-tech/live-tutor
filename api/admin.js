@@ -6,8 +6,10 @@
 //   GET ?view=users            accounts (newest first, up to 500), with how many conversations each had
 //   GET ?view=sessions&uid=... one user's conversations
 //   GET ?view=settings         the admin's choices (model, thinking, voices, mic) and what can be chosen
+//   GET ?view=costs&days=N     the daily costs of the last N days (up to 400), by category and model
+//   POST {fillModels: true}    finds the AI models of days from before they were recorded
 //   POST {settings: {...}}     save those choices
-import { adminOk, storeKind, days, sessions, sessionSteps, validSession, redis, voiceInfo, LISTEN, listenCost, micSeconds } from "./_lib.js";
+import { adminOk, storeKind, days, sessions, sessionSteps, validSession, redis, voiceInfo, LISTEN, listenCost, micSeconds, fillModels } from "./_lib.js";
 import { sessionUid, getUser } from "./_auth.js";
 import { getSettings, saveSettings, VOICE_NAMES, adminEmails, isAdminUser, listenReady } from "./_settings.js";
 import { MODELS, EFFORTS, SYSTEM } from "./chat.js";
@@ -83,6 +85,7 @@ export async function GET(request) {
       const owner = uid.startsWith("guest_") ? { id: uid, email: "guest (landing page trial)" } : uid ? await getUser(uid) : null;
       return json({ steps, title: h.title ?? "", voice: +h.voice || 0, mic: micList(micSeconds(h)), owner: owner && { id: owner.id, email: owner.email ?? "", name: owner.name ?? "" } });
     }
+    if (view === "costs") return json({ days: await days(Math.min(400, Math.max(1, Math.floor(+url.searchParams.get("days")) || 30))) });
     if (view === "users") return json({ users: await users() });
     if (view === "sessions") return json({ sessions: await withOwners(await sessions(200, url.searchParams.get("uid") || null)) });
     if (view === "settings") return json(await settingsView());
@@ -107,6 +110,9 @@ export async function POST(request) {
   if (ok !== true) return refused(ok);
   let body;
   try { body = await request.json(); } catch { return json({ error: "bad json" }, 400); }
+  if (body?.fillModels) {
+    try { return json({ filled: await fillModels() }); } catch (e) { console.error("fill models:", e.message); return json({ error: e.message }, 500); }
+  }
   if (!storeKind()) return json({ error: "No storage: settings can't be saved." }, 503);
   if (!body?.settings) return json({ error: "nothing to save" }, 400);
   return json({ settings: await saveSettings(body.settings, Object.keys(MODELS), EFFORTS) });

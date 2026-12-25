@@ -76,6 +76,51 @@ export function voiceInfo(id) {
   return { provider, usdPerSecond: key ? voiceCost("a".repeat(CHARS_PER_SECOND), key).usd : 0 };
 }
 
+// ---------- costs by model (admin page's graph) ----------
+// Each cost is also added to the day under its category and model: "usd:ai|deepseek-flash", "usd:voice|Eleven v3".
+// The mic's versions come from the seconds kept per version (micSec:…).
+const VOICE_MODELS = { deepseek: "DeepSeek TTS", openai: "gpt-4o-mini-tts", elevenlabs: "Eleven Flash v2.5", "elevenlabs-v3": "Eleven v3", qwen: "Qwen Audio 3.0 TTS" };
+export const NO_MODEL = "Model not recorded";
+// Providers answer with dated names ("gpt-6-luna-2026-11-02"): keep the name of the price list.
+const plainModel = (m) => (/^deepseek-chat/.test(m ?? "") ? "deepseek-flash" : m === "tavily" ? "Tavily search" : Object.keys(PRICES).find((k) => m?.startsWith(k)) ?? (m || NO_MODEL));
+const providerOf = (m) => m === NO_MODEL ? "Not recorded" : /^deepseek/i.test(m) ? "DeepSeek" : /^gpt/.test(m) ? "OpenAI" : /^(eleven|scribe)/i.test(m) ? "ElevenLabs" : /^qwen/i.test(m) ? "Alibaba" : /^gemini/.test(m) ? "Gemini" : /^tavily/i.test(m) ? "Tavily" : "Other";
+const byModel = (d, cat, model, usd) => (usd > 0 ? [["HINCRBYFLOAT", `lt:day:${d}`, `usd:${cat}|${model}`, usd]] : []);
+// A day's costs as [{cat, provider, model, usd}]. What was spent before models were recorded has no model.
+function costsOf(h) {
+  const out = [], known = { ai: 0, voice: 0 };
+  const add = (cat, model, usd) => out.push({ cat, provider: providerOf(model), model, usd });
+  for (const k in h) {
+    const m = /^usd:(ai|voice)\|(.+)$/.exec(k);
+    if (m) { known[m[1]] += +h[k]; add(m[1], m[2], +h[k]); }
+  }
+  for (const cat of ["ai", "voice"]) { const rest = (+h[cat] || 0) - known[cat]; if (rest > 1e-6) add(cat, NO_MODEL, rest); }
+  for (const [id, s] of Object.entries(micSeconds(h))) if (listenCost(id, s) > 0) add("mic", LISTEN[id].name, listenCost(id, s));
+  return out;
+}
+
+// Days from before models were recorded: the AI's models are still in the saved conversations (30 days).
+// Only finished days, each one once (field "filled"). The voice's models were never saved.
+export async function fillModels() {
+  const todo = (await days(KEEP_DAYS)).filter((d) => d.unfilled);
+  if (!todo.length) return 0;
+  const [ids] = await redis([["ZREVRANGE", "lt:sessions", 0, -1]]);
+  const sums = Object.fromEntries(todo.map((d) => [d.day, {}])), queue = [...(ids ?? [])], stop = Date.now() + 40_000;
+  await Promise.all([...Array(6)].map(async () => {
+    while (queue.length) {
+      if (Date.now() > stop) throw new Error("too many conversations to read in one go");
+      for (const s of await sessionSteps(queue.shift())) {
+        const day = sums[today(new Date(s.t || 0))];
+        if (day && s.cost > 0) { const m = plainModel(s.model); day[m] = (day[m] ?? 0) + s.cost; }
+      }
+    }
+  }));
+  await redis(todo.flatMap(({ day, ai }) => {
+    const found = Object.entries(sums[day]), total = found.reduce((n, [, usd]) => n + usd, 0);
+    return [...(total <= ai * 1.001 ? found.map(([m, usd]) => ["HSET", `lt:day:${day}`, `usd:ai|${m}`, usd]) : []), ["HSET", `lt:day:${day}`, "filled", 1]];
+  }));
+  return todo.length;
+}
+
 // ---------- voice input (the mic): speech to text ----------
 // What the admin can choose on the admin page. "browser" = the browser's own speech recognition (free;
 // Chrome, Edge, Safari). The ElevenLabs versions are billed per second of audio sent, silence included,
@@ -206,6 +251,7 @@ export async function recordStep(session, step, country) {
     ["HINCRBY", `lt:session:${session}`, "tokens", (step.usage?.hit ?? 0) + (step.usage?.miss ?? 0) + (step.usage?.out ?? 0)],
     ["EXPIRE", `lt:session:${session}`, KEEP_DAYS * DAY],
     ["HINCRBYFLOAT", `lt:day:${d}`, "ai", step.cost ?? 0],
+    ...byModel(d, "ai", plainModel(step.model), step.cost),
     ["HINCRBY", `lt:day:${d}`, "steps", 1],
     ["HINCRBY", `lt:day:${d}`, "errors", errors],
     ["HINCRBY", `lt:day:${d}`, "tokens", (step.usage?.hit ?? 0) + (step.usage?.miss ?? 0) + (step.usage?.out ?? 0)],
@@ -216,11 +262,12 @@ export async function recordStep(session, step, country) {
   ]);
 }
 
-export async function recordVoice(session, chars, usd) {
+export async function recordVoice(session, chars, usd, provider) {
   if (!storeKind()) return;
   const d = today();
   await redis([
     ["HINCRBYFLOAT", `lt:day:${d}`, "voice", usd],
+    ...byModel(d, "voice", VOICE_MODELS[provider] ?? NO_MODEL, usd),
     ["HINCRBY", `lt:day:${d}`, "voiceChars", chars],
     ["EXPIRE", `lt:day:${d}`, 400 * DAY],
     ...(session ? [["HINCRBYFLOAT", `lt:session:${session}`, "voice", usd], ["EXPIRE", `lt:session:${session}`, KEEP_DAYS * DAY]] : []),
@@ -247,8 +294,9 @@ export async function days(n) {
   const list = [...Array(n)].map((_, i) => today(new Date(Date.now() - i * DAY * 1000))).reverse();
   const res = await redis(list.flatMap((d) => [["HGETALL", `lt:day:${d}`], ["SCARD", `lt:daysessions:${d}`]]));
   return list.map((d, i) => {
-    const h = hash(res[2 * i]);
-    return { day: d, ai: +h.ai || 0, voice: +h.voice || 0, mic: +h.mic || 0, micSeconds: micSeconds(h), steps: +h.steps || 0, errors: +h.errors || 0, tokens: +h.tokens || 0, cached: +h.cached || 0, voiceChars: +h.voiceChars || 0, sessions: +res[2 * i + 1] || 0 };
+    const h = hash(res[2 * i]), costs = costsOf(h);
+    return { day: d, ai: +h.ai || 0, voice: +h.voice || 0, mic: +h.mic || 0, micSeconds: micSeconds(h), costs,
+      unfilled: d !== today() && !h.filled && costs.some((c) => c.cat === "ai" && c.model === NO_MODEL), steps: +h.steps || 0, errors: +h.errors || 0, tokens: +h.tokens || 0, cached: +h.cached || 0, voiceChars: +h.voiceChars || 0, sessions: +res[2 * i + 1] || 0 };
   });
 }
 
