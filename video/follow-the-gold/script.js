@@ -10,6 +10,7 @@ const ASKS = [ // typed from "a", sent at "send": the drawing answers on that be
   { text: "Why six sides?", a: 56.2, send: 57.5 },
 ];
 const PAPERY = "#1f3a33", CHALKY = "#f4f7f4";
+const SHOW_FACTS = false; // the owner's choice (2026-12-25): the film shows only the typed questions, the slogan and the name
 const FACTS = [ // big: the number or the few words; sub: the rest
   { a: 5, b: 7.1, x: 110, y: 236, big: "230", count: 230, sub: ["wing beats every second"], ink: CHALKY, glow: "#122b26" },
   { a: 7.3, b: 9.3, x: 110, y: 210, size: 84, big: "Every beat spins", big2: "a whirl of air.", sub: ["The whirls help hold her up."], ink: CHALKY, glow: "#122b26" },
@@ -39,4 +40,7 @@ const FACTS = [ // big: the number or the few words; sub: the rest
   { a: 64.2, b: 66.8, x: 960, y: 916, big: "1/12 teaspoon", size: 110, sub: ["the honey one bee makes in her whole life"], ink: CHALKY, glow: "#1a332c", mid: true },
 ];
 const SLOGAN_TEXT = "Keep asking", NAME_TEXT = "Bayna";
-const SCENES = [{"id": "01-fly", "from": 0, "to": 4.5}, {"id": "02-air", "from": 4.5, "to": 10.5}, {"id": "03-seeds", "from": 10.5, "to": 14.5}, {"id": "04-plant", "from": 14.5, "to": 21.5}, {"id": "05-light", "from": 21.5, "to": 26}, {"id": "06-see", "from": 26, "to": 31.5}, {"id": "07-land", "from": 31.5, "to": 35.5}, {"id": "08-fruit", "from": 35.5, "to": 43}, {"id": "09-food", "from": 43, "to": 49.5}, {"id": "10-home", "from": 49.5, "to": 57.5}, {"id": "11-why", "from": 57.5, "to": 63.5}, {"id": "12-divide", "from": 63.5, "to": 75}]; // the same as scenes.json
+// Film second -> second of the pictures. All times above and in 1-fly.js to 6-divide.js are seconds of the pictures; scenes.json and the music are in film seconds.
+const STORY = [[0, 0], [27.5, 27.5], [29, 30.5], [49, 50.5], [51.5, 52], [60, 60.5], [60, 62.5], [72.5, 75]]; // the violet flower waits less, the real dance longer; from the six-sided cells straight to the chalk
+const story = (t) => { for (let i = 1; i < STORY.length; i++) { const [a, p] = STORY[i - 1], [b, q] = STORY[i]; if (b > a && t < b - 1e-6) return p + ((t - a) * (q - p)) / (b - a); } return STORY[STORY.length - 1][1]; };
+const SCENES = [["01-fly", 4.5], ["02-air", 10.5], ["03-seeds", 14.5], ["04-plant", 21.5], ["05-light", 26], ["06-see", 31.5], ["07-land", 35.5], ["08-fruit", 43], ["09-food", 49.5], ["10a-home", 50.5], ["10b-dance", 53.5], ["10c-map", 57.5], ["11-why", 63.5], ["12-divide", 75]].map(([id, to]) => ({ id, to })); // where each picture ends

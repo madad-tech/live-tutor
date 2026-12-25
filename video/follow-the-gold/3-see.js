@@ -1,11 +1,11 @@
 // 6. The same flower through her eyes: thousands of six-sided lenses, and ultraviolet. 7. She lands (a real shot later), and pollen jumps on.
 {
-  const FC6 = [1130, 500], R6 = 205, UV0 = 26.15, C8 = [1240, 490]; window.FC6 = FC6; window.R6 = R6;
+  const FC6 = [CX, 500], R6 = 205, UV0 = 26.15, C8 = [CX, 490]; window.FC6 = FC6; window.R6 = R6;
   // One camera for the drawn flower, the violet one and the real one: its face to us, its middle at FC6, 205 pixels wide from the middle to the edge of the disc.
   const FOV = 0.3, Z = -58, PX = 540 / Math.tan(FOV / 2) / -Z, at3 = (x, y, z = Z) => [((x - CX) * -z) / (PX * -Z), ((CY - y) * -z) / (PX * -Z), z];
   // The bee's way from the sky to the flower. The drawn bee and the real one both follow it, so one can become the other in the air.
   const LAND = 32.75, beePos = (t) => {
-    const k = seg(t, 25.5, 30.6), d = ease(seg(t, 30.5, LAND)), [j, l] = buzz(t, 5), air = 1 - ease(seg(t, LAND - 0.7, LAND)), x = mix(mix(2200, 1600, outC(k)), 1216, d) + j * 5 * air, y = mix(mix(170, 255, outC(k)), 476, d) + l * 5 * air - Math.sin(d * Math.PI) * 46;
+    const k = seg(t, 25.5, 30.6), d = ease(seg(t, 30.5, LAND)), [j, l] = buzz(t, 5), air = 1 - ease(seg(t, LAND - 0.7, LAND)), x = mix(mix(2060, FC6[0] + 470, outC(k)), FC6[0] + 86, d) + j * 5 * air, y = mix(mix(170, 255, outC(k)), 476, d) + l * 5 * air - Math.sin(d * Math.PI) * 46;
     const go = inC(seg(t, 34.25, 35.15)), up = ease(seg(t, 34.2, 34.7));
     if (go > 0 || up > 0) return { x: x - 330 * go + 14 * up, y: y - 1000 * go - 26 * up, h: 2.95 + 1.1 * up + 5 * go, yaw: Math.PI, roll: mix(-Math.PI / 2, -0.9, up), pitch: mix(0.5, 0.75, up) };
     return { x, y, h: mix(7, 2.95, d), yaw: Math.PI - 0.5 * (1 - d), roll: mix(0.05, -Math.PI / 2, ease(seg(t, 31.1, LAND - 0.1))), pitch: mix(0.12, 0.5, d) };
@@ -20,7 +20,7 @@
   // o.flower / o.bee false: without them
   window.scene6 = (ctx, t, P, o = {}) => {
     const bee = P === BEE, [fx, fy] = FC6; reset(ctx); ctx.fillStyle = P.bg; ctx.fillRect(0, 0, W, H);
-    FI.forEach((e) => { ctx.setTransform(1, 0, 0, 1, fx - 700 + (e.drift ? (t - 26) * e.drift : 0), fy - 520 + (o.sink ?? 0)); ctx.globalAlpha = 1; ctx.fillStyle = P[e.f[0]][e.f[1]] && e.f.length > 1 ? P[e.f[0]][e.f[1]] : P[e.f[0]]; ctx.fill(e.path); });
+    FI.forEach((e) => { ctx.setTransform(1, 0, 0, 1, 430 + (e.drift ? (t - 26) * e.drift : 0), fy - 520 + (o.sink ?? 0)); ctx.globalAlpha = 1; ctx.fillStyle = P[e.f[0]][e.f[1]] && e.f.length > 1 ? P[e.f[0]][e.f[1]] : P[e.f[0]]; ctx.fill(e.path); });
     ctx.setTransform(1, 0, 0, 1, 0, o.sink ?? 0); ctx.lineCap = "round"; ctx.strokeStyle = P.stem; ctx.lineWidth = 34; ctx.beginPath(); ctx.moveTo((o.head ?? FC6)[0], (o.head ?? FC6)[1] + 100 - (o.sink ?? 0)); ctx.bezierCurveTo(fx - 20, fy + 300, fx + 34, fy + 520, fx + 16, fy + 760); ctx.stroke(); ctx.fillStyle = P.leaf;
     for (const s of [1, -1]) { ctx.beginPath(); ctx.moveTo(fx + 8, fy + 520); ctx.bezierCurveTo(fx + s * 130, fy + 330, fx + s * 330, fy + 330, fx + s * 420, fy + 400); ctx.bezierCurveTo(fx + s * 340, fy + 520, fx + s * 160, fy + 560, fx + 8, fy + 520); ctx.fill(); } reset(ctx);
     if (bee) { const g = ctx.createRadialGradient(fx, fy, 80, fx, fy, 620); g.addColorStop(0, "rgba(200,180,255,.6)"); g.addColorStop(1, "rgba(200,180,255,0)"); ctx.fillStyle = g; ctx.fillRect(fx - 700, fy - 700, 1400, 1400); }

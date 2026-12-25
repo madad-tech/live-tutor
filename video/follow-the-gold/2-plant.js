@@ -24,12 +24,12 @@
   // The camera keeps the whole plant in the picture: the top never closer than 230 pixels to the edge, the ground low, the words' side free.
   const cam4 = (t) => {
     const down = ease(seg(t, 14.5, 15.85)), g = t < 15.9 ? 0 : grow(t), G = mix(470, 860, ease(clamp(g * 1.5))), want = (G - 250) / Math.max(1, 1400 * g), zg = Math.pow(Math.pow(1.5, -5) + Math.pow(want, -5), -0.2), yg = (CY - G) / zg;
-    const z = Math.exp(mix(Math.log(300 / HR), Math.log(zg), down)); return { z, x: 0, y: mix(HY, yg, down), sx: mix(CX, 1130, ease(seg(t, 15.9, 18.4))), G };
+    const z = Math.exp(mix(Math.log(300 / HR), Math.log(zg), down)); return { z, x: 0, y: mix(HY, yg, down), sx: CX, G };
   };
   // one sun, four days: it goes round behind the hills and stops high on the right; then it leads the way to the next picture
-  const SUNC = [330, 600], DAYS = 3.3, roll = (k) => (k < 0.7 ? k / 0.85 : 1 - (1 - k) ** 2 / 0.51), dayN = (t) => -0.12 + (DAYS + 0.12) * roll(seg(t, 15.9, 20.6)); // an even pace, then slowing to a stop
-  const up = (t) => ease(seg(t, 20.9, 22.35)), sunAt = (t, G) => { const a = Math.PI - dayN(t) * TAU, k = up(t), p = t < 20.5 ? [1470 + Math.cos(a) * 340, G + 30 - Math.sin(a) * (G - 180)] : SUN5; return [mix(p[0], SUNC[0], k), mix(p[1], SUNC[1], k) - Math.sin(k * Math.PI) * 60, mix(74, 170, k)]; };
-  const SUN5 = (() => { const a = Math.PI - DAYS * TAU; return [1470 + Math.cos(a) * 340, 860 + 30 - Math.sin(a) * 680]; })();
+  const SUNC = [330, 600], DAYS = 3.36, roll = (k) => (k < 0.7 ? k / 0.85 : 1 - (1 - k) ** 2 / 0.51), dayN = (t) => -0.12 + (DAYS + 0.12) * roll(seg(t, 15.9, 20.6)); // an even pace, then slowing to a stop
+  const up = (t) => ease(seg(t, 20.9, 22.35)), sunAt = (t, G) => { const a = Math.PI - dayN(t) * TAU, k = up(t), p = t < 20.5 ? [CX + Math.cos(a) * 760, G + 30 - Math.sin(a) * (G - 180)] : SUN5; return [mix(p[0], SUNC[0], k), mix(p[1], SUNC[1], k) - Math.sin(k * Math.PI) * 60, mix(74, 170, k)]; };
+  const SUN5 = (() => { const a = Math.PI - DAYS * TAU; return [CX + Math.cos(a) * 760, 860 + 30 - Math.sin(a) * 680]; })();
   SC["04-plant"] = {
     pic(ctx, t) {
       const c = cam4(t), g = grow(t), lift = 1250 * up(t), X = (p = 1) => ctx.setTransform(c.z, 0, 0, c.z, c.sx - c.x * c.z * p, CY - c.y * c.z + lift); reset(ctx); ctx.fillStyle = PAL.sky; ctx.fillRect(0, 0, W, H);
@@ -42,7 +42,7 @@
       if (t > 15.4 && t < 16.8) { X(); goldDot(ctx, ...SEED, 13 / c.z * 1.4, ramp(t, 15.4, 15.8) * (1 - ramp(t, 16.2, 16.7))); }
       // what it is made of: air into the leaves, water up the stem, light from above
       const mk = seg(t, 17.3, 17.8) * (1 - seg(t, 20.4, 20.9)); if (mk > 0) for (let i = 0; i < 78; i++) {
-        const q = rnd(i * 17 + 3), kind = i % 3, u = (t * (0.55 + q() * 0.25) + q()) % 1, a = Math.sin(u * Math.PI) * mk; if (kind === 0) { const L = LEAVES[i % LEAVES.length], y = L[0] - 60, x0 = L[1] * (L[1] < 0 ? 300 + q() * 60 : 420 + q() * 260) / c.z, y0 = y - 260 + q() * 420; if (-L[0] > g * 1400) continue; disc(ctx, mix(x0, L[1] * 190 * L[2], ease(u)), mix(y0, y, ease(u)), 15, "#ffffff", a); ctx.globalAlpha = a; ctx.strokeStyle = "#5b9fc4"; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(mix(x0, L[1] * 190 * L[2], ease(u)), mix(y0, y, ease(u)), 13, 0, TAU); ctx.stroke(); ctx.globalAlpha = 1; }
+        const q = rnd(i * 17 + 3), kind = i % 3, u = (t * (0.55 + q() * 0.25) + q()) % 1, a = Math.sin(u * Math.PI) * mk; if (kind === 0) { const L = LEAVES[i % LEAVES.length], y = L[0] - 60, x0 = L[1] * (420 + q() * 260) / c.z, y0 = y - 260 + q() * 420; if (-L[0] > g * 1400) continue; disc(ctx, mix(x0, L[1] * 190 * L[2], ease(u)), mix(y0, y, ease(u)), 15, "#ffffff", a); ctx.globalAlpha = a; ctx.strokeStyle = "#5b9fc4"; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(mix(x0, L[1] * 190 * L[2], ease(u)), mix(y0, y, ease(u)), 13, 0, TAU); ctx.stroke(); ctx.globalAlpha = 1; }
         else if (kind === 1) { const top = -1400 * g * 0.95, y = mix(330, top, u), x = y > 118 ? (q() - 0.5) * 260 * ((y - 118) / 212) : sway(y) + (q() - 0.5) * 10; disc(ctx, x, y, 11, "#8fd0f0", a); }
         else { const x = (q() - 0.5) * 700, y1 = -1400 * g * (0.4 + q() * 0.6); const sx = (sun[0] - c.sx) / c.z + (q() - 0.5) * 120, sy = (sun[1] - CY) / c.z + c.y; if (sun[1] > 620) continue; disc(ctx, mix(sx, x, u), mix(sy, y1, u), 11, GOLD, a); } }
     },

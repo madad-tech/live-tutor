@@ -32,9 +32,10 @@ function factOn(ctx, f, t) {
   if (big) put(big, `800 ${size}px Nunito`, f.a); if (f.big2) { y += size * 1.08; put(f.big2, `800 ${size}px Nunito`, f.a + 0.12); } y += big ? 72 : 0; (f.sub ?? []).forEach((s, i) => { put(s, `500 ${f.small ? 34 : 52}px Nunito`, f.a + 0.18 + i * 0.08); y += 62; }); ctx.globalAlpha = 1; ctx.textAlign = "left"; ctx.shadowColor = "transparent";
 }
 const seg = (t, a, b) => clamp((t - a) / (b - a));
-window.renderFrame = (t, o = {}) => {
+window.renderFrame = (film, o = {}) => {
+  const t = story(film);
   const id = SCENES.find((s) => t < s.to - 1e-6) ?? SCENES[SCENES.length - 1], s = SC[id.id]; reset(out); out.shadowBlur = 0;
-  if (o.layer === "over") out.clearRect(0, 0, W, H); else s.pic(out, t);
-  if (o.text !== false) { reset(out); s.over?.(out, t); for (const f of FACTS) factOn(out, f, t); for (const q of ASKS) askBox(out, q, t); }
+  if (o.layer === "over") out.clearRect(0, 0, W, H); else if (o.text === false && s.real) s.real(out, t); else s.pic(out, t);
+  if (o.text !== false) { reset(out); s.over?.(out, t); if (SHOW_FACTS) for (const f of FACTS) factOn(out, f, t); for (const q of ASKS) askBox(out, q, t); }
   const b = ramp(t, 74.1, 74.95); if (b > 0) { reset(out); out.fillStyle = `rgba(0,0,0,${b})`; out.fillRect(0, 0, W, H); } reset(out);
 };
