@@ -2,7 +2,8 @@
 
 Drawn and scored entirely by the code here: no outside site, sound library, stock picture or font. No faces.
 
-- `keep-asking/`: 103 s, **the current film**. `what-the-bee-sees` slower and with no voice or subtitles: five typed questions, each answered by what is drawn next, a felt piano, and the slogan "Keep asking." It has no pictures of its own: `cut-times.js` says which second of `what-the-bee-sees` is shown when, and holds the questions; `cut.js` types them. The name comes from `APP` in `what-the-bee-sees/film.js`; the slogan is in `cut.js`. Nothing in it comes from an outside service (font: Nunito, OFL, in `lib/fonts`).
+- `follow-the-gold/`: 75 s, **the current film**. No voice, fast. Eight typed questions follow one bee, and each answer is a true fact that is drawn: the air her wings move (a real fluid simulation), the flower's spirals, the plant from its seed, light from the sun, ultraviolet, pollen, the apple, the crops and the city, the dance in the hive, why cells have six sides. It ends on a honeycomb of regular hexagons: the middle cell fills, then divides equally into the two brackets around "Keep asking."
+- `keep-asking/`: 103 s. `what-the-bee-sees` slower and with no voice or subtitles: five typed questions, each answered by what is drawn next, a felt piano, and the slogan "Keep asking." It has no pictures of its own: `cut-times.js` says which second of `what-the-bee-sees` is shown when, and holds the questions; `cut.js` types them. The name comes from `APP` in `what-the-bee-sees/film.js`; the slogan is in `cut.js`. Nothing in it comes from an outside service (font: Nunito, OFL, in `lib/fonts`).
 - `what-the-bee-sees/`: 76 s, with recorded voices. Someone asks how a bee knows where to go; a voice answers while everything is drawn on the word that names it: ultraviolet, the bee's view of the flower, the dance in the hive, orchards to a whole city, then chalk, the sun's light and the logo.
 - `the-song/`: 72 s. A real whale sings and nobody understands; someone listens, and it becomes a clear vector drawing, then the whole world does, then chalk and a solar system where a yellow whale answers.
 - `the-dance/`: 48 s, a test of the same idea with a honey bee: its dance tells the others where the flowers are, and nobody knew it was a language. Real bee, vector (the dance is read), chalk (the sun, the planets, a honeycomb, the logo).
@@ -17,6 +18,30 @@ node render.cjs the-song --keyframes   # first and last picture of each scene, w
 ```
 
 Each film is one function of time, `renderFrame(t)` in `film.js`; scenes and moments are in `scenes.json`.
+
+## follow-the-gold
+
+```bash
+pip install "jax[cpu]"
+cd follow-the-gold && python3 air.py 10.5 && python3 air_lines.py   # the air: about 6 minutes, once (out/air.js)
+cd .. && node render.cjs follow-the-gold && python3 follow-the-gold/sound.py && ./build.sh follow-the-gold
+```
+
+- `script.js` holds every question and fact on screen, the slogan and the name, with their times. The pictures are in `1-fly.js` to `6-divide.js`. 120 beats a minute, so every cut is on a half second.
+- `air.py` solves the Navier-Stokes equations in two dimensions around a flapping wing section (Reynolds number 420), shown about 150 times slower than a bee. It is a slice of the air, not a full three-dimensional bee.
+
+**Real shots.** Two scenes stand in for real footage: `01-fly` and `07-land`. Our words, marks and transitions are laid on top, so the video needs none of them:
+
+```bash
+node render.cjs follow-the-gold --over         # out/over/01-fly.mov and 07-land.mov, our layer alone
+node render.cjs follow-the-gold --keyframes    # first and last picture of each scene, without words
+# save the real videos as follow-the-gold/ai/01-fly.mp4 and ai/07-land.mp4, then
+./build.sh follow-the-gold
+```
+
+- **01-fly** (4.5 s, must END on our last picture: the drawn bee takes the real one's place): *Real macro nature footage in slow motion, a summer meadow out of focus in warm morning light. One honey bee flies in from the left and hovers right of the centre, side view, facing right, wings beating, pollen in the air. Shallow depth of field. No people, no text.*
+- **07-land** (4 s, must START on our first picture: hairs, charges and pollen are drawn over the bee): *Real extreme macro footage, a honey bee lands on the brown centre of a large yellow sunflower and walks slowly in place, side view, facing right; the hairs on her back catch the light and pollen grains stick to them. No people, no text.*
+- Others that would fit, each needing its own overlay check: a sunflower seed opening underground in time-lapse (04-plant), an apple blossom losing its petals (08-fruit), bees on a honeycomb (10-home).
 
 ## what-the-bee-sees: voices and name
 

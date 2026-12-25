@@ -1,0 +1,34 @@
+// 6. The same flower through her eyes: thousands of six-sided lenses, and ultraviolet. 7. She lands (a real shot later), and pollen jumps on.
+{
+  const FC6 = [1130, 500], R6 = 205, UV0 = 26.15;
+  const cam6 = (t) => 1 + 0.05 * seg(t, 26, 30.6) + 5.2 * inC(seg(t, 30.55, 31.6)), atC = (z, x, y) => [mix(FC6[0], CX, clamp((z - 1.05) / 2)) + (x - FC6[0]) * z, mix(FC6[1], CY, clamp((z - 1.05) / 2)) + (y - FC6[1]) * z];
+  function scene6(ctx, t, P) {
+    const bee = P === BEE, z = cam6(t), [cx, cy] = atC(z, ...FC6); reset(ctx); ctx.fillStyle = P.bg; ctx.fillRect(0, 0, W, H); const zb = 1 + (z - 1) * 0.5;
+    FI.forEach((e) => { ctx.setTransform(zb, 0, 0, zb, cx - 700 * zb + (e.drift ? (t - 26) * e.drift : 0), cy - 520 * zb); ctx.globalAlpha = 1; ctx.fillStyle = P[e.f[0]][e.f[1]] && e.f.length > 1 ? P[e.f[0]][e.f[1]] : P[e.f[0]]; ctx.fill(e.path); });
+    ctx.setTransform(z, 0, 0, z, cx - FC6[0] * z, cy - FC6[1] * z); const [fx, fy] = FC6; ctx.lineCap = "round"; ctx.strokeStyle = P.stem; ctx.lineWidth = 34; ctx.beginPath(); ctx.moveTo(fx, fy + 100); ctx.bezierCurveTo(fx - 20, fy + 300, fx + 34, fy + 520, fx + 16, fy + 760); ctx.stroke(); ctx.fillStyle = P.leaf;
+    for (const s of [1, -1]) { ctx.beginPath(); ctx.moveTo(fx + 8, fy + 520); ctx.bezierCurveTo(fx + s * 130, fy + 330, fx + s * 330, fy + 330, fx + s * 420, fy + 400); ctx.bezierCurveTo(fx + s * 340, fy + 520, fx + s * 160, fy + 560, fx + 8, fy + 520); ctx.fill(); }
+    if (bee) { const g = ctx.createRadialGradient(fx, fy, 80, fx, fy, 620); g.addColorStop(0, "rgba(200,180,255,.6)"); g.addColorStop(1, "rgba(200,180,255,0)"); ctx.fillStyle = g; ctx.fillRect(fx - 700, fy - 700, 1400, 1400); }
+    sunflower(ctx, fx, fy, R6, { uv: bee, count: 620, spin: 0.02 * Math.sin(t) });
+    if (bee) for (let i = 0; i < 4; i++) { const k = ((t - UV0) * 0.7 + i / 4) % 1; ctx.globalAlpha = Math.sin(k * Math.PI) * 0.9 * ramp(t, UV0 + 1.2, UV0 + 2); ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 4.5; ctx.beginPath(); ctx.arc(fx, fy, 560 * (1 - k) + 6, 0, TAU); ctx.stroke(); } ctx.globalAlpha = 1;
+    reset(ctx); const k = ramp(t, 26.4, 30.8), [j, l] = buzz(t, 5), bx = mix(1830, 1590, k) + j * 5, by = mix(180, 260, k) + l * 5; if (z < 3) beeVec(ctx, beeShape(flat(cx + (bx - FC6[0]) * z, cy + (by - FC6[1]) * z, (300 / BL) * WL * z, { yaw: Math.PI - 0.5, roll: 0.05, pitch: 0.12 }), t, { phi: flap(t) }), 0, 1, 0, 0.5 * z);
+  }
+  const hexIn = (ctx, cx, cy, k, img) => { const p = new Path2D(); for (const [x, y] of HEX.l) { const d = Math.hypot(x - cx, y - cy) / 1500, q = clamp((k * 1.45 - d) / 0.35); if (q > 0) hexP(p, x, y, HEX.R * ease(q) * 1.03); } ctx.save(); ctx.clip(p); ctx.drawImage(img, 0, 0); ctx.restore(); };
+  const pic6 = (ctx, t) => { const k = seg(t, UV0, UV0 + 0.95); if (k < 1) scene6(ctx, t, HUMAN); if (k > 0) { const c = ctx === tmpB ? tmpA : tmpB; if (k < 1) { scene6(c, t, BEE); reset(ctx); hexIn(ctx, ...FC6, k, c.canvas); } else scene6(ctx, t, BEE); reset(ctx); const p = new Path2D(); for (const [x, y] of HEX.l) hexP(p, x, y, HEX.R); ctx.globalAlpha = 0.2 * ease(k * 1.5); ctx.strokeStyle = "#0f0826"; ctx.lineWidth = 3; ctx.stroke(p); ctx.globalAlpha = 1; } };
+  SC["06-see"] = { pic: pic6 };
+
+  // ---- the landing ----
+  const story = (t) => keys(t, [[31.2, 8.35], [32.8, 9.9]]) + Math.max(0, t - 32.8) * 0.9, shot7 = (t) => { const s = shotR(story(t)); return { ...s, fov: mix(0.5, 0.43, ramp(t, 31.5, 35.5)), y: s.y - 0.5, flower: { ...s.flower, y: s.flower.y - 0.5 } }; };
+  const views = (t) => { const s = shot7(t); return [viewB(s), viewB({ ...s.flower, fov: s.fov })]; };
+  const HAIRS = (() => { const r = rnd(8); return Array.from({ length: 620 }, () => { const th = r() < 0.72, e = th ? BODY.thorax : BODY.head, z = r() * 2 - 1, a = r() * TAU, q = Math.sqrt(1 - z * z), d = [z, q * Math.cos(a), q * Math.sin(a)]; return { p: d.map((x, k) => e.c[k] + x * e.r[k]), q: d.map((x, k) => e.c[k] + x * (e.r[k] + (th ? 0.34 : 0.2))), at: r() }; }); })();
+  const JUMP = (() => { const r = rnd(31); return Array.from({ length: 90 }, (_, i) => { const n = Math.floor(r() * 88), h = HAIRS[Math.floor(r() * 620)]; return { s: seed(n, 90), h, at: 33.0 + r() * 1.7, d: 0.3 + r() * 0.2, up: 60 + r() * 110, r: 4 + r() * 4.5 }; }); })();
+  SC["07-land"] = {
+    pic(ctx, t) { meadow(ctx, t, shot7(t), 2, (t - 33) * -14, 1.34, -60, false); },
+    over(ctx, t) {
+      const k = seg(t, 31.5, 32.1); if (k < 1) { pic6(tmpB, Math.min(t, 31.6)); reset(ctx); const p = new Path2D(); for (const [x, y] of HEX.l) { const d = Math.hypot(x - CX, y - CY) / 1500, q = 1 - clamp((k * 1.5 - d) / 0.35); if (q > 0) hexP(p, x, y, HEX.R * ease(q) * 1.03); } ctx.save(); ctx.clip(p); ctx.drawImage(tmpB.canvas, 0, 0); ctx.restore(); }
+      const [B, F] = views(t), front = (h) => B(h.q)[2] > B(BODY.thorax.c)[2] - 0.1; ctx.lineCap = "round"; const ha = inout(t, 32.1, 33.8, 0.2, 0.4); if (ha > 0) { ctx.strokeStyle = "#fff3cf"; ctx.lineWidth = 1.7; ctx.globalAlpha = 0.9 * ha; ctx.beginPath(); for (const h of HAIRS) { const g = clamp((t - 32.1 - h.at * 0.7) / 0.25); if (g <= 0 || !front(h)) continue; const a = B(h.p), b = B(h.q); ctx.moveTo(a[0], a[1]); ctx.lineTo(mix(a[0], b[0], g), mix(a[1], b[1], g)); } ctx.stroke(); ctx.globalAlpha = 1; }
+      for (const j of JUMP) { const g = clamp((t - j.at) / j.d); if (g <= 0) continue; const a = F(j.s), b = B(j.h.q); if (!front(j.h)) continue; const e = g * g, x = mix(a[0], b[0], e), y = mix(a[1], b[1], e) - Math.sin(g * Math.PI) * j.up * 0.5; if (g < 1) { ctx.globalAlpha = 0.5; ctx.strokeStyle = GOLD; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.quadraticCurveTo(mix(a[0], b[0], 0.3), Math.min(a[1], b[1]) - j.up * 0.6, x, y); ctx.stroke(); ctx.globalAlpha = 1; } disc(ctx, x, y, j.r, "#ffd84f"); disc(ctx, x - j.r * 0.3, y - j.r * 0.3, j.r * 0.35, "#fff6d2"); }
+      const pa = inout(t, 33.8, 35.4, 0.3, 0.2); if (pa > 0) { ctx.lineCap = "round"; HAIRS.filter((h, i) => i % 38 === 0).forEach((h, i) => { if (!front(h)) return; const b = B(h.q.map((v, k) => v + (h.q[k] - h.p[k]) * 0.9)), s = 13 * pop(t, 33.8 + i * 0.03, 0.3); ctx.globalAlpha = pa; ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(b[0] - s, b[1]); ctx.lineTo(b[0] + s, b[1]); ctx.moveTo(b[0], b[1] - s); ctx.lineTo(b[0], b[1] + s); ctx.stroke(); }); for (let i = 0; i < 9; i++) { const a = (i / 9) * TAU + 0.3, p = F([Math.cos(a) * 3.6, 0.6, Math.sin(a) * 3.6]), s = 13 * pop(t, 34 + i * 0.03, 0.3); ctx.globalAlpha = pa; ctx.strokeStyle = "#1f3a33"; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(p[0] - s, p[1]); ctx.lineTo(p[0] + s, p[1]); ctx.stroke(); } ctx.globalAlpha = 1; }
+      const e = seg(t, 34.95, 35.5), c = B([1.6, -0.6, 0.6]); if (e > 0) circleIn(ctx, c[0], c[1], 2100 * Math.pow(e, 2), (x) => SC["08-fruit"].pic(x, t));
+    },
+  };
+}

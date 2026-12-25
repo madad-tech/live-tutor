@@ -1,0 +1,18 @@
+{
+ "fps": 30, "width": 1920, "height": 1080, "duration": 75,
+ "scenes": [
+  { "id": "01-fly", "from": 0, "to": 4.5, "real": true },
+  { "id": "02-air", "from": 4.5, "to": 10.5 },
+  { "id": "03-seeds", "from": 10.5, "to": 14.5 },
+  { "id": "04-plant", "from": 14.5, "to": 21.5 },
+  { "id": "05-light", "from": 21.5, "to": 26 },
+  { "id": "06-see", "from": 26, "to": 31.5 },
+  { "id": "07-land", "from": 31.5, "to": 35.5, "real": true },
+  { "id": "08-fruit", "from": 35.5, "to": 43 },
+  { "id": "09-food", "from": 43, "to": 49.5 },
+  { "id": "10-home", "from": 49.5, "to": 57.5 },
+  { "id": "11-why", "from": 57.5, "to": 63.5 },
+  { "id": "12-divide", "from": 63.5, "to": 75 }
+ ],
+ "voiceAt": []
+}
