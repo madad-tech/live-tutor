@@ -1,0 +1,6 @@
+Real videos made so far (google/veo-3.1-lite on OpenRouter, 720p, no sound). To use one: copy it to ai/<scene>.mp4, run render.cjs --over, then build.sh.
+
+01-fly-1.mp4 (2026-12-25, 6 s, $0.18, from words only): looks real; the bee reaches the drawn bee's place at 3.7 s without any correction. Prompt:
+Real macro wildlife documentary footage, slow motion, shot on a 100mm macro lens. A summer meadow in warm morning light, completely out of focus: soft green grass and round blurred spots of yellow, orange and white flowers. A single honey bee flies in from the far left, small and blurred at first, comes closer and into sharp focus, then hovers just right of the centre of the picture, seen exactly from the side, her head pointing right, her wings beating in a blur, her legs hanging, tiny golden pollen grains floating in the light. Fuzzy golden hair on her back, dark glossy eye, striped abdomen. The camera does not move. Very shallow depth of field, natural colours, photorealistic. One bee only. No people, no text.
+
+Not kept ($0.12 each): 07-land from our first picture, 10b-dance from our first and last pictures. They move well but keep our computer-made look, so next time those two from words only, then moved and scaled to fit.
