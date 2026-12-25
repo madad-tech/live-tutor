@@ -14,5 +14,10 @@
   { "id": "11-why", "from": 57.5, "to": 63.5 },
   { "id": "12-divide", "from": 63.5, "to": 75 }
  ],
+ "shots": [
+  { "from": 0, "to": 4.3, "ready": true, "what": "a bee flies in over a meadow" },
+  { "from": 31.6, "to": 35.4, "ready": true, "what": "the bee lands on the flower" },
+  { "from": 50.4, "to": 53.5, "what": "bees dancing on a honeycomb" }
+ ],
  "voiceAt": []
 }

@@ -41,7 +41,9 @@ node render.cjs follow-the-gold --keyframes    # first and last picture of each 
 
 - **01-fly** (4.5 s, must END on our last picture: the drawn bee takes the real one's place): *Real macro nature footage in slow motion, a summer meadow out of focus in warm morning light. One honey bee flies in from the left and hovers right of the centre, side view, facing right, wings beating, pollen in the air. Shallow depth of field. No people, no text.*
 - **07-land** (4 s, must START on our first picture: hairs, charges and pollen are drawn over the bee): *Real extreme macro footage, a honey bee lands on the brown centre of a large yellow sunflower and walks slowly in place, side view, facing right; the hairs on her back catch the light and pollen grains stick to them. No people, no text.*
-- Others that would fit, each needing its own overlay check: a sunflower seed opening underground in time-lapse (04-plant), an apple blossom losing its petals (08-fruit), bees on a honeycomb (10-home).
+- **Suggested third, 50.4 to 53.5 s** (inside 10-home; its layer must be separated from the drawn bees first): *Real macro footage inside a beehive, dozens of honey bees on a honeycomb of regular hexagonal cells, one bee in the middle waggling her body from side to side as she walks in a straight line. Warm, dim light. No people, no text.*
+
+`node mark.cjs follow-the-gold` writes `out/follow-the-gold-marked.mp4`: the film with coloured sides wherever a real video goes (`shots` in `scenes.json`; pink = ready, blue = suggested).
 
 ## what-the-bee-sees: voices and name
 
