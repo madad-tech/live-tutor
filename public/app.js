@@ -204,6 +204,15 @@ if (GUEST) {
 if (EMBED) document.body.classList.add("embed");
 // The landing page asks its example questions through this.
 window.ltAsk = (q) => { if (typeof q === "string" && q.trim()) send(q.trim().slice(0, 4000)); };
+// An example about the user's own document ("Explain my contract"): the question is written, the file picker opens.
+window.ltAskFile = (q) => {
+  textEl.value = q;
+  const how = "Add it with the paper clip: a photo or a PDF. Then press Send.";
+  if (document.body.classList.contains("atHome")) homeNote(how);
+  else addMsg("tutor", "Sure, show it to me. " + how);
+  textEl.focus();
+  try { $("attachFile").click(); } catch {} // a browser may refuse without a fresh click: the text above says what to do
+};
 window.ltStop = () => interrupt(); // "Back to the page" on the landing page
 
 // ---------- plan and allowance (usage line, limit banner, paid voices) ----------
@@ -2701,7 +2710,12 @@ if ("speechSynthesis" in window) speechSynthesis.getVoices();
 updateStatus();
 if (atHome()) showHome();
 lessonsStart().then(async () => {
-  if (atHome()) { await saving; renderHome(); }
+  if (atHome()) {
+    const show = PARAMS.get("show");
+    if (show) { window.history.replaceState(null, "", location.pathname); window.ltAskFile(show.slice(0, 500)); }
+    await saving;
+    renderHome();
+  }
   // /app?q=…: a question picked on the landing page. It starts a new lesson (the current one stays in My lessons).
   const q = PARAMS.get("q");
   if (!q || GUEST) return;
