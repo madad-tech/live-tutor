@@ -94,7 +94,7 @@ const FULL_NAMES = {
   "qwen4-max": "Alibaba Qwen 4 Max", "qwen3.7-plus": "Alibaba Qwen 3.7 Plus", "qwen3.6-flash": "Alibaba Qwen 3.6 Flash",
   "Tavily search": "Tavily (web search)",
   "DeepSeek TTS": "DeepSeek TTS (voice)", "gpt-4o-mini-tts": "OpenAI GPT-4o mini TTS (voice)", "Eleven v3": "ElevenLabs v3 (voice)", "Eleven Flash v2.5": "ElevenLabs Flash v2.5 (voice)", "Qwen Audio 3.0 TTS": "Alibaba Qwen Audio 3.0 TTS Plus (voice)",
-  "Scribe v2 Realtime": "ElevenLabs Scribe v2 Realtime (transcription)", "Scribe v3 Live": "ElevenLabs Scribe v3 Live (transcription)",
+  "Scribe v2 Realtime": "ElevenLabs Scribe v2 Realtime (transcription)", "Scribe v3 Live": "ElevenLabs Scribe v3 Live (transcription)", "Gemini Transcribe Live 1": "Google Gemini Transcribe Live 1 (transcription)",
 };
 const fullName = (cat, m) => (m === NO_MODEL ? `${cat === "ai" ? "AI" : "Voice"} model not recorded` : FULL_NAMES[m] ?? m);
 // A day's costs as [{cat, provider, model, usd}]. What was spent before models were recorded has no model.
