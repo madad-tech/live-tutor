@@ -57,8 +57,8 @@ def beats(a, b, k=.5, h=0.0, c=0.0):
         t = a + i * B; kick(t, k * .55)
         if h: hat(t + .25, h * 2); hat(t + .125, h * .9, -.2); hat(t + .375, h * .9, .4)
         if c and i % 2: clap(t, c * 1.5)
-beats(5, 10, .34, .04); beats(10.5, 14.5, .4, .06); beats(16, 21, .46, .075, .05); beats(26, 29.5, .36, .05); beats(34, 41, .42, .06, .04); beats(41.5, 47, .52, .10, .085); beats(49, 56.5, .42, .06, .05); beats(57, 60.5, .52, .095, .08)
-for a, b in ((20.5, 21.5), (41, 41.5), (47, 48), (60.5, 61)):
+beats(5, 10, .34, .04); beats(10.5, 14.5, .4, .06); beats(16, 21, .46, .075, .05); beats(26, 29.5, .36, .05); beats(34, 41, .42, .06, .04); beats(41.5, 47.5, .52, .10, .085); beats(49, 56.5, .42, .06, .05); beats(57, 60.5, .52, .095, .08)
+for a, b in ((20.5, 21.5), (41, 41.5), (47.5, 49), (60.5, 61)):
     for i, t in enumerate(np.arange(a, b, .125)): clap(t, .012 + .022 * i * .125 / (b - a))
 
 # --- the questions: keys, the send button, the answer
@@ -72,7 +72,8 @@ for j, q in enumerate(ASKS):
 # --- nature
 air = np.interp(sec, [0, .8, 3, 4.4, 30, 31.2, 33.1, 34], [0, 1, 1, 0, 0, 1, 1, 0]); add(dry, norm(band(noise(T), 220, 1500)) * (.5 + .5 * slow(T, .5)) * air, 0, .06)
 for t, f, p in ((.5, 3000, -.7), (.8, 3500, -.7), (2.1, 2700, .8), (32.9, 3200, .6), (33.15, 3600, .6), (34.2, 2900, -.6)): q = np.arange(int(.15 * SR)) / SR; add(wet, np.sin(2 * np.pi * (f * q + 700 * np.sin(q * 38) / 38)) * np.sin(np.pi * q / .15) ** 2, t, .06, p)
-buzz(.1, 4.5, [[0, 2.6, 3.9, 4.5], [238, 230, 62, 34]], [[0, 1.6, 3, 4.5], [.06, .55, .95, .5]], [[0, 3], [-.8, .15]], .17, a=.4, r=.35); buzz(30.2, 2.35, [[0, 1.8, 2.35], [228, 212, 130]], [[0, 1.5, 2.35], [.35, .8, 0]], [[0, 2.35], [.6, .15]], .10, a=.6, r=.25); buzz(34.4, .85, [[0, .3, .85], [150, 224, 240]], [[0, .3, .85], [.3, .8, .05]], [[0, .85], [.1, .2]], .10, a=.12, r=.35); buzz(43, 5.6, [[0, 5.6], [232, 226]], [[0, 5.6], [.5, .3]], [[0, 5.6], [.1, -.1]], .035, a=.2, r=.5); buzz(50.6, 6.8, [[0, 6.8], [128, 132]], [[0, 1, 6.8], [0, .6, .5]], [[0, 6], [-.4, -.4]], .075, a=.4, r=.5)
+buzz(.1, 4.5, [[0, 2.6, 3.9, 4.5], [238, 230, 62, 34]], [[0, 1.6, 3, 4.5], [.06, .55, .95, .5]], [[0, 3], [-.8, .15]], .17, a=.4, r=.35); buzz(30.2, 2.35, [[0, 1.8, 2.35], [228, 212, 130]], [[0, 1.5, 2.35], [.35, .8, 0]], [[0, 2.35], [.6, .15]], .10, a=.6, r=.25); buzz(34.4, .85, [[0, .3, .85], [150, 224, 240]], [[0, .3, .85], [.3, .8, .05]], [[0, .85], [.1, .2]], .10, a=.12, r=.35); buzz(43, 6.75, [[0, 5.4, 6.75], [232, 226, 206]], [[0, .8, 5, 6.2, 6.75], [.1, .5, .5, .6, 0]], [[0, 1, 6.75], [.7, .1, 0]], .035, a=.2, r=.3) # she goes home, into her hive
+buzz(50, 7.6, [[0, 7.6], [128, 132]], [[0, .5, 2, 7.6], [.1, .85, .6, .5]], [[0, 6], [0, -.4]], .085, a=.2, r=.5)
 # the air: each half stroke of the wing pushes a soft gust (the film shows 1.5 beats a second)
 for i in range(18): t = 4.5 + i / 3; whoosh(t, .42, .085 if t < 9.4 else .05, 160, 1500, (-.5, .5) if i % 2 else (.5, -.5))
 whoosh(9.6, 1.3, .16, 300, 6000)
@@ -97,12 +98,17 @@ for i in range(5): marimba([74, 78, 81, 83, 86][i], 34.78 + i * .06, .05, -.2 + 
 for i in range(10): marimba([74, 76, 78, 81, 83, 86, 88, 90, 93, 98][i], 36.15 + i * .125 + .12, .085, -.4 + i * .08)
 whoosh(37.6, 1.0, .07, 900, 6000, (0, -.7)); swell(38, 1.3, .05)
 for i in range(5): bell([74, 78, 81, 86, 90][i], 40.4 + i * .125, .06, -.4 + i * .2)
-whoosh(41.4, .5, .08); tap(41.9, .22); whoosh(41.9, 1.2, .07); tap(43, .3, 0, 150)
+whoosh(41.4, .5, .08); tap(41.9, .22); whoosh(41.95, 1.6, .10, 180, 3200); tap(43, .3, 0, 150) # the apple hangs in its tree, and we go back
 # the long way: everything is drawn as it passes
 for i in range(42): scratch(43 + i * .135, .13, .032, r.uniform(-.9, .1))
-for i in range(24): q = np.arange(int(.05 * SR)) / SR; add(dry, np.sin(2 * np.pi * r.choice([1175, 1480, 1760]) * q) * np.exp(-q * 60), 48.5 + i * .05, .04, r.uniform(-.8, .8)) # lights going on
-for i in range(16): tap(49.55 + i * .06, .05, np.sin(i), 300 - i * 8)
-for i in range(int((56.8 - 50.9) / .0625)): t = 50.9 + i * .0625; (hat(t, .03 if (t % 1) < .5 else 0, -.4, .03)) # the waggle
+for i in range(24): q = np.arange(int(.05 * SR)) / SR; add(dry, np.sin(2 * np.pi * r.choice([1175, 1480, 1760]) * q) * np.exp(-q * 60), 47.2 + i * .045, .04, r.uniform(-.8, .8)) # lights going on
+whoosh(48.7, 1.8, .17, 140, 2600); boom(50.33, .34); swell(49.1, 1.2, .07) # through the door
+# her home is drawn over the real one: the dancer, then cell after cell, slowly first (5-hive.js has the same times, in seconds of the real shot)
+real = lambda s: 50 + s / 1.5 if s < 3 else 49 + s
+scratch(real(1.5), .45, .09, .1, 12)
+for i in range(56):
+    s = 1.97 + 1.5 * (i / 56) ** .6; marimba([62, 66, 69, 74, 78, 81, 86][i % 7] + (12 if i % 3 == 0 else 0), real(s), .05 if i < 12 else .03, .7 * np.sin(i * 1.7)); scratch(real(s), .10, .03, .7 * np.sin(i * 1.7))
+for i in range(int((56.8 - 53.6) / .0625)): t = 53.6 + i * .0625; (hat(t, .03 if (t % 1) < .5 else 0, -.4, .03)) # the waggle
 whoosh(56.5, 1.0, .08, 250, 4200, (.6, 0))
 # circles, squeeze, walls unrolled
 for i in range(14): marimba([62, 66, 69, 74, 78][i % 5], 57.5 + i * .04, .05, np.sin(i * 2)); 
@@ -116,7 +122,9 @@ q = np.arange(int(.35 * SR)) / SR; add(wet, np.sin(2 * np.pi * (620 * q + 260 * 
 heart(66.5, .42); heart(67.0, .5); swell(66, 1.5, .16); [bell(m, 65.6 + i * .12, .03) for i, m in enumerate([74, 78, 81, 86, 90])]
 boom(67.5, .95); splash(67.5, .13); clap(67.5, .10); [bell(m, 67.5 + i * .02, .10, (i - 2) * .3) for i, m in enumerate([62, 69, 74, 78, 86])]; whoosh(67.85, 1.1, .10)
 for i, (m, t) in enumerate([(69, 68), (74, 68.25), (76, 68.5), (81, 68.75)]): piano(m, t, .11, .1) # the question, one last time
-piano(86, 69.5, .15, .3); bell(86, 69.5, .09, .4); piano(50, 69.5, .16, -.2); tap(69.5, .2, .3) # and its full stop
+piano(86, 69, .15, .1); bell(86, 69, .07, .2); piano(50, 69, .16, -.2)
+blip(67.56, .10, 420, 900); whoosh(67.85, .6, .07, 500, 5000); tap(68.5, .24, 0, 240); marimba(86, 68.5, .06) # the character jumps out, and lands
+for i, m in enumerate([86, 90, 93, 98]): marimba(m, 71.55 + i * .09, .06, -.15 + i * .1) # it is glad
 scratch(70.6, .8, .07, 0, 8); [piano(m, 71.5 + i * .02, .08, (i - 1) * .3) for i, m in enumerate([50, 62, 69, 78])]; [piano(m, 73.0 + i * .25, .035, .3) for i, m in enumerate([81, 86])]
 finish([[0, .25, 64.86, 64.94, 64.98, 71.1, 72.4, 72.5], [0, 1, 1, .25, 1, 1, 0, 0]], [[0, 3, 4.4, 4.6, 21, 22, 26, 33.5, 41.5, 48, 57, 60.9, 61.3, 64.9, 65, 67.5, 72.5], [.8, .9, .7, 1, 1.05, .85, .95, 1, 1.12, 1, 1.1, 1.1, .8, .9, 1.25, 1.05, .95]], 1.7)
 with wave.open(D + "/out/sound.wav", "rb") as w: x = np.frombuffer(w.readframes(w.getnframes()), "<i2").astype(float)

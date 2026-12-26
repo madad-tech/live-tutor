@@ -15,7 +15,7 @@
   window.scene6 = (ctx, t, P, o = {}) => {
     const bee = P === BEE, [fx, fy] = FC6; reset(ctx); ctx.fillStyle = P.bg; ctx.fillRect(0, 0, W, H);
     FI.forEach((e) => { ctx.setTransform(1, 0, 0, 1, 430 + (e.drift ? (t - 26) * e.drift : 0), fy - 520 + (o.sink ?? 0)); ctx.globalAlpha = 1; ctx.fillStyle = P[e.f[0]][e.f[1]] && e.f.length > 1 ? P[e.f[0]][e.f[1]] : P[e.f[0]]; ctx.fill(e.path); });
-    ctx.setTransform(1, 0, 0, 1, 0, o.sink ?? 0); ctx.lineCap = "round"; ctx.strokeStyle = P.stem; ctx.lineWidth = 34; ctx.beginPath(); ctx.moveTo((o.head ?? FC6)[0], (o.head ?? FC6)[1] + 100 - (o.sink ?? 0)); ctx.bezierCurveTo(fx - 16, fy + 300, fx - 2, fy + 520, fx - 6, fy + 760); ctx.stroke(); ctx.fillStyle = P.leaf;
+    const hd = o.head ?? FC6; ctx.setTransform(1, 0, 0, 1, hd[0] - fx, o.sink ?? 0); ctx.lineCap = "round"; ctx.strokeStyle = P.stem; ctx.lineWidth = 34; ctx.beginPath(); ctx.moveTo(fx, hd[1] + 100 - (o.sink ?? 0)); ctx.bezierCurveTo(fx - 16, fy + 300, fx - 2, fy + 520, fx - 6, fy + 760); ctx.stroke(); ctx.fillStyle = P.leaf;
     for (const s of [1, -1]) { ctx.beginPath(); ctx.moveTo(fx, fy + 700); ctx.bezierCurveTo(fx + s * 170, fy + 560, fx + s * 330, fy + 465, fx + s * 555, fy + 437); ctx.bezierCurveTo(fx + s * 430, fy + 555, fx + s * 250, fy + 680, fx, fy + 700); ctx.fill(); } // where the real leaves are
     reset(ctx);
     if (bee) { const g = ctx.createRadialGradient(fx, fy, 80, fx, fy, 620); g.addColorStop(0, "rgba(200,180,255,.6)"); g.addColorStop(1, "rgba(200,180,255,0)"); ctx.fillStyle = g; ctx.fillRect(fx - 700, fy - 700, 1400, 1400); }

@@ -9,17 +9,16 @@
   { "id": "06-see", "from": 26, "to": 30 },
   { "id": "07-land", "from": 30, "to": 34, "real": true },
   { "id": "08-fruit", "from": 34, "to": 41.5 },
-  { "id": "09-food", "from": 41.5, "to": 48 },
-  { "id": "10a-home", "from": 48, "to": 49 },
-  { "id": "10b-dance", "from": 49, "to": 53, "real": true },
-  { "id": "10c-map", "from": 53, "to": 57 },
+  { "id": "09-food", "from": 41.5, "to": 48.5 },
+  { "id": "10b-dance", "from": 48.5, "to": 52.5, "real": true },
+  { "id": "10c-map", "from": 52.5, "to": 57 },
   { "id": "11-why", "from": 57, "to": 61 },
   { "id": "12-divide", "from": 61, "to": 72.5 }
  ],
  "shots": [
   { "from": 0, "to": 4.2, "ready": true, "what": "a bee flies in over a meadow" },
   { "from": 30.3, "to": 33.7, "ready": true, "what": "the bee lands on the flower" },
-  { "from": 49.5, "to": 52.5, "ready": true, "what": "bees dancing on a honeycomb" }
+  { "from": 48.7, "to": 51.3, "ready": true, "what": "bees dancing on a honeycomb" }
  ],
  "voiceAt": []
 }

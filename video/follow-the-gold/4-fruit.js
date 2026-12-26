@@ -1,4 +1,5 @@
-// 8. A grain of pollen becomes a seed, and the flower an apple (seen from above, so its five parts stay in place). 9. Everything else that needs her.
+// 8. A grain of pollen becomes a seed, and the flower an apple (seen from above, so its five parts stay in place). It hangs in its tree already, and we go back to see it.
+// 9. Everything else that needs her, all the way to the city, where she has a home on a roof. We go in after her.
 {
   const C8 = [CX, 490], BG8 = "#fbf0ea", A5 = (i) => (i / 5) * TAU - Math.PI / 2;
   const petal5 = "M0 -20C-70 -70 -200 -150 -168 -290C-140 -390 -40 -380 0 -345C40 -380 140 -390 168 -290C200 -150 70 -70 0 -20Z", cham = "M0 -34C-34 -58 -40 -96 0 -146C40 -96 34 -58 0 -34Z";
@@ -17,14 +18,55 @@
     const gh = inout(t, 39.7, 41.5, 0.4, 0.3); if (gh > 0) for (let i = 0; i < 5; i++) { ctx.save(); ctx.rotate(A5(i) + Math.PI / 2); ctx.globalAlpha = gh; const k = outC(seg(t, 39.7 + i * 0.08, 40.2 + i * 0.08)); ctx.strokeStyle = "#e58fa1"; ctx.lineWidth = 6; ctx.setLineDash([15, 13]); ctx.save(); ctx.scale(1.12 * k, 1.12 * k); ctx.stroke(new Path2D(petal5)); ctx.restore(); ctx.setLineDash([]); ctx.strokeStyle = CLAY; ctx.lineWidth = 8; ctx.stroke(new Path2D(cham)); ctx.restore(); const a = A5(i), kk = pop(t, 40.4 + i * 0.125, 0.3); if (kk > 0) { ctx.globalAlpha = Math.min(1, gh * 2); disc(ctx, Math.cos(a) * 196, Math.sin(a) * 196, 15 * kk, CLAY); } ctx.globalAlpha = 1; }
     ctx.restore();
   }
-  const TREE = [872, 596]; // where the apple hangs in the orchard
-  const back8 = (ctx, t) => { reset(ctx); const q = ease(seg(t, 41.4, 42.3)); ctx.fillStyle = mixColor(BG8, PAPER, q); ctx.fillRect(0, 0, W, H); disc(ctx, ...C8, 455, "#f6ddd6", 1 - q); };
-  function apple8(ctx, t) { const k = seg(t, 41.4, 41.9), m = ease(seg(t, 42, 43)); if (k < 0.5) cut8(ctx, t, Math.cos(k * Math.PI)); else if (t < 43) { const sx = Math.sin((k - 0.5) * Math.PI), hop = Math.sin(seg(t, 42, 43) * Math.PI) * 60; whole(ctx, mix(C8[0], TREE[0], m), mix(C8[1], TREE[1], m) - hop, mix(1.08, 0.048, m), sx); } }
-  const sky9 = (t, lift = 0) => ({ beeAt: [1000 * (1 - ease(seg(t, 42.3, 43.9))), -lift], sunDown: 760 * ease(seg(t, 47.7, 49.3)) }); // she comes in from the right; in the evening the sun goes down behind the city
-  // the orchard comes up from below while the apple goes to its tree
-  SC["08-fruit"] = { pic(ctx, t) { back8(ctx, t); const e = ease(seg(t, 41.9, 43)); if (e > 0) { world(tmpA, st9(t), sky9(t, 860 * (1 - e))); reset(ctx); ctx.drawImage(tmpA.canvas, 0, 860 * (1 - e)); } reset(ctx); apple8(ctx, t); }, arrive(ctx, t) { fadeIn(ctx, ease(seg(t, 34.75, 35.5)), (c) => back8(c, t)); reset(ctx); apple8(ctx, t); } };
-
-  // ---- the long way left ----
-  const st9 = curve([[42, 38.95], [43, 39.25], [44, 40.6], [45, 41.75], [46, 43.2], [47, 45.0], [48, 47.2], [48.6, 48.1], [49, 48.2], [50, 48.2]]), WIN = [1068, 560]; window.st9 = st9;
-  SC["09-food"] = { pic(ctx, t) { const k = ease(seg(t, 47.9, 49.9)); if (k <= 0) return world(ctx, st9(t), sky9(t)); world(tmpB, st9(t), sky9(t)); reset(ctx); const z = 1 + 0.32 * k, x = mix(WIN[0], CX, k), y = mix(WIN[1], CY + 120, k); ctx.setTransform(z, 0, 0, z, x - WIN[0] * z, y - WIN[1] * z); ctx.imageSmoothingQuality = "high"; ctx.drawImage(tmpB.canvas, 0, 0); reset(ctx); const a = ease(seg(t, 47.9, 49.1)), b = ease(seg(t, 49, 49.75)); ctx.globalCompositeOperation = "multiply"; ctx.fillStyle = mixColor("#ffffff", "#2b4a5c", a); ctx.fillRect(0, 0, W, H); ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = b; ctx.fillStyle = INK; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; comb10(ctx, t, false); /* evening, then night */ } };
+  const back8 = (ctx, t) => { reset(ctx); ctx.fillStyle = BG8; ctx.fillRect(0, 0, W, H); disc(ctx, ...C8, 455, "#f6ddd6"); };
+  function apple8(ctx, t) { const k = seg(t, 41.4, 41.9); if (k < 0.5) cut8(ctx, t, Math.cos(k * Math.PI)); }
+  // ---- the long way left, seen through one more camera: "at" is a place on its picture, shown Z times larger at "on" ----
+  const through = (ctx, Z, at, on, draw) => { const base = Object.getPrototypeOf(ctx).setTransform, x = on[0] - Z * at[0], y = on[1] - Z * at[1]; ctx.setTransform = (a, b, c, d, e, f) => base.call(ctx, Z * a, Z * b, Z * c, Z * d, Z * e + x, Z * f + y); try { draw(ctx); } finally { delete ctx.setTransform; reset(ctx); } };
+  const st9 = curve([[41, 38.5], [42, 38.72], [43, 39.2], [44, 40.6], [45, 41.75], [46, 43.2], [47, 45.0], [48, 47.05], [48.7, 47.6], [49.4, 47.8], [50.4, 47.86]]), onW = (T, x, y) => { const z = camS(T); return [CX + (x - camW(T)) * z, (GY + 60) * (1 - z) + y * z]; }; // a place in the world -> on its picture
+  const mid = (e) => { const p = e.subs.flat(); return [(e.x0 + e.x1) / 2, (Math.min(...p.map((q) => q[1])) + Math.max(...p.map((q) => q[1]))) / 2, (e.x1 - e.x0) / 2]; };
+  // The apple is already in its tree: it keeps its place, and we go back until the whole orchard is there.
+  const APPLES = E.filter((e) => e.c === "#d2483d" && e.par === 1 && e.x0 > -700 && e.x1 - e.x0 > 23.6 && e.x1 - e.x0 < 30).map(mid), MINE = APPLES.reduce((a, b) => (Math.hypot(b[0] + 131, b[1] - 554) < Math.hypot(a[0] + 131, a[1] - 554) ? b : a)), fits = (r) => r / 286, ZA = 1.08 / fits(MINE[2]);
+  const MINE_E = E.find((e) => e.c === "#d2483d" && e.par === 1 && Math.abs((e.x0 + e.x1) / 2 - MINE[0]) < 0.01 && Math.abs(mid(e)[1] - MINE[1]) < 0.01);
+  const LEAVES = (() => { const r = rnd(12), c = document.createElement("canvas").getContext("2d"), green = E.filter((e) => ["#2f5a4c", "#3f7565", "#5a9480"].includes(e.c) && e.par === 1 && Math.abs(mid(e)[0] + 170) < 60 && mid(e)[1] < 640 && e.x1 - e.x0 > 90), l = []; for (let i = 0; l.length < 260 && i < 4000; i++) { const x = -170 + (r() - 0.5) * 340, y = 590 + (r() - 0.5) * 240, on = green.filter((e) => c.isPointInPath(e.path, x, y) && c.isPointInPath(e.path, x + 9, y - 6) && c.isPointInPath(e.path, x - 9, y + 6)); if (on.length && Math.hypot(x - MINE[0], y - MINE[1]) > 9) l.push([x, y, r() * TAU, 7 + r() * 7, on[on.length - 1].c, r()]); } return l; })();
+  const leafP = new Path2D("M-1 0C-0.5 -0.62 0.4 -0.6 1 0C0.4 0.6 -0.5 0.62 -1 0Z");
+  const zoomA = (t) => Math.exp(Math.log(ZA) * (1 - ease(seg(t, 41.9, 43.45))));
+  function boughs(ctx, T, Z, t) { // close up, its tree has leaves and a bough, and the other apples are as round as this one
+    const a = ease(seg(Z, 1.6, 3.6)); if (a <= 0) return; const z = camS(T), [ox, oy] = onW(T, 0, 0); ctx.setTransform(z, 0, 0, z, ox, oy);
+    for (const [x, y, q, s, c, w] of LEAVES) { ctx.save(); ctx.translate(x, y); ctx.rotate(q); ctx.scale(s, s); ctx.globalAlpha = a; ctx.fillStyle = mixColor(c, w < 0.5 ? "#17332b" : "#a9d0a8", 0.12 + 0.16 * Math.abs(w - 0.5)); ctx.fill(leafP); ctx.strokeStyle = mixColor(c, "#17332b", 0.35); ctx.lineWidth = 0.05; ctx.beginPath(); ctx.moveTo(-0.9, 0); ctx.lineTo(0.85, 0); ctx.stroke(); ctx.restore(); }
+    const [mx, my, r] = MINE, k = fits(r); ctx.globalAlpha = a; ctx.strokeStyle = "#6b4a32"; ctx.lineCap = "round"; ctx.lineWidth = 2.1; ctx.beginPath(); ctx.moveTo(mx - 46, my - 330 * k + 9); ctx.quadraticCurveTo(mx - 12, my - 330 * k + 1, mx + 34 * k, my - 332 * k); ctx.quadraticCurveTo(mx + 18, my - 330 * k - 2, mx + 50, my - 330 * k - 13); ctx.stroke(); ctx.globalAlpha = 1;
+    if (a >= 1) for (const [x, y, r2] of APPLES) if (x !== mx) whole(ctx, x, y, fits(r2));
+    if (t > 41.65) whole(ctx, mx, my, k, Math.sin((seg(t, 41.4, 41.9) - 0.5) * Math.PI));
+  }
+  // The evening: she flies home. Her hive stands on a roof; we go after her, into its door, and it is never still.
+  const DOOR = [-6806, 489], RD = 4.6, zoomH = (t) => Math.exp(5.75 * Math.pow(seg(t, 47.35, 50.36), 1.5));
+  const door = (t) => onW(st9(t), DOOR[0], DOOR[1] - 11.5), doorOn = (t) => { const p = door(t), k = 1 - 1 / zoomH(t); return [mix(p[0], CX, k * 0.0), mix(p[1], CY, k)]; }, doorR = (t) => RD * camS(st9(t)) * zoomH(t); // the door on the world's picture, on the screen, and its size there
+  const doorPath = (t, m = 1) => { const p = new Path2D(); hexP(p, ...doorOn(t), doorR(t) * m); return p; };
+  function hiveBox(ctx) { // drawn over the small one on the roof, in the world's own units
+    const b = (x, y, w, h, c, r = 0.5) => { ctx.fillStyle = c; ctx.beginPath(); ctx.roundRect(DOOR[0] + x, DOOR[1] + y, w, h, r); ctx.fill(); };
+    b(-12, -2, 4, 3, "#6b4a32", 0.2); b(8, -2, 4, 3, "#6b4a32", 0.2); b(-14, -40, 28, 38.6, "#e0a63a"); b(-14, -40, 4, 38.6, "#eab852"); b(10.4, -40, 3.6, 38.6, "#c98f2c"); b(-14, -21.6, 28, 0.9, "#a86f1c", 0.2); b(-14, -20.7, 28, 0.5, "#f0c670", 0.2);
+    ctx.strokeStyle = "#cf9730"; ctx.lineWidth = 0.28; ctx.lineCap = "round"; for (const [y, a, l] of [[-36.6, -9, 13], [-34.4, -2, 10], [-26.2, -8, 7], [-24.6, 1, 8], [-18, -9, 9], [-15.6, 5, 4.6], [-6.2, -9, 5], [-4.4, 3, 6.4]]) { ctx.beginPath(); ctx.moveTo(DOOR[0] + a, DOOR[1] + y); ctx.quadraticCurveTo(DOOR[0] + a + l / 2, DOOR[1] + y - 0.5, DOOR[0] + a + l, DOOR[1] + y); ctx.stroke(); }
+    b(-4.6, -32.4, 9.2, 2.9, "#a86f1c", 1.4); b(-4.6, -31.6, 9.2, 2.1, "#c98f2c", 1.05); b(-18, -46, 36, 7, "#b97b22", 0.8); b(-18, -46, 36, 1.7, "#d29a42", 0.8); b(-18, -39.6, 36, 0.7, "#8c5a14", 0.2);
+    b(-8.5, -6, 17, 1.5, "#8f6638", 0.4); b(-8.5, -6, 17, 0.5, "#b98a55", 0.25); const h = new Path2D(); hexP(h, DOOR[0], DOOR[1] - 11.5, RD + 0.9); ctx.fillStyle = "#f6d27a"; ctx.fill(h); ctx.strokeStyle = "#a86f1c"; ctx.lineWidth = 0.3; ctx.stroke(h);
+  }
+  const LIT = E.filter((e) => e.many && e.c === YELLOW && e.par === 1);
+  // the whole way: st9 is where we are on it. She comes in from the right; in the evening the sun goes down behind the city
+  window.way9 = (ctx, t) => {
+    const T = st9(t), za = zoomA(t), zh = zoomH(t), Z = za * zh, eve = ease(seg(t, 47.2, 49)), f = (za - 1) / (ZA - 1); let at = [0, 0], on = [0, 0], her;
+    if (za > 1.0001) { at = onW(T, MINE[0], MINE[1]); on = [mix(at[0], C8[0], f), mix(at[1], C8[1], f)]; } else if (zh > 1.0001) { at = door(t); on = doorOn(t); }
+    const old = (e) => (e === MINE_E && za > 3.6 ? -99 : e.par !== 1 ? 0 : e.x0 > -760 ? 2 : e.x1 < -6500 && e.x0 > -7600 ? 1.7 * seg(t, 46.6, 48.2) : 0);
+    const shot = (c) => {
+      world(c, T, { beeAt: [1000 * (1 - ease(seg(t, 42.7, 44.1))), 0], sunDown: 760 * ease(seg(t, 46.9, 48.6)), age: old, trail: (1 - seg(t, 47.2, 47.9)) * seg(t, 42.6, 43), bee: (x, y) => { her = [x, y]; } });
+      if (za > 1.0001) boughs(c, T, za, t);
+      if (eve > 0) { reset(c); c.globalCompositeOperation = "multiply"; c.fillStyle = mixColor("#ffffff", "#3a5668", eve); c.fillRect(-W, -H, W * 3, H * 3); c.globalCompositeOperation = "source-over"; const z = camS(T), [ox, oy] = onW(T, 0, 0); c.setTransform(z, 0, 0, z, ox, oy); c.fillStyle = "#ffd766"; LIT.forEach((e, i) => { const a = seg(t, 47.2 + ((i * 0.37) % 1) * 0.9, 47.4 + ((i * 0.37) % 1) * 0.9); if (a > 0 && ox + e.x1 * z > 0 && ox + e.x0 * z < W && T + old(e) > e.at + 0.6) { c.globalAlpha = a; c.fill(e.path); } }); c.globalAlpha = ease(seg(T + old({ par: 1, x0: DOOR[0], x1: DOOR[0] }), 47.9, 48.3)); if (c.globalAlpha > 0) hiveBox(c); c.globalAlpha = 1; }
+    };
+    if (Z > 1.0001) through(ctx, Z, at, on, shot); else shot(ctx);
+    // the door is dark, with the warm light of her home behind it
+    const R = doorR(t), d = doorOn(t); if (zh > 1.0001 && R > 6) { reset(ctx); const p = doorPath(t), g = ctx.createRadialGradient(...d, R * 0.1, ...d, R); g.addColorStop(0, "#5a3412"); g.addColorStop(1, "#1c0f06"); ctx.fillStyle = g; ctx.fill(p); }
+    // she: beside us on the way, then ahead of us, and in
+    const k = ease(seg(t, 47.5, 49.55)), inn = seg(t, 49.35, 49.8); if (inn >= 1) return; const [j, l] = buzz(t, 5), size = Math.exp(mix(Math.log(300), Math.log(150), k)) * (1 - 0.55 * inn), x = mix(her[0], d[0], k) - Math.sin(k * Math.PI) * 30, y = mix(her[1], d[1], k) - Math.sin(k * Math.PI) * 60;
+    reset(ctx); beeVec(ctx, beeShape(flat(x + j * 3 * (1 - k * 0.6), y + l * 3 * (1 - k * 0.6), (size / BL) * WL, { yaw: mix(Math.PI - 0.4, TURN, k), roll: mix(0.2, 0.1, k), pitch: mix(0.08, 0.16, k) }), T, { phi: flap(T) }), 0, 1 - ease(seg(inn, 0.55, 1)), 0, 0.5 * (size / 300) ** 0.6);
+  };
+  window.doorPath = doorPath; const TURN = window.TURN9 ?? Math.PI / 2 + 0.45;
+  SC["08-fruit"] = { pic(ctx, t) { const k = ease(seg(t, 41.05, 41.67)); if (k < 1) back8(ctx, t); fadeIn(ctx, k, (c) => way9(c, t)); reset(ctx); apple8(ctx, t); }, arrive(ctx, t) { fadeIn(ctx, ease(seg(t, 34.75, 35.5)), (c) => back8(c, t)); reset(ctx); apple8(ctx, t); } };
+  SC["09-food"] = { pic: way9 };
 }

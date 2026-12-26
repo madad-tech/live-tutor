@@ -41,6 +41,6 @@ const FACTS = [ // big: the number or the few words; sub: the rest
 ];
 const SLOGAN_TEXT = "Keep asking", NAME_TEXT = "Bayna";
 // Film second -> second of the pictures. All times above and in 1-fly.js to 6-divide.js are seconds of the pictures; scenes.json and the music are in film seconds.
-const STORY = [[0, 0], [27.5, 27.5], [29, 30.5], [49, 50.5], [51.5, 52], [60, 60.5], [60, 62.5], [72.5, 75]]; // the violet flower waits less, the real dance longer; from the six-sided cells straight to the chalk
+const STORY = [[0, 0], [27.5, 27.5], [29, 30.5], [48.5, 50], [51.5, 52], [60, 60.5], [60, 62.5], [72.5, 75]]; // the violet flower waits less, the real dance longer; from the six-sided cells straight to the chalk
 const story = (t) => { for (let i = 1; i < STORY.length; i++) { const [a, p] = STORY[i - 1], [b, q] = STORY[i]; if (b > a && t < b - 1e-6) return p + ((t - a) * (q - p)) / (b - a); } return STORY[STORY.length - 1][1]; };
-const SCENES = [["01-fly", 4.5], ["02-air", 10.5], ["03-seeds", 14.5], ["04-plant", 21.5], ["05-light", 26], ["06-see", 31.5], ["07-land", 35.5], ["08-fruit", 43], ["09-food", 49.5], ["10a-home", 50.5], ["10b-dance", 53.5], ["10c-map", 57.5], ["11-why", 63.5], ["12-divide", 75]].map(([id, to]) => ({ id, to })); // where each picture ends
+const SCENES = [["01-fly", 4.5], ["02-air", 10.5], ["03-seeds", 14.5], ["04-plant", 21.5], ["05-light", 26], ["06-see", 31.5], ["07-land", 35.5], ["08-fruit", 43], ["09-food", 50], ["10b-dance", 53], ["10c-map", 57.5], ["11-why", 63.5], ["12-divide", 75]].map(([id, to]) => ({ id, to })); // where each picture ends
