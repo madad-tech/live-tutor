@@ -1,6 +1,6 @@
 // Every word on screen, and when (seconds). Music: 120 beats a minute, so everything lands on a half second.
 const ASKS = [ // typed from "a", sent at "send": the drawing answers on that beat
-  { text: "How does she fly?", a: 0.9, send: 3 },
+  { text: "Have you ever asked how she flies?", a: 0.6, send: 3 },
   { text: "Where is she going?", a: 9, send: 10.5 },
   { text: "What feeds it?", a: 19, send: 20.5 },
   { text: "What does she see?", a: 24.5, send: 26 },
@@ -35,6 +35,7 @@ const FACTS = [ // big: the number or the few words; sub: the rest
 ];
 const SLOGAN_TEXT = "Keep asking", NAME_TEXT = "Bayna";
 // Film second -> second of the pictures. All times above and in 1-fly.js to 6-divide.js are seconds of the pictures; scenes.json and the music are in film seconds.
-const STORY = [[0, 0], [12, 12], [12, 17], [22.5, 27.5], [24, 30.5], [43.5, 50], [46.5, 52], [55, 60.5], [55, 62.5], [67.5, 75]]; // 12 to 17 is left over from the plant that grew here; the violet flower waits less, the real dance longer; from the six-sided cells straight to the chalk
+const STORY = [[0, 0], [5, 5], [13, 9], [16, 12], [16, 17], [26.5, 27.5], [28, 30.5], [47.5, 50], [50.5, 52], [59, 60.5], [59, 62.5], [71.5, 75]]; // 5 to 9 takes twice as long: the forces that carry her (1-forces.js, which counts in film seconds); 12 to 17 is left over from the plant that grew here; the violet flower waits less, the real dance longer; from the six-sided cells straight to the chalk
 const story = (t) => { for (let i = 1; i < STORY.length; i++) { const [a, p] = STORY[i - 1], [b, q] = STORY[i]; if (b > a && t < b - 1e-6) return p + ((t - a) * (q - p)) / (b - a); } return STORY[STORY.length - 1][1]; };
+const filmAt = (s) => { for (let i = 1; i < STORY.length; i++) { const [a, p] = STORY[i - 1], [b, q] = STORY[i]; if (b > a && s < q - 1e-6) return a + (Math.max(0, s - p) * (b - a)) / (q - p); } return STORY[STORY.length - 1][0]; }; // and back
 const SCENES = [["01-fly", 5], ["02-air", 10.5], ["03-go", 20.5], ["05-light", 26], ["06-see", 31.5], ["07-land", 35.5], ["08-fruit", 43], ["09-food", 50], ["10b-dance", 53], ["10c-map", 57.5], ["11-why", 63.5], ["12-divide", 75]].map(([id, to]) => ({ id, to })); // where each picture ends

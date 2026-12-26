@@ -14,6 +14,7 @@ const fadeIn = (ctx, a, draw) => { if (a <= 0) return; if (a >= 1) return draw(c
 const goldDot = (ctx, x, y, r, a = 1, glowK = 1) => { if (a <= 0 || r <= 0) return; if (glowK) { ctx.save(); ctx.globalCompositeOperation = "lighter"; const g = ctx.createRadialGradient(x, y, 0, x, y, r * 6); g.addColorStop(0, `rgba(255,214,92,${0.6 * a * glowK})`); g.addColorStop(1, "rgba(242,201,76,0)"); ctx.fillStyle = g; ctx.fillRect(x - r * 6, y - r * 6, r * 12, r * 12); ctx.restore(); } else disc(ctx, x, y, r * 1.22, "#b9801d", a * 0.55); disc(ctx, x, y, r, "#ffdc6b", a); disc(ctx, x - r * 0.25, y - r * 0.25, r * 0.4, "#fff6d2", a); };
 
 // ---- the question box: the one people type in ----
+const boxW = (q) => { out.font = "500 54px Nunito"; return out.measureText(q.text).width + 192; };
 function askBox(ctx, q, t) {
   if (t < q.a || t > q.send + 0.4) return; reset(ctx); ctx.font = "500 54px Nunito"; const tw = ctx.measureText(q.text).width, Y = 948, h = 112, full = tw + 60 + 40 + 92, k = pop(t, q.a, 0.4), end = clamp((t - q.send) / 0.34);
   const t0 = q.a + 0.28, t1 = q.send - 0.34, n = Math.round(clamp((t - t0) / (t1 - t0)) * q.text.length), done = n === q.text.length;
@@ -36,6 +37,6 @@ window.renderFrame = (film, o = {}) => {
   const t = story(film); up?.look(t);
   const id = SCENES.find((s) => t < s.to - 1e-6) ?? SCENES[SCENES.length - 1], s = SC[id.id]; reset(out); out.shadowBlur = 0;
   if (o.layer === "over") out.clearRect(0, 0, W, H); else if (o.text === false && s.real) s.real(out, t); else if (!up?.real(out)) s.pic(out, t);
-  if (o.text !== false) { reset(out); s.over?.(out, t); if (SHOW_FACTS) for (const f of FACTS) factOn(out, f, t); for (const q of ASKS) up ? up.box(() => askBox(out, q, t)) : askBox(out, q, t); }
+  if (o.text !== false) { reset(out); s.over?.(out, t); if (SHOW_FACTS) for (const f of FACTS) factOn(out, f, t); for (const q of ASKS) up ? up.box(() => askBox(out, q, t), boxW(q)) : askBox(out, q, t); }
   const b = ramp(t, 74.1, 74.95); if (b > 0) { reset(out); out.fillStyle = `rgba(0,0,0,${b})`; out.fillRect(0, 0, W, H); } reset(out);
 };

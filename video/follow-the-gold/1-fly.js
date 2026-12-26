@@ -4,7 +4,7 @@
   const POSE = { fov: 0.5, x: 1.16, y: 0.72, z: -18.1, yaw: -0.16, roll: 0.06, pitch: 0.04 }, BACK = [1210, 438.7], REAL = { at: [1060, 480], z: 1.364, tilt: 0.15 };
   // the same pose, moved so that her back is at x, y on the screen
   window.SHE = { pose: POSE, at: BACK }; window.aim = (p, x, y) => { for (let i = 0; i < 4; i++) { const q = viewB(p)(BODY.thorax.c), u = 540 / Math.tan(p.fov / 2) / -q[2]; p = { ...p, x: p.x + (x - q[0]) / u, y: p.y - (y - q[1]) / u }; } return p; };
-  const asReal = (t) => 1 - ease(seg(t, 4.9, 6.9)), pose = (t) => aim({ ...POSE, pitch: POSE.pitch + REAL.tilt * asReal(t) }, ...BACK);
+  const asReal = (t) => 1 - ease(seg(filmAt(t), 4.9, 7.4)), pose = (t) => aim({ ...POSE, pitch: POSE.pitch + REAL.tilt * asReal(t) - leanOf(t) }, ...BACK);
   // ---- she is drawn over herself ----
   // the real legs, feelers and wings on the screen, measured on the shot; the drawn ones start there, and take their own way when the air is drawn
   const toB = ([x, y]) => [(x - REAL.at[0]) / REAL.z + BACK[0], (y - REAL.at[1]) / REAL.z + BACK[1]], smooth = (ps, n, close) => resample(segPts(ctl(close ? ps : ps, close)).concat([close ? ps[0] : ps[ps.length - 1]]), close ? n + 1 : n).slice(0, n).map(toB);
@@ -57,19 +57,19 @@
   const SPIN = AIR.spin.map((s) => { const i = new Image(); i.src = "data:image/webp;base64," + s; return i; }); window.ready = Promise.all(SPIN.map((i) => i.decode()));
   const SMOKE = ["#6f978a", "#a3c6b9", "#dcebe4", "#ffe6a0"], T0 = 3.9;
   window.airWings = wings; function wings(t) { // two on each side, from the shoulder to the section the simulation moved
-    const k = clamp((t - T0) * 30, 0, AIR.n - 1.001), i = Math.floor(k), f = k - i, a = AIR.wing[i], b = AIR.wing[i + 1], [x, y, q] = [0, 1, 2].map((j) => mix(a[j], b[j], f)), one = (R, dx, dy, s, c) => {
+    const k = clamp((filmAt(t) - T0) * 30, 0, AIR.n - 1.001), i = Math.floor(k), f = k - i, a = AIR.wing[i], b = AIR.wing[i + 1], [x, y, q] = [0, 1, 2].map((j) => mix(a[j], b[j], f)), one = (R, dx, dy, s, c) => {
       const C = [x + dx, y + dy], D = [C[0] - R[0], C[1] - R[1]], E = [Math.cos(q) * 73 * c, Math.sin(q) * 73 * c], P = (u, v) => [R[0] + D[0] * u * s + E[0] * v, R[1] + D[1] * u * s + E[1] * v];
       return [P(0, 0.06), P(0.35, 0.42), P(0.8, 0.86), P(1.15, 0.92), P(1.42, 0.6), P(1.52, 0.1), P(1.45, -0.4), P(1.2, -0.85), P(0.85, -0.98), P(0.45, -0.6), P(0.12, -0.2), P(0, -0.06)]; };
     const N1 = [1208, 392], N2 = [1176, 398]; return [one([1182, 398], -34, 16, 0.8, 0.62), one([1200, 392], -14, -14, 0.96, 0.9), one(N2, -30, 26, 0.84, 0.7), one(N1, 0, 0, 1, 1)];
   }
-  const camA = (t) => { const r = asReal(t); return { z: mix(1, REAL.z, r), x: mix(CX, BACK[0] - (REAL.at[0] - CX) / REAL.z, r), y: mix(CY, BACK[1] - (REAL.at[1] - CY) / REAL.z, r) }; };
+  const camA = (t) => { const r = asReal(t); return { z: mix(1, REAL.z, r), x: mix(CX, BACK[0] - (REAL.at[0] - CX) / REAL.z, r), y: mix(CY, BACK[1] - (REAL.at[1] - CY) / REAL.z, r) - sink(t) / mix(1, REAL.z, r) }; };
   // o.bee false: without her; o.bare: only the lines, without the dark ground; o.dx: moved to the side
   window.airPic = (ctx, t, o = {}) => {
-    const c = camA(t), k = clamp(Math.round((t - T0) * 30), 0, AIR.n - 1); reset(ctx); if (!o.bare) { ctx.fillStyle = NIGHT; ctx.fillRect(0, 0, W, H); } ctx.setTransform(c.z, 0, 0, c.z, CX - c.x * c.z + (o.dx ?? 0), CY - c.y * c.z); ctx.imageSmoothingQuality = "high"; ctx.globalAlpha = 0.85; ctx.drawImage(SPIN[k], 0, 0, W, H); ctx.globalAlpha = 1; ctx.lineCap = ctx.lineJoin = "round";
+    const c = camA(t), k = clamp(Math.round((filmAt(t) - T0) * 30), 0, AIR.n - 1), calm = calmAir(t); reset(ctx); if (!o.bare) { ctx.fillStyle = NIGHT; ctx.fillRect(0, 0, W, H); } ctx.setTransform(c.z, 0, 0, c.z, CX - c.x * c.z + (o.dx ?? 0), CY - c.y * c.z); ctx.imageSmoothingQuality = "high"; ctx.globalAlpha = mix(0.85, 0.26, calm); ctx.drawImage(SPIN[k], 0, 0, W, H); ctx.globalAlpha = mix(1, 0.34, calm); ctx.lineCap = ctx.lineJoin = "round";
     const P = SMOKE.map(() => new Path2D()); let at = AT[k]; for (const n of AIR.parts[k]) { let pen = -1; for (let i = 0; i < n - 1; i++) { const a = (at + i) * 3, q = Math.min(3, LN[a + 2] >> 5); if (q !== pen) P[q].moveTo(LN[a] / 8, LN[a + 1] / 8); P[q].lineTo(LN[a + 3] / 8, LN[a + 4] / 8); pen = q; } at += n; }
-    P.forEach((p, i) => { ctx.strokeStyle = SMOKE[i]; ctx.lineWidth = [1.5, 1.7, 1.9, 2.1][i] / Math.sqrt(c.z); ctx.stroke(p); }); ctx.fillStyle = GOLD; ctx.beginPath(); for (let i = 0; i < AIR.nm; i++) { const a = (k * AIR.nm + i) * 2, x = MO[a] / 4, y = MO[a + 1] / 4, r = 2 + (i % 5) * 0.55; ctx.moveTo(x + r, y); ctx.arc(x, y, r, 0, TAU); } ctx.fill();
+    P.forEach((p, i) => { ctx.strokeStyle = SMOKE[i]; ctx.lineWidth = [1.5, 1.7, 1.9, 2.1][i] / Math.sqrt(c.z); ctx.stroke(p); }); ctx.fillStyle = GOLD; ctx.beginPath(); for (let i = 0; i < AIR.nm; i++) { const a = (k * AIR.nm + i) * 2, x = MO[a] / 4, y = MO[a + 1] / 4, r = 2 + (i % 5) * 0.55; ctx.moveTo(x + r, y); ctx.arc(x, y, r, 0, TAU); } ctx.fill(); ctx.globalAlpha = 1;
     if (up) for (const [a, b] of [[2, 210], [1078, 900]]) { const g = ctx.createLinearGradient(0, a, 0, b); for (let i = 0; i <= 6; i++) g.addColorStop(i / 6, `rgba(18,43,38,${1 - ease(i / 6)})`); if (o.bare) ctx.globalCompositeOperation = "destination-out"; ctx.fillStyle = g; ctx.fillRect(-400, Math.min(a, b) - (a < b ? 700 : 0), 2720, Math.abs(a - b) + 700); ctx.globalCompositeOperation = "source-over"; } // the computed air ends there
-    if (o.bee !== false) beeVec(ctx, she1(t), 1, 1, mix(0.95, 0.4, ramp(t, 5, 6.2)), 0.55);
+    if (o.bee !== false) { forcesUnder(ctx, t); beeVec(ctx, she1(t), 1, 1, mix(0.95, 0.4, ramp(t, 5, 6.2)), 0.55); forcesOver(ctx, t); }
   };
   SC["02-air"] = { pic: airPic };
 

@@ -11,11 +11,11 @@ def film(s): # the pictures count in their own seconds (script.js); this says wh
 def read(path, *f): return np.frombuffer(subprocess.check_output(["ffmpeg", "-loglevel", "error", "-i", D + "/" + path, *f, "-f", "f32le", "-ac", "2", "-ar", str(SR), "-"]), "<f4").reshape(-1, 2).astype(float)
 db = lambda v: 10 ** (v / 20)
 
-# --- the music. Every track runs at 120 beats a minute, like the film; "off" is where its beat sits. cut: (from, to in the film, from in the track). Its last chord comes exactly when the brackets divide, at 60 s
-SPLIT = 60.0; TRACKS = {
-    "1": dict(file="1-acoustic", cut=[(0, T, .53)], level=[(0, 0), (56.2, 0), (59.5, -8), (59.93, -8), (59.98, 1.5), (67.5, 1.5)], note=74),
-    "2": dict(file="2-modern", cut=[(0, 4, .07), (4, T, .07)], level=[(0, 3), (11, 3), (13, 0), (44, 0), (48, -1.5), (60, -1.5), (64, 1.5), (67.5, 1.5)], note=72), # its first four seconds come twice, then it plays whole to its own end: a join near the logo was heard at once
-    "3": dict(file="3-cinematic", cut=[(0, 55.5, .065), (55.5, SPLIT, 23.565), (SPLIT, T, 55.565)], level=[(0, 1), (55.4, 0), (56, -2), (59.4, -7), (59.93, -7), (59.98, 2), (65.5, 1), (67.4, -30)], note=74)}
+# --- the music. Every track runs at 120 beats a minute, like the film; "off" is where its beat sits. cut: (from, to in the film, from in the track). Its last chord comes exactly when the brackets divide, at 64 s
+SPLIT = 64.0; TRACKS = {
+    "1": dict(file="1-acoustic", cut=[(0, 4, .53), (4, T, .53)], level=[(0, 0), (60.2, 0), (63.5, -8), (63.93, -8), (63.98, 1.5), (71.5, 1.5)], note=74),
+    "2": dict(file="2-modern", cut=[(0, 4, .07), (4, 18, .07), (18, T, 10.07)], level=[(0, 3), (11, 3), (13, 0), (48, 0), (52, -1.5), (64, -1.5), (68, 1.5), (71.5, 1.5)], note=72), # its first four seconds come twice, and at 18 s two bars that sound the same (measured: the closest match in the track), then it plays whole to its own end: a join near the logo was heard at once
+    "3": dict(file="3-cinematic", cut=[(0, 4, .065), (4, 59.5, .065), (59.5, SPLIT, 23.565), (SPLIT, T, 55.565)], level=[(0, 1), (59.4, 0), (60, -2), (63.4, -7), (63.93, -7), (63.98, 2), (69.5, 1), (71.4, -30)], note=74)}
 pick = TRACKS[sys.argv[1] if len(sys.argv) > 1 else "2"]; m = read(f"music/{pick['file']}.mp3"); X = .05
 for a, b, c in pick["cut"]:
     i, j = int(max(0, a - X) * SR), int(b * SR); t = np.arange(i, j) / SR; k = ((t - a + c) * SR).astype(int); ok = (k >= 0) & (k < len(m)); g = np.sin(np.pi / 2 * np.clip((t - a + X) / X, 0, 1)) if a else 1.0; g = g * (np.cos(np.pi / 2 * np.clip((t - b + X) / X, 0, 1)) if b < T else 1.0); s = np.zeros((j - i, 2)); s[ok] = m[k[ok]]; music[i:j] += s * np.reshape(g, (-1, 1))
@@ -46,15 +46,18 @@ def loop(x, d): # as long as needed, back and forth over soft joins
 def live(x, t, d, level, pan, clock=film): # level and pan: [[second, value], …]
     y = loop(x, d); q = np.arange(len(y)) / SR; y = y * db(np.interp(q, *zip(*level)))[:, None]; p = (np.interp(q, *zip(*pan)) + 1) * np.pi / 4; put(y * np.stack([np.cos(p), np.sin(p)], 1) * 1.414, t, 0, wet=.06, clock=clock)
 live(np.concatenate([bee[:int(3.9 * SR)], bee[int(1.9 * SR):int(3.9 * SR)]]), 0, 5.2, [[0, -34], [.7, -13], [2.6, -11], [4, -15], [5.2, -45]], [[0, -.7], [2.3, 0]])
+live(hover, 5, 9.7, [[0, -45], [.9, -30], [8.4, -30], [9.7, -34]], [[0, 0], [9.7, .1]], clock=None) # while the forces are drawn
 live(hover, 10.1, 5.2, [[0, -40], [.8, -25], [3, -24], [4.4, -32], [5.2, -45]], [[0, .1], [2.6, 0], [3.6, .7]]) # the drawn bee has the same voice
 live(hover, 30.4, 2.2, [[0, -40], [.7, -23], [1.6, -18], [2.05, -23], [2.2, -50]], [[0, .7], [2.1, .15]]); live(hover, 34.3, 1.0, [[0, -45], [.25, -20], [.6, -22], [1, -45]], [[0, .1], [1, .25]]) # she comes down, and leaves
 live(hover, 43.2, 6.2, [[0, -45], [1, -25], [5, -24], [6.2, -45]], [[0, .7], [1.5, .1]])
 live(hive, 49.4, 7.4, [[0, -20], [1, 8], [3.5, 6], [6, 1], [7.4, -20]], [[0, 0]])
 
 # --- the questions: spoken while the words appear, and one round note when it is sent. Without the voice: soft keys
-SPOKEN = [(.04, 1.04), (1.97, 2.87), (3.67, 4.49), (5.33, 6.24), (7.2, 8.17), (8.84, 9.64), (10.6, 11.79), (12.76, 13.6)] # where each one is in the take (it ends on half a breath, left out)
-dip = np.zeros(n); said = read("voices/ask.mp3", "-af", "apad=pad_dur=1,highpass=f=85,equalizer=f=250:t=q:w=1:g=-1.5,equalizer=f=3200:t=q:w=1:g=1.5,acompressor=threshold=-22dB:ratio=2.2:attack=8:release=120:makeup=1")[:, 0]
+SPOKEN = [(.13, 1.76), (1.97, 2.87), (3.67, 4.49), (5.33, 6.24), (7.2, 8.17), (8.84, 9.64), (10.6, 11.79), (12.76, 13.6)] # where each one is in its take: the first is in voices/ask1.mp3, the others in voices/ask.mp3 (which ends on half a breath, left out)
+dip = np.zeros(n); hear = lambda take: read(take, "-af", "apad=pad_dur=1,highpass=f=85,equalizer=f=250:t=q:w=1:g=-1.5,equalizer=f=3200:t=q:w=1:g=1.5,acompressor=threshold=-22dB:ratio=2.2:attack=8:release=120:makeup=1")[:, 0]
+first, others = hear("voices/ask1.mp3"), hear("voices/ask.mp3")
 for q, (a, b) in zip(ASKS, SPOKEN):
+    said = first if q is ASKS[0] else others
     t0, t1, k = q["a"] + .28, q["send"] - .34, len(q["text"]); bop(q["send"] - .04, -21, pick["note"])
     if not VOICE:
         for i in range(k): tick(t0 + (i + .5) / k * (t1 - t0) + rng.uniform(-.015, .015), -21, rng.uniform(-.15, .15))
@@ -65,7 +68,7 @@ for q, (a, b) in zip(ASKS, SPOKEN):
 music *= db(-6 * dip)[:, None]; fx *= db(-3 * dip)[:, None]
 
 # --- soft air when we travel, and where the paper is painted; the ending is the music alone. Drawing itself is silent: every pencil sound made from noise was heard as sandpaper
-brush(4.0, 1.0, -36, (.7, -.6)); air(4.8, 3.2, -40, (-.5, .5)); air(10.0, 2.2, -37, (.6, -.6)); air(20.5, 2.0, -36, (.4, -.4)); air(24.7, 1.4, -37, (-.4, .4)); brush(34.93, .6, -36, (.6, -.6)); air(41.9, 1.7, -37); air(48.5, 1.9, -35)
+brush(4.0, 1.0, -36, (.7, -.6)); air(4.8, 3.2, -40, (-.5, .5)); air(7.4, 1.8, -38, (.6, -.6)); air(10.0, 2.2, -37, (.6, -.6)); air(20.5, 2.0, -36, (.4, -.4)); air(24.7, 1.4, -37, (-.4, .4)); brush(34.93, .6, -36, (.6, -.6)); air(41.9, 1.7, -37); air(48.5, 1.9, -35)
 
 # --- one room for the effects, then the whole at -15 LUFS
 q = np.arange(int(1.3 * SR)) / SR; N2 = 1 << int(np.ceil(np.log2(n + len(q)))); wet = np.zeros_like(fx)
