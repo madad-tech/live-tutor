@@ -108,6 +108,7 @@ export async function GET(request) {
     if (view === "waitlist") return new Response(waitlistCsv(await waitlist()), { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": "attachment; filename=bayna-emails.csv", "cache-control": "no-store" } });
     if (view === "settings") return json(await settingsView());
     return json({
+      who: adminOk(request) ? "" : (await getUser(await sessionUid(request)))?.email ?? "", // "" = the password
       store: storeKind(),
       settings: {
         ...(await getSettings()),

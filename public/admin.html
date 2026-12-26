@@ -14,9 +14,10 @@
   <h1><img src="logo.svg" alt="" width="22" height="22" /> Bayna <span>Admin</span></h1>
   <div class="spacer"></div>
   <span id="storeBadge" class="badge"></span>
-  <label class="auto"><input type="checkbox" id="auto" checked /> Live (every 5 s)</label>
-  <button id="refresh" type="button">Refresh</button>
-  <button id="logout" type="button">Log out</button>
+  <label class="auto" id="autoLabel" hidden><input type="checkbox" id="auto" checked /> Live (every 5 s)</label>
+  <span id="who" class="badge" hidden></span>
+  <button id="refresh" type="button" hidden>Refresh</button>
+  <button id="logout" type="button" hidden>Log out</button>
 </header>
 
 <section id="login" class="card login" hidden>

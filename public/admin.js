@@ -19,8 +19,13 @@ async function get(query) {
   return data;
 }
 
+// What only an admin may see: hidden until the server has answered with data.
+let opened = false;
+const ADMIN_PARTS = ["app", "who", "refresh", "logout", "autoLabel"];
+
 function showLogin(message = "") {
-  $("app").hidden = true;
+  if (opened) return location.reload(); // signed out: nothing already loaded may stay in the page
+  ADMIN_PARTS.forEach((id) => { $(id).hidden = true; });
   $("login").hidden = false;
   $("loginError").textContent = message;
   $("password").focus();
@@ -35,8 +40,9 @@ $("loginForm").addEventListener("submit", (e) => {
 $("logout").addEventListener("click", async () => {
   password = "";
   sessionStorage.removeItem("lt-admin");
+  $("app").hidden = true;
   await fetch("/api/logout", { method: "POST" }).catch(() => {});
-  showLogin();
+  location.reload();
 });
 $("refresh").addEventListener("click", () => { soonLoaded = false; load(); });
 
@@ -50,8 +56,10 @@ async function load() {
     $("notice").textContent = e.message;
     return;
   }
+  opened = true;
   $("login").hidden = true;
-  $("app").hidden = false;
+  ADMIN_PARTS.forEach((id) => { $(id).hidden = false; });
+  $("who").textContent = data.who ? `Signed in: ${data.who}` : "Opened with the password";
   renderStore(data);
   renderTiles(data);
   gotDays(data.days);
