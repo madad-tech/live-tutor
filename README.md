@@ -191,7 +191,7 @@ The site: `/` landing page (with the tutor itself: visitors try a few questions 
    2. Developers → Webhooks → endpoint `https://your-domain/api/billing-webhook` with the events `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`, `invoice.payment_failed`. Copy the signing secret.
    3. Settings → Billing → Customer portal: allow updating the card, invoices, cancelling (at period end) and switching between the two prices; return link `https://your-domain/account`.
    4. Test in test mode with card `4242 4242 4242 4242`, then repeat in live mode with the live keys.
-6. **Before launch**: fill every `[PLACEHOLDER: …]` in `privacy.html`, `terms.html`, `refunds.html` and the page footers (address, dates; have a lawyer check them), and replace `YOUR-DOMAIN` in `index.html`, `pricing.html`, the legal pages, `robots.txt` and `sitemap.xml`. Vercel's free Hobby plan is for non-commercial use: switch to Pro before taking payments.
+6. **Before launch**: the legal pages are written for the free beta (no address, no payments): update them and have a lawyer check them before taking payments. Replace `YOUR-DOMAIN` in `index.html`, `pricing.html`, the legal pages, `robots.txt` and `sitemap.xml`. Vercel's free Hobby plan is for non-commercial use: switch to Pro before taking payments.
 
 Each push to the production branch redeploys automatically.
 

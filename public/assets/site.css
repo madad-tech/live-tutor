@@ -129,6 +129,7 @@ section > h2, .sec-title { font-size: clamp(26px, 3.4vw, 36px); text-align: cent
 .legal table { border-collapse: collapse; width: 100%; font-size: 15px; margin: 10px 0; }
 .legal th, .legal td { border: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: top; }
 .legal th { background: var(--card); }
+@media (max-width: 600px) { .legal table { display: block; overflow-x: auto; } }
 .ph { background: #fbf1d0; padding: 0 3px; border-radius: 3px; }
 @media (max-width: 860px) {
   .nav .links { display: none; }
