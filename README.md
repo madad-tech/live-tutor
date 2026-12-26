@@ -202,7 +202,7 @@ Each push to the production branch redeploys automatically.
 ## Admin page
 
 Open `/admin` (for example `https://your-app.vercel.app/admin`) and sign in with a Google account listed in `ADMIN_EMAILS` (or with `ADMIN_PASSWORD`). It shows:
-- **settings:** the AI model and thinking level every lesson uses, the default voice, and which voices users may pick (users choose a voice by name in the app's ⚙ panel and never see model names). Saved in storage (`lt:settings`), used by new requests within 15 seconds;
+- **settings:** the AI model and thinking level every lesson uses, the default voice, and the voice profiles users may pick (users choose a profile by name, like Sarah or Brian, in the app's ⚙ panel and never see engines; each profile has a first engine and a fallback, tried in that order for each sentence, then the device voice). Saved in storage (`lt:settings`), used by new requests within 15 seconds;
 - **users:** every account with its number of conversations; click one to list its conversations;
 - **costs:** today, the last 30 days, and a chart per day split into AI and voice, with the numbers as a table;
 - **usage:** conversations and AI requests per day, tokens and how many were cached, and errors;

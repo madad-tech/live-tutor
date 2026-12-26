@@ -845,11 +845,13 @@ $("btest").addEventListener("click", () => {
   u.rate = bset.rate; u.pitch = bset.pitch;
   speechSynthesis.speak(u);
 });
+const voiceAhead = new Map(); // profile -> sentences fetched at once (1 when an engine allows only 2 requests at once)
 let liveMic = false; // the mic goes through ElevenLabs or Google (the admin's choice), not the browser's recognition
 // The voices the admin offers, by name (GET /api/config); guests get the device voice only.
 fetch("/api/config").then((r) => r.ok && r.json()).then((cfg) => {
   liveMic = cfg?.listen === "live" && !GUEST; // visitors keep the browser's own recognition (free)
   if (!cfg?.voices) return;
+  for (const v of cfg.voices) voiceAhead.set(v.id, v.ahead ?? 3);
   const saved = localStorage.getItem("lt-voice2");
   voiceSel.replaceChildren(...cfg.voices.map((v) => {
     const o = new Option(v.name, v.id);
@@ -912,7 +914,7 @@ const voiceText = (item) => (tagVoice() && item.say) || item.text;
 function prefetchVoices() {
   if (!deepseekVoice()) return;
   // Eleven v3 allows only 2 requests at once on the free plan: one sentence ahead for those voices.
-  for (const item of speechQueue.slice(0, /^el-/.test(voiceSel.value) ? 1 : 3)) {
+  for (const item of speechQueue.slice(0, voiceAhead.get(voiceSel.value) ?? 3)) {
     if (item.text && !item.audio) item.audio = fetchVoice(voiceText(item), speechAbort.signal);
   }
 }
@@ -1046,7 +1048,8 @@ function saidBefore(t, text) {
 // everything else (subtitles, chat, the other voices, repeat and echo checks).
 const VOICE_TAG = /\[(excited|curious|warm|whispers|laughs|chuckles|thoughtful|encouraging|surprised|happy|playful|gentle|serious|sighs)\]\s*/gi;
 const stripTags = (s) => String(s).replace(VOICE_TAG, "");
-const tagVoice = () => /^(el|qw)-/.test(voiceSel.value); // the voices that act tags (ElevenLabs v3, Qwen)
+// Every voice but the device's gets the tags: the server removes them for an engine that would read them out.
+const tagVoice = () => voiceSel.value !== "browser";
 function showText(bubble) { const v = stripTags(bubble.textContent); if (v !== bubble.textContent) bubble.textContent = v; }
 
 function sayLater(t, text, point = null) {

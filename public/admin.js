@@ -87,6 +87,28 @@ const listenFields = (list, chosen) =>
   }).join("") +
   `</table></div><p class="muted">You pay for the seconds of audio sent, and audio is sent only while someone is talking (plus a few seconds around it). ` +
   `If a version can't be used, the browser's own recognition takes over. Visitors without an account always use the browser's. Google's price is its own estimate for normal speech.</p></fieldset>`;
+// Voice profiles: what users pick (by name). Each has a first engine and a fallback, tried in that order for
+// every sentence; if neither can speak, the device voice reads it.
+const engineLabel = (v) => `${v.provider} · ${v.name} · ${v.usdPerSecond ? "$" + (v.usdPerSecond * 60).toFixed(3) + "/min" : "free"}${v.needs ? ` (needs ${v.needs})` : ""}`;
+const engineSelect = (name, engines, sel, none) =>
+  `<select name="${name}">${none ? `<option value="">${esc(none)}</option>` : ""}${engines.map((v) => `<option value="${esc(v.id)}"${v.id === sel ? " selected" : ""}>${esc(engineLabel(v))}</option>`).join("")}</select>`;
+const profileRow = (p, engines, i, isDefault) =>
+  `<tr class="profile"><td><input type="text" name="pname" maxlength="30" placeholder="${p ? "" : "new profile name"}" value="${esc(p?.name ?? "")}"><input type="hidden" name="pid" value="${esc(p?.id ?? "")}"></td>` +
+  `<td>${engineSelect("pprimary", engines, p?.primary)}</td><td>${engineSelect("pfallback", engines, p?.fallback, "no fallback (device voice)")}</td>` +
+  `<td><input type="radio" name="defaultVoice" value="#${i}"${isDefault ? " checked" : ""}${p ? "" : " disabled"} title="New users start with this profile"></td>` +
+  `<td>${p ? `<label class="chk"><input type="checkbox" name="premove"> remove</label>` : ""}</td></tr>`;
+const profileFields = (s, engines) =>
+  `<fieldset><legend>Voice profiles: what users pick in the app's ⚙ settings (by name only)</legend><div class="scroll"><table class="voices profiles">` +
+  `<tr><th>Name users see</th><th>First engine</th><th>Fallback engine</th><th>Default</th><th></th></tr>` +
+  `<tr><td>Device voice (free)</td><td class="muted">the user's own device</td><td class="muted">—</td><td><input type="radio" name="defaultVoice" value="browser"${s.defaultVoice === "browser" ? " checked" : ""}></td><td class="muted">always offered</td></tr>` +
+  s.profiles.map((p, i) => profileRow(p, engines, i, s.defaultVoice === p.id)).join("") + profileRow(null, engines, s.profiles.length, false) +
+  `</table></div><p class="muted">Each sentence tries the first engine, then the fallback, then the device voice. An engine that can't speak (no key, credits or quota used up) is skipped for 10 minutes. Fill in the empty row to add a profile. Visitors without an account always get the device voice.</p></fieldset>`;
+// Every engine: provider, price and its last problem.
+const engineTable = (engines) =>
+  `<fieldset><legend>Voice engines</legend><div class="scroll"><table class="voices"><tr><th>Engine</th><th>Provider</th><th class="num">Per second</th><th class="num">Per minute</th></tr>` +
+  engines.map((v) => `<tr><td>${esc(v.name)}${v.needs ? `<div class="muted">needs ${esc(v.needs)} in Vercel</div>` : v.problem ? `<div class="muted note">last problem, ${time(v.problem.at)}: ${esc(v.problem.text)}</div>` : ""}</td><td>${esc(v.provider)}</td>` +
+    `<td class="num">$${v.usdPerSecond.toFixed(5)}</td><td class="num">$${(v.usdPerSecond * 60).toFixed(3)}</td></tr>`).join("") +
+  `</table></div><p class="muted">Estimated cost while the voice is speaking, at about 15 characters a second. Providers bill by text, not by time.</p></fieldset>`;
 async function loadSettings() {
   let d;
   try { d = await get("?view=settings"); } catch { return; }
@@ -97,11 +119,8 @@ async function loadSettings() {
   $("settingsForm").innerHTML =
     `<label>AI model <select name="model">${d.models.map((m) => opt(m, m, s.model)).join("")}</select></label>` +
     `<label>Thinking <select name="effort">${d.efforts.map((e) => opt(e, e === "off" ? "off (fast, recommended)" : e + " (slower)", s.effort)).join("")}</select></label>` +
-    `<label>Default voice <select name="defaultVoice">${d.voices.map((v) => opt(v.id, `${v.name} · ${v.provider}`, s.defaultVoice)).join("")}</select></label>` +
-    `<fieldset><legend>Voices users can pick (in the app's ⚙ settings, by name)</legend><div class="scroll"><table class="voices"><tr><th>Voice</th><th>Provider</th><th class="num">Per second</th><th class="num">Per minute</th></tr>` +
-    d.voices.map((v) => `<tr><td><label class="chk"><input type="checkbox" name="voices" value="${esc(v.id)}"${s.voices.includes(v.id) ? " checked" : ""}${v.id === "browser" ? " disabled checked" : ""}> ${esc(v.name)}</label></td><td>${esc(v.provider)}</td>` +
-      (v.usdPerSecond ? `<td class="num">$${v.usdPerSecond.toFixed(5)}</td><td class="num">$${(v.usdPerSecond * 60).toFixed(3)}</td></tr>` : `<td class="num">free</td><td class="num">free</td></tr>`)).join("") +
-    `</table></div><p class="muted">Estimated cost while the voice is speaking, at about 15 characters a second. Providers bill by text, not by time.</p></fieldset>` +
+    profileFields(s, d.voices) +
+    engineTable(d.voices) +
     listenFields(d.listen, s.listen) +
     limitFields(s.limits || {}) +
     `<div class="row"><button type="submit">Save</button><span class="muted" id="settingsMsg"></span></div>` +
@@ -111,7 +130,16 @@ $("settingsForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const f = new FormData(e.target);
   const limits = Object.fromEntries(LIMITS.map(([k]) => [k, Number(f.get("lim_" + k))]));
-  const settings = { model: f.get("model"), effort: f.get("effort"), defaultVoice: f.get("defaultVoice"), voices: ["browser", ...f.getAll("voices")], ...(f.get("listen") ? { listen: f.get("listen") } : {}), limits };
+  // The profiles kept, in order; the default is sent as "#n" (its place among them) or "browser".
+  const profiles = [];
+  let defaultVoice = "browser";
+  e.target.querySelectorAll("tr.profile").forEach((tr, i) => {
+    const name = tr.querySelector("[name=pname]").value.trim();
+    if (!name || tr.querySelector("[name=premove]")?.checked) return;
+    if (tr.querySelector("[name=defaultVoice]").checked) defaultVoice = "#" + profiles.length;
+    profiles.push({ id: tr.querySelector("[name=pid]").value, name, primary: tr.querySelector("[name=pprimary]").value, fallback: tr.querySelector("[name=pfallback]").value });
+  });
+  const settings = { model: f.get("model"), effort: f.get("effort"), defaultVoice, profiles, ...(f.get("listen") ? { listen: f.get("listen") } : {}), limits };
   const res = await fetch("/api/admin", { method: "POST", headers: { "content-type": "application/json", ...(password ? { authorization: "Bearer " + password } : {}) }, body: JSON.stringify({ settings }) });
   const d = await res.json().catch(() => ({}));
   if (res.ok) await loadSettings();

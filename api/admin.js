@@ -9,9 +9,9 @@
 //   GET ?view=costs&days=N     the daily costs of the last N days (up to 400), by category and model
 //   POST {fillModels: true}    finds the AI models of days from before they were recorded
 //   POST {settings: {...}}     save those choices
-import { adminOk, storeKind, days, sessions, sessionSteps, validSession, redis, voiceInfo, LISTEN, listenCost, listenProblems, micSeconds, fillModels } from "./_lib.js";
+import { adminOk, storeKind, days, sessions, sessionSteps, validSession, redis, voiceInfo, voiceProblems, LISTEN, listenCost, listenProblems, micSeconds, fillModels } from "./_lib.js";
 import { sessionUid, getUser } from "./_auth.js";
-import { getSettings, saveSettings, VOICE_NAMES, adminEmails, isAdminUser, listenReady } from "./_settings.js";
+import { getSettings, saveSettings, VOICE_NAMES, adminEmails, isAdminUser, listenReady, engineKey } from "./_settings.js";
 import { MODELS, EFFORTS, SYSTEM } from "./chat.js";
 
 async function users(limit = 500) {
@@ -55,10 +55,16 @@ const settingsView = async () => ({
   settings: await getSettings(),
   models: Object.keys(MODELS),
   efforts: EFFORTS,
-  voices: Object.entries(VOICE_NAMES).map(([id, name]) => ({ id, name, ...voiceInfo(id) })),
+  // Every voice engine a profile can use: who makes it, its price, the key it needs and its last problem.
+  voices: await engineList(),
   listen: await listenView(),
   system: SYSTEM,
 });
+
+async function engineList() {
+  const ids = Object.keys(VOICE_NAMES).filter((id) => id !== "browser"), problems = await voiceProblems(ids);
+  return ids.map((id) => ({ id, name: VOICE_NAMES[id], ...voiceInfo(id), needs: process.env[engineKey(id)] ? "" : engineKey(id), problem: problems[id] ?? null }));
+}
 
 // Seconds of speech by version -> what the admin page shows: version, seconds, cost.
 const micList = (seconds) => Object.entries(seconds).map(([id, s]) => ({ id, name: LISTEN[id].name, seconds: s, usd: listenCost(id, s) }));

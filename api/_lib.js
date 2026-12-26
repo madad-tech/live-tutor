@@ -146,6 +146,13 @@ export const LISTEN = {
   "google-1": { name: "Gemini Transcribe Live 1", version: "1", provider: "Google", model: "gemini-transcribe-live-1", usdPerHour: Number(process.env.GEMINI_LISTEN_PRICE) || 0.38, key: "GEMINI_API_KEY" },
 };
 export const listenCost = (id, seconds) => ((LISTEN[id]?.usdPerHour ?? 0) / 3600) * seconds;
+// The last time each voice engine couldn't speak (no key, credits or quota used up), for the admin page.
+export const voiceProblem = (id, text) => storeKind() ? redis([["SET", `lt:voice:problem:${id}`, JSON.stringify({ at: Date.now(), text: String(text).slice(0, 200) }), "EX", 30 * DAY]]) : null;
+export async function voiceProblems(ids) {
+  if (!storeKind() || !ids.length) return {};
+  const got = await redis(ids.map((id) => ["GET", `lt:voice:problem:${id}`]));
+  return Object.fromEntries(ids.map((id, i) => [id, got[i] ? JSON.parse(got[i]) : null]).filter(([, v]) => v));
+}
 // The last time a version could not be used, for the admin page: the app then goes on with the browser's
 // recognition, so nobody would notice.
 export const listenProblem = (id, text) => storeKind() ? redis([["SET", `lt:listen:problem:${id}`, JSON.stringify({ at: Date.now(), text: String(text).slice(0, 200) }), "EX", 30 * DAY]]) : null;

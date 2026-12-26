@@ -1,11 +1,12 @@
 // POST /api/tts — one sentence of the tutor's voice, from DeepSeek, OpenAI, ElevenLabs or Qwen text-to-speech.
-// Body: { text, voice }. Returns raw 16-bit mono PCM at 24 kHz, streamed as it is made.
+// Body: { text, voice }: voice is a profile the admin set up (its first engine, then its fallback; admins may
+// also name an engine). Returns raw 16-bit mono PCM at 24 kHz, streamed as it is made.
 // The API key stays on the server.
 
-import { voiceCost, recordVoice, overLimit, validSession } from "./_lib.js";
+import { voiceCost, recordVoice, overLimit, validSession, voiceProblem } from "./_lib.js";
 import { requireUserOrGuest } from "./_auth.js";
 import { planOf } from "./_plans.js";
-import { getSettings, isAdminUser } from "./_settings.js";
+import { getSettings, isAdminUser, profileEngines, VOICE_NAMES } from "./_settings.js";
 import { allowance, canContinue, charge, rateLimit, tooMany } from "./_usage.js";
 
 const TTS_URL = process.env.DEEPSEEK_TTS_URL || "https://api.deepseek.com/v1/tools/tts";
@@ -99,6 +100,57 @@ async function qwenFetch(voice, text, signal) {
 }
 const MAX_TEXT = 1000; // one sentence or so; DeepSeek bills per character
 
+const KEYS = { el: "ELEVENLABS_API_KEY", elf: "ELEVENLABS_API_KEY", gpt: "OPENAI_API_KEY", qw: "ALIBABA_API_KEY", ds: "DEEPSEEK_API_KEY" };
+const family = (id) => (VOICES.includes(id) ? "ds" : id.split("-")[0]);
+
+// An engine that can't speak for a while (no key, bad key, credits or quota used up) is skipped for 10 minutes,
+// so its profile goes straight to the fallback instead of trying it before every sentence.
+const DOWN_MS = 10 * 60_000;
+const down = new Map(); // engine id -> until
+
+// One sentence from one engine: { res } with the audio, or { fail, lasting } (lasting = not worth retrying soon).
+async function speakWith(id, raw, signal) {
+  const fam = family(id);
+  const name = id.slice(fam.length + 1);
+  const known = fam === "ds" || (fam === "gpt" && OPENAI_VOICES.includes(name)) || (fam === "qw" && Object.hasOwn(QWEN_VOICES, name)) || ((fam === "el" || fam === "elf") && Object.hasOwn(ELEVEN_VOICES, name));
+  if (!known) return { fail: "unknown voice", lasting: true };
+  if (!process.env[KEYS[fam]]) return { fail: `no ${KEYS[fam]} on the server`, lasting: true };
+  // Only Eleven v3 and Qwen act voice tags: the others would read them out.
+  const text = fam === "el" || fam === "qw" ? raw : raw.replace(VOICE_TAG, "").trim();
+  if (!text) return { fail: "nothing to say", lasting: false };
+  const provider = fam === "gpt" ? "openai" : fam === "qw" ? "qwen" : fam === "el" ? "elevenlabs-v3" : fam === "elf" ? "elevenlabs" : "deepseek";
+  let res;
+  try {
+    // All give raw 16-bit mono PCM at 24 kHz.
+    res = fam === "qw"
+      ? await qwenFetch(QWEN_VOICES[name], text, signal)
+      : fam === "el" || fam === "elf"
+      ? await elevenFetch(ELEVEN_VOICES[name], text, fam === "el" ? ELEVEN_V3 : ELEVEN_FAST, signal)
+      : fam === "gpt"
+      ? await fetch(OPENAI_URL, {
+          method: "POST",
+          headers: { "content-type": "application/json", authorization: `Bearer ${process.env.OPENAI_API_KEY}` },
+          body: JSON.stringify({ model: OPENAI_MODEL, voice: name, input: text, response_format: "pcm", instructions: OPENAI_STYLE }),
+          signal,
+        })
+      : await fetch(TTS_URL, {
+          method: "POST",
+          headers: { "content-type": "application/json", authorization: `Bearer ${process.env.DEEPSEEK_API_KEY}` },
+          body: JSON.stringify({ text, voice_id: id, format: "pcm", filter_markdown: true }),
+          signal,
+        });
+  } catch (err) {
+    return { fail: `unreachable: ${err.message}`, lasting: false };
+  }
+  if (!res.ok || !res.body) {
+    const detail = await res.text().catch(() => "");
+    // 401/402/403: bad key, used-up credits or quota (Qwen's AllocationQuota comes as 402), a voice the plan
+    // doesn't allow. 429 and 5xx pass.
+    return { fail: `${res.status} ${detail.slice(0, 160)}`, lasting: [401, 402, 403].includes(res.status) };
+  }
+  return { res, provider, text };
+}
+
 export async function POST(request) {
   const user = await requireUserOrGuest(request);
   if (!user) return new Response("sign in required", { status: 401 });
@@ -110,22 +162,13 @@ export async function POST(request) {
   let body;
   try { body = JSON.parse(await request.text()); } catch { return new Response("bad json", { status: 400 }); }
   const asked = typeof body?.voice === "string" ? body.voice : "";
-  // Only the voices the admin offers (admins may try any). 402 makes the app use the device voice.
-  if (!isAdminUser(user) && process.env.LT_DEV !== "1" && !(await getSettings()).voices.includes(asked)) return new Response("this voice is not offered", { status: 402 });
-  const qwen = asked.startsWith("qw-") && Object.hasOwn(QWEN_VOICES, asked.slice(3));
-  const v3 = asked.startsWith("el-") && Object.hasOwn(ELEVEN_VOICES, asked.slice(3));
-  // Only Eleven v3 and Qwen act voice tags: the others would read them out.
-  let text = typeof body?.text === "string" ? body.text.trim() : "";
-  if (!v3 && !qwen) text = text.replace(VOICE_TAG, "").trim();
-  if (!text || text.length > MAX_TEXT) return new Response("text must be 1 to 1000 characters", { status: 400 });
-  const openai = asked.startsWith("gpt-") && OPENAI_VOICES.includes(asked.slice(4));
-  const elName = asked.replace(/^elf?-/, "");
-  const eleven = /^elf?-/.test(asked) && Object.hasOwn(ELEVEN_VOICES, elName);
-  if (openai && !process.env.OPENAI_API_KEY) return new Response("no OpenAI key on the server", { status: 501 });
-  if (eleven && !process.env.ELEVENLABS_API_KEY) return new Response("no ElevenLabs key on the server", { status: 501 });
-  if (qwen && !process.env.ALIBABA_API_KEY) return new Response("no Alibaba key on the server", { status: 501 });
-  const provider = openai ? "openai" : qwen ? "qwen" : eleven ? (v3 ? "elevenlabs-v3" : "elevenlabs") : "deepseek";
-  const voice = openai ? asked.slice(4) : qwen ? QWEN_VOICES[asked.slice(3)] : eleven ? ELEVEN_VOICES[elName] : VOICES.includes(asked) ? asked : "stella";
+  const raw = typeof body?.text === "string" ? body.text.trim() : "";
+  if (!raw || raw.length > MAX_TEXT) return new Response("text must be 1 to 1000 characters", { status: 400 });
+  // A profile the admin offers: its engines in order. Admins (and the dev server) may also name one engine.
+  const profile = (await getSettings()).profiles.find((p) => p.id === asked);
+  const engines = profile ? profileEngines(profile) : (isAdminUser(user) || process.env.LT_DEV === "1") && asked !== "browser" && Object.hasOwn(VOICE_NAMES, asked) ? [asked] : null;
+  // 402 makes the app use the device voice.
+  if (!engines) return new Response("this voice is not offered", { status: 402 });
   // Over the daily limit, the app falls back to the browser's free voice.
   if (await overLimit()) return new Response("daily limit reached", { status: 429 });
   // The user's allowance (voice is part of a reply, so the same small overdraft applies as for its steps).
@@ -133,44 +176,25 @@ export async function POST(request) {
 
   const upstream = new AbortController();
   request.signal.addEventListener("abort", () => upstream.abort());
-  let res;
-  try {
-    // All give raw 16-bit mono PCM at 24 kHz.
-    res = qwen
-      ? await qwenFetch(voice, text, upstream.signal)
-      : eleven
-      ? await elevenFetch(voice, text, v3 ? ELEVEN_V3 : ELEVEN_FAST, upstream.signal)
-      : openai
-      ? await fetch(OPENAI_URL, {
-          method: "POST",
-          headers: { "content-type": "application/json", authorization: `Bearer ${process.env.OPENAI_API_KEY}` },
-          body: JSON.stringify({ model: OPENAI_MODEL, voice, input: text, response_format: "pcm", instructions: OPENAI_STYLE }),
-          signal: upstream.signal,
-        })
-      : await fetch(TTS_URL, {
-          method: "POST",
-          headers: { "content-type": "application/json", authorization: `Bearer ${process.env.DEEPSEEK_API_KEY}` },
-          body: JSON.stringify({ text, voice_id: voice, format: "pcm", filter_markdown: true }),
-          signal: upstream.signal,
-        });
-  } catch (err) {
-    console.error(err);
-    return new Response("voice service unreachable", { status: 502 });
+  let allLasting = true;
+  for (const id of engines) {
+    if ((down.get(id) ?? 0) > Date.now()) continue;
+    const r = await speakWith(id, raw, upstream.signal);
+    if (upstream.signal.aborted) return new Response("cancelled", { status: 499 });
+    if (r.fail) {
+      console.error("TTS", id, r.fail);
+      if (r.lasting) { down.set(id, Date.now() + DOWN_MS); voiceProblem(id, r.fail)?.catch?.(() => {}); }
+      else allLasting = false;
+      continue;
+    }
+    const cost = voiceCost(r.text, r.provider);
+    await Promise.all([
+      recordVoice(validSession(body.session), cost.chars, cost.usd, r.provider).catch((e) => console.error("record:", e.message)),
+      charge(user, cost.usd).catch((e) => console.error("charge:", e.message)),
+    ]);
+    return new Response(r.res.body, { headers: { "content-type": "audio/pcm", "cache-control": "no-store", "x-audio-rate": "24000", "x-cost": String(cost.usd), "x-engine": engines.indexOf(id) ? "fallback" : "first" } });
   }
-  if (!res.ok || !res.body) {
-    const detail = await res.text().catch(() => "");
-    console.error("TTS", provider, res.status, detail.slice(0, 300));
-    // ElevenLabs 401/402: bad key, used-up credits or a voice the plan doesn't allow. 501 makes the app
-    // stop asking for this voice for the session (the browser voice reads instead).
-    // Qwen 401/402/403: bad key, used-up Token Plan quota or a model the plan doesn't include: the same.
-    if (eleven && (res.status === 401 || res.status === 402)) return new Response(`ElevenLabs said ${res.status}`, { status: 501 });
-    if (qwen && [401, 402, 403].includes(res.status)) return new Response(`Qwen said ${res.status}`, { status: 501 });
-    return new Response(`voice service said ${res.status}`, { status: res.status === 429 ? 429 : 502 });
-  }
-  const cost = voiceCost(text, provider);
-  await Promise.all([
-    recordVoice(validSession(body.session), cost.chars, cost.usd, provider).catch((e) => console.error("record:", e.message)),
-    charge(user, cost.usd).catch((e) => console.error("charge:", e.message)),
-  ]);
-  return new Response(res.body, { headers: { "content-type": "audio/pcm", "cache-control": "no-store", "x-audio-rate": "24000", "x-cost": String(cost.usd) } });
+  // No engine could speak. 501 when none will soon (the app uses the device voice for the rest of the session),
+  // else 502 (the device voice reads this sentence only).
+  return new Response("no voice engine could speak", { status: allLasting ? 501 : 502 });
 }
