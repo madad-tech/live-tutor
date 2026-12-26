@@ -1,0 +1,5 @@
+Traceback (most recent call last):
+  File "/tmp/claude-0/s/078448391174/scratchpad/listen.py", line 5, in <module>
+    for i, f in enumerate(files): parts += [{"type": "text", "text": f"Track {'ABCDEF'[i]}:"}, {"type": "input_audio", "input_audio": {"format": "mp3", "data": base64.b64encode(open(f, "rb").read()).decode()}}]
+                                                                                                                                                                                 ~~~~^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'v2.mp3'

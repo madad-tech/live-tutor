@@ -1,9 +1,9 @@
-"""The sound of "Follow the gold": recorded-sounding music (music/, made with Lyria 4), the real bee and the real hive (takes/), and a few soft effects made here. No voice.
-python3 sound.py [1|2|3] [file]   -> out/sound.wav (or the file). The number is the music: 1 acoustic, 2 modern, 3 cinematic."""
+"""The sound of "Follow the gold": recorded-sounding music (music/, made with Lyria 4), the real bee and the real hive (takes/), and a few soft effects made here. The eight questions are spoken (voices/ask.mp3), nothing else is.
+python3 sound.py [1|2|3] [file]   -> out/sound.wav (or the file). The number is the music: 1 acoustic, 2 modern, 3 cinematic. VOICE=off: the questions are typed on soft keys instead of spoken."""
 import json, os, re, subprocess, sys, wave
 import numpy as np
 D = os.path.dirname(os.path.abspath(__file__)); SR = 48000; rng = np.random.default_rng(11)
-T = json.load(open(D + "/scenes.json"))["duration"]; n = int(T * SR); music, fx, room = (np.zeros((n, 2)) for _ in range(3))
+T = json.load(open(D + "/scenes.json"))["duration"]; n = int(T * SR); music, fx, room, voice = (np.zeros((n, 2)) for _ in range(4)); VOICE = os.environ.get("VOICE") != "off"
 ASKS, STORY = json.loads(subprocess.check_output(["node", "-e", "eval(require('fs').readFileSync(process.argv[1],'utf8') + ';console.log(JSON.stringify([ASKS,STORY]))')", D + "/script.js"]))
 def film(s): # the pictures count in their own seconds (script.js); this says when a moment is in the film, or None
     for (a, p), (b, q) in zip(STORY, STORY[1:]):
@@ -52,11 +52,18 @@ live(hover, 30.4, 2.2, [[0, -40], [.7, -23], [1.6, -18], [2.05, -23], [2.2, -50]
 live(hover, 43.2, 6.2, [[0, -45], [1, -25], [5, -24], [6.2, -45]], [[0, .7], [1.5, .1]])
 live(hive, 49.4, 7.4, [[0, -20], [1, 8], [3.5, 6], [6, 1], [7.4, -20]], [[0, 0]])
 
-# --- the questions: soft keys, and one round note when it is sent
-for q in ASKS:
-    t0, t1, k = q["a"] + .28, q["send"] - .34, len(q["text"])
-    for i in range(k): tick(t0 + (i + .5) / k * (t1 - t0) + rng.uniform(-.015, .015), -21, rng.uniform(-.15, .15))
-    bop(q["send"] - .04, -21, pick["note"])
+# --- the questions: spoken while the words appear, and one round note when it is sent. Without the voice: soft keys
+SPOKEN = [(.04, 1.04), (1.97, 2.87), (3.67, 4.49), (5.33, 6.24), (7.2, 8.17), (8.84, 9.64), (10.6, 11.79), (12.76, 13.6)] # where each one is in the take (it ends on half a breath, left out)
+dip = np.zeros(n); said = read("voices/ask.mp3", "-af", "apad=pad_dur=1,highpass=f=85,equalizer=f=250:t=q:w=1:g=-1.5,equalizer=f=3200:t=q:w=1:g=1.5,acompressor=threshold=-22dB:ratio=2.2:attack=8:release=120:makeup=1")[:, 0]
+for q, (a, b) in zip(ASKS, SPOKEN):
+    t0, t1, k = q["a"] + .28, q["send"] - .34, len(q["text"]); bop(q["send"] - .04, -21, pick["note"])
+    if not VOICE:
+        for i in range(k): tick(t0 + (i + .5) / k * (t1 - t0) + rng.uniform(-.015, .015), -21, rng.uniform(-.15, .15))
+        continue
+    d = b - a + .18; i = int(max(0, a - .04) * SR); x = said[i:i + int(d * SR)] * fade(d, .03, .1); core = b - a; x = x / np.sqrt((x ** 2).mean()) * db(-14)
+    at = film(q["a"]) + max(.05, min((t0 + t1) / 2 - q["a"] - core / 2, q["send"] - q["a"] - .1 - core)); i = int((at - .04) * SR); x = x[:n - i, None] * np.ones(2); voice[i:i + len(x)] += x; room[i:i + len(x)] += x * .22
+    dip = np.maximum(dip, np.interp(sec, [at - .3, at - .02, at + core, at + core + .5], [0, 1, 1, 0])); print(q["text"], "%.2f-%.2f, sent %.2f" % (at, at + core, film(q["send"] - 1e-3)))
+music *= db(-6 * dip)[:, None]; fx *= db(-3 * dip)[:, None]
 
 # --- soft air when we travel, and where the paper is painted; one deep note when the brackets divide. Drawing itself is silent: every pencil sound made from noise was heard as sandpaper
 brush(4.0, 1.0, -36, (.7, -.6)); air(4.8, 3.2, -40, (-.5, .5)); air(10.0, 2.2, -37, (.6, -.6)); air(20.5, 2.0, -36, (.4, -.4)); air(24.7, 1.4, -37, (-.4, .4)); brush(34.93, .6, -36, (.6, -.6)); air(41.9, 1.7, -37); air(48.5, 1.9, -35); air(56.4, 1.1, -39, (.5, -.1))
@@ -66,7 +73,7 @@ thump(59.5, -29, 70); thump(67.5, -15); air(67.45, 1.3, -38); thump(68.5, -30, 8
 q = np.arange(int(1.3 * SR)) / SR; N2 = 1 << int(np.ceil(np.log2(n + len(q)))); wet = np.zeros_like(fx)
 for c in (0, 1): ir = band(rng.standard_normal(len(q)) * np.exp(-q * 5.2), 180, 4200); ir /= np.sqrt((ir ** 2).sum()); wet[:, c] = np.fft.irfft(np.fft.rfft(room[:, c], N2) * np.fft.rfft(ir, N2), N2)[:n]
 def save(x, path): w = wave.open(path, "wb"); w.setnchannels(2); w.setsampwidth(2); w.setframerate(SR); w.writeframes((np.clip(x, -1, 1) * 32767).astype("<i2").tobytes()); w.close()
-out = sys.argv[2] if len(sys.argv) > 2 else D + "/out/sound.wav"; mix = (music + fx + wet * .8) * .5 * np.interp(sec, [0, .12, T - 1.0, T - .05], [0, 1, 1, 0])[:, None]; save(mix, out + ".raw.wav")
+out = sys.argv[2] if len(sys.argv) > 2 else D + "/out/sound.wav"; mix = (music + fx + voice + wet * .8) * .5 * np.interp(sec, [0, .12, T - 1.0, T - .05], [0, 1, 1, 0])[:, None]; save(mix, out + ".raw.wav")
 lufs = float(re.findall(r"I:\s+(-?[\d.]+) LUFS", subprocess.run(["ffmpeg", "-hide_banner", "-i", out + ".raw.wav", "-af", "ebur128", "-f", "null", "-"], capture_output=True, text=True).stderr)[-1])
 subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", out + ".raw.wav", "-af", f"volume={-15 - lufs}dB,alimiter=limit=0.8:attack=4:release=80:level=0", "-ar", str(SR), out], check=True); os.remove(out + ".raw.wav")
 if len(sys.argv) > 3: save(np.concatenate([fx + wet * .8]) * db(-15 - lufs) * .5, sys.argv[3]) # the effects alone, to check them

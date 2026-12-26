@@ -1,4 +1,4 @@
-The music of "Follow the gold": three tracks made on 2026-12-26 with google/lyria-4 on OpenRouter ($0.10 each, one try each, from words only), so the owner can choose. They carry Google's inaudible AI watermark (SynthID).
+The music of "Follow the gold": three tracks made on 2026-12-26 with google/lyria-4 on OpenRouter ($0.10 each, one try each, from words only), to choose from; modern is the one used. They carry Google's inaudible AI watermark (SynthID).
 sound.py cuts each one so that its last chord comes when the brackets divide, at 60 s, after a quiet moment, and puts its beat on the film's half seconds: python3 sound.py 1|2|3
 
 1-acoustic.mp3. Prompt:
