@@ -40,6 +40,13 @@ export const engineKey = (id) => (id === "stella" || id === "tide" ? "DEEPSEEK_A
 // The engines a profile tries, in order.
 export const profileEngines = (p) => [p.primary, p.fallback].filter(Boolean);
 
+// An email address in lower case, or "" when it isn't one. It starts with a letter or a digit, so a
+// spreadsheet never takes one for a formula in the downloaded list.
+export function cleanEmail(v) {
+  const e = String(v ?? "").trim().toLowerCase();
+  return e.length <= 254 && /^[a-z0-9][a-z0-9.!#$%&'*+/=?^_`{|}~-]{0,63}@([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/.test(e) && !e.includes("..") && !e.includes(".@") ? e : "";
+}
+
 // Until the admin saves settings: the MODEL / THINKING environment variables, else DeepSeek Flash, thinking off.
 export const DEFAULTS = {
   model: process.env.MODEL || "deepseek-flash",
@@ -48,15 +55,26 @@ export const DEFAULTS = {
   profiles: DEFAULT_PROFILES,
   listen: "browser",
   limits: { ...LIMIT_DEFAULTS },
+  // Coming soon (2026-12-26): closed unless the admin saved "off". Only the local dev server starts open
+  // (COMING_SOON=on closes it there too); LT_DEV is never set on Vercel.
+  soon: { on: !(process.env.LT_DEV === "1" && process.env.COMING_SOON !== "on"), text: "soon" },
+  testers: [],
 };
+// When the settings can't be read and this server has never read them: closed until launch day is over
+// (January 26, 2027), open after.
+const LAUNCHED = Date.UTC(2027, 0, 27);
 
 let cache = null, cachedAt = 0;
-export async function getSettings() {
-  if (cache && Date.now() - cachedAt < 15_000) return cache;
-  let saved = {};
+// fresh: read the storage now, and throw if it can't be read (before a change is saved, and for the admin page).
+export async function getSettings({ fresh = false } = {}) {
+  if (!fresh && cache && Date.now() - cachedAt < 15_000) return cache;
+  let saved = {}, read = false;
   if (storeKind()) {
-    try { const [s] = await redis([["GET", "lt:settings"]]); saved = s ? JSON.parse(s) : {}; } catch {}
+    try { const [s] = await redis([["GET", "lt:settings"]]); saved = s ? JSON.parse(s) : {}; read = true; }
+    catch (e) { console.error("settings:", e.message); if (fresh) throw e; }
   }
+  if (!read && cache) { cachedAt = Date.now(); return cache; } // the last known settings
+  if (!read) saved = { soon: { ...DEFAULTS.soon, on: Date.now() < LAUNCHED } };
   cache = clean({ ...DEFAULTS, ...saved });
   cachedAt = Date.now();
   applyLimits(cache.limits);
@@ -64,7 +82,7 @@ export async function getSettings() {
 }
 
 export async function saveSettings(input, models, efforts) {
-  const cur = await getSettings();
+  const cur = await getSettings({ fresh: true });
   const next = clean({ ...cur, ...input }, models, efforts);
   await redis([["SET", "lt:settings", JSON.stringify(next)]]);
   cache = next; cachedAt = Date.now();
@@ -84,6 +102,8 @@ function clean(s, models, efforts) {
     defaultVoice: def,
     listen: Object.hasOwn(LISTEN, s.listen) ? s.listen : DEFAULTS.listen,
     limits: cleanLimits(s.limits),
+    soon: { on: s.soon?.on !== false, text: s.soon?.text === "date" ? "date" : "soon" },
+    testers: [...new Set((Array.isArray(s.testers) ? s.testers : []).map(cleanEmail).filter(Boolean))].slice(0, 500),
   };
 }
 
@@ -112,3 +132,11 @@ export async function publicConfig() {
 // Admins: Google accounts listed in ADMIN_EMAILS (comma-separated).
 export const adminEmails = () => (process.env.ADMIN_EMAILS || "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);
 export const isAdminUser = (user) => !!user?.email && adminEmails().includes(String(user.email).toLowerCase());
+
+// ---------- coming soon ----------
+// While it is on, only admins and testers (emails added on the admin page) may use the app. This is the one
+// rule: _auth.js asks it for every signed-in user, api/_routes/page.js for the pages.
+export async function isClosed(user) {
+  const s = await getSettings();
+  return s.soon.on && !isAdminUser(user) && !s.testers.includes(String(user?.email ?? "").toLowerCase());
+}

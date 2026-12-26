@@ -9,10 +9,14 @@
 //   GET ?view=costs&days=N     the daily costs of the last N days (up to 400), by category and model
 //   POST {fillModels: true}    finds the AI models of days from before they were recorded
 //   POST {settings: {...}}     save those choices
+//   GET ?view=soon             coming soon: on or off, its text, the testers, how many emails by source
+//   GET ?view=waitlist         the email list as a CSV file
+//   POST {soon: {on, text}} | {tester: {add | remove: email}} | {forget: email}   (each answers like ?view=soon)
 import { adminOk, storeKind, days, sessions, sessionSteps, validSession, redis, voiceInfo, voiceProblems, LISTEN, listenCost, listenProblems, micSeconds, fillModels } from "./_lib.js";
 import { sessionUid, getUser } from "./_auth.js";
-import { getSettings, saveSettings, VOICE_NAMES, adminEmails, isAdminUser, listenReady, engineKey } from "./_settings.js";
+import { getSettings, saveSettings, cleanEmail, VOICE_NAMES, adminEmails, isAdminUser, listenReady, engineKey } from "./_settings.js";
 import { MODELS, EFFORTS, SYSTEM } from "./chat.js";
+import { waitlist, waitlistCsv, removeFromWaitlist } from "./_waitlist.js";
 
 async function users(limit = 500) {
   const [ids] = await redis([["SMEMBERS", "lt:users"]]);
@@ -61,6 +65,13 @@ const settingsView = async () => ({
   system: SYSTEM,
 });
 
+async function soonView() {
+  const [s, list] = await Promise.all([getSettings({ fresh: true }), waitlist()]);
+  const sources = { instagram: 0, tiktok: 0, youtube: 0, facebook: 0 };
+  for (const p of list) sources[p.source] = (sources[p.source] ?? 0) + 1;
+  return { soon: s.soon, testers: s.testers, emails: list.length, sources };
+}
+
 async function engineList() {
   const ids = Object.keys(VOICE_NAMES).filter((id) => id !== "browser"), problems = await voiceProblems(ids);
   return ids.map((id) => ({ id, name: VOICE_NAMES[id], ...voiceInfo(id), needs: process.env[engineKey(id)] ? "" : engineKey(id), problem: problems[id] ?? null }));
@@ -93,6 +104,8 @@ export async function GET(request) {
     if (view === "costs") return json({ days: await days(Math.min(400, Math.max(1, Math.floor(+url.searchParams.get("days")) || 30))) });
     if (view === "users") return json({ users: await users() });
     if (view === "sessions") return json({ sessions: await withOwners(await sessions(200, url.searchParams.get("uid") || null)) });
+    if (view === "soon") return json(await soonView());
+    if (view === "waitlist") return new Response(waitlistCsv(await waitlist()), { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": "attachment; filename=bayna-emails.csv", "cache-control": "no-store" } });
     if (view === "settings") return json(await settingsView());
     return json({
       store: storeKind(),
@@ -119,6 +132,24 @@ export async function POST(request) {
     try { return json({ filled: await fillModels() }); } catch (e) { console.error("fill models:", e.message); return json({ error: e.message }, 500); }
   }
   if (!storeKind()) return json({ error: "No storage: settings can't be saved." }, 503);
-  if (!body?.settings) return json({ error: "nothing to save" }, 400);
-  return json({ settings: await saveSettings(body.settings, Object.keys(MODELS), EFFORTS) });
+  try {
+    if (body?.soon) {
+      if (typeof body.soon.on !== "boolean" || !["soon", "date"].includes(body.soon.text)) return json({ error: "nothing to save" }, 400);
+      await saveSettings({ soon: { on: body.soon.on, text: body.soon.text } });
+      return json(await soonView());
+    }
+    if (body?.tester || body?.forget) {
+      const email = cleanEmail(body.tester?.add ?? body.tester?.remove ?? body.forget);
+      if (!email) return json({ error: "That is not an email address." }, 400);
+      if (body.forget) { if (!(await removeFromWaitlist(email))) return json({ error: `${email} is not on the list.` }, 404); }
+      else {
+        const { testers } = await getSettings({ fresh: true });
+        await saveSettings({ testers: body.tester.add ? [...testers, email] : testers.filter((t) => t !== email) });
+      }
+      return json(await soonView());
+    }
+    if (!body?.settings) return json({ error: "nothing to save" }, 400);
+    const { soon, testers, ...settings } = body.settings; // those two have their own requests
+    return json({ settings: await saveSettings(settings, Object.keys(MODELS), EFFORTS) });
+  } catch (e) { return json({ error: `Storage error, nothing was saved: ${e.message}` }, 500); }
 }

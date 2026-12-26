@@ -1,6 +1,7 @@
 // One serverless function for the small account endpoints (Vercel's Hobby plan allows 12 functions
 // per deployment). vercel.json rewrites /api/<name> to /api/router?route=<name>; the handlers live in
 // api/_routes/<name>.js (folders starting with "_" are not deployed as their own functions).
+// Two pages come from here too: / and /app (_routes/page.js).
 // The tutor's own endpoints (chat, tts, choreo), admin and the billing webhook stay separate.
 import * as login from "./_routes/login.js";
 import * as logout from "./_routes/logout.js";
@@ -16,8 +17,10 @@ import * as config from "./_routes/config.js";
 import * as review from "./_routes/review.js";
 import * as open from "./_routes/open.js";
 import * as listen from "./_routes/listen.js";
+import * as waitlist from "./_routes/waitlist.js";
+import * as page from "./_routes/page.js";
 
-export const ROUTES = { login, logout, me, plans, checkout, portal, account, lessons, memory, guest, config, review, open, listen };
+export const ROUTES = { login, logout, me, plans, checkout, portal, account, lessons, memory, guest, config, review, open, listen, waitlist, page };
 
 function routeOf(request) {
   const url = new URL(request.url);
@@ -32,4 +35,4 @@ async function handle(request) {
   return fn(request);
 }
 
-export const GET = handle, POST = handle, PUT = handle, DELETE = handle;
+export const GET = handle, HEAD = handle, POST = handle, PUT = handle, DELETE = handle;

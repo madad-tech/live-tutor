@@ -8,6 +8,7 @@
 //   AUTH=off           no sign-in at all: everyone is the user "dev_local" (local tests only)
 
 import { redis, storeKind, today } from "./_lib.js";
+import { isClosed } from "./_settings.js";
 
 const COOKIE = "lt_s";
 const SESSION_DAYS = 30;
@@ -140,11 +141,18 @@ export async function userByEmail(email) {
   return uid ? getUser(uid) : null;
 }
 
-// The signed-in user of a request, or null. With AUTH=off everyone is "dev_local".
-export async function requireUser(request) {
+// The signed-in user of a request, or null. With AUTH=off everyone is "dev_local". Also people who may not use
+// the app yet (coming soon): only for who-am-I, sign-in and deleting one's account. Everything else asks requireUser.
+export async function signedInUser(request) {
   if (authOff()) return (await getUser("dev_local")) ?? (storeKind() ? upsertUser({ uid: "dev_local", email: "dev@localhost", name: "Dev" }) : getUser("dev_local"));
   const uid = await sessionUid(request);
   return uid ? getUser(uid) : null;
+}
+
+// The signed-in user if they may use the app, or null: while Bayna is "coming soon", only admins and testers.
+export async function requireUser(request) {
+  const user = await signedInUser(request);
+  return user && !(await isClosed(user)) ? user : null;
 }
 
 // ---------- guests (the trial on the landing page) ----------
@@ -174,7 +182,7 @@ async function guestOf(request) {
 
 // The signed-in user, else the guest of a running trial, else null. For the tutor's own endpoints.
 export async function requireUserOrGuest(request) {
-  return (await requireUser(request)) ?? (storeKind() ? guestOf(request) : null);
+  return (await requireUser(request)) ?? (storeKind() && !(await isClosed(null)) ? guestOf(request) : null);
 }
 
 export const publicUser = (u) => u && { id: u.id, email: u.email, name: u.name, picture: u.picture, plan: u.plan, created: u.created };

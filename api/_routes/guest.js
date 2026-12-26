@@ -3,7 +3,7 @@
 // and for all guests together protect the budget. Returns { rounds } or 429 { error, signIn: true }.
 import { guestCookie } from "../_auth.js";
 import { GUEST } from "../_plans.js";
-import { getSettings } from "../_settings.js";
+import { getSettings, isClosed } from "../_settings.js";
 import { redis, storeKind, today, overLimit } from "../_lib.js";
 
 const DAY = 86400;
@@ -12,6 +12,7 @@ const refuse = (error) => Response.json({ error, signIn: true }, { status: 429 }
 
 export async function POST(request) {
   if (!storeKind()) return Response.json({ error: "the trial needs storage (Upstash Redis)" }, { status: 503 });
+  if (await isClosed(null)) return Response.json({ error: "Bayna isn't open yet." }, { status: 403 });
   await getSettings(); // the admin's limits
   if (!GUEST.trialUsd) return refuse("The free trial is off. Sign in with Google, it's free.");
   if (await overLimit()) return refuse("The tutor is resting until tomorrow.");

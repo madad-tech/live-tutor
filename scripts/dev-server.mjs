@@ -12,11 +12,11 @@ process.env.DEV_LOGIN ??= "1"; // "dev sign-in" with any email on the login page
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(here, "..", "public");
 const PORT = Number(process.env.PORT || 3000);
-const MIME = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".wasm": "application/wasm", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp", ".ico": "image/x-icon", ".json": "application/json", ".txt": "text/plain", ".xml": "application/xml" };
+const MIME = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".wasm": "application/wasm", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp", ".ico": "image/x-icon", ".json": "application/json", ".txt": "text/plain", ".xml": "application/xml", ".woff2": "font/woff2" };
 
 async function serveStatic(req, res) {
   const urlPath = new URL(req.url, "http://x").pathname;
-  const file = path.normalize(path.join(PUBLIC, urlPath === "/" ? "index.html" : path.extname(urlPath) ? urlPath : urlPath + ".html"));
+  const file = path.normalize(path.join(PUBLIC, path.extname(urlPath) ? urlPath : urlPath + ".html"));
   if (!file.startsWith(PUBLIC)) return res.writeHead(403).end();
   try {
     const body = await fs.readFile(file);
@@ -67,6 +67,15 @@ http
       const fn = await handler(m[1], req.method).catch((e) => (console.error(e), null));
       if (!fn) return res.writeHead(404).end("no such endpoint");
       return bridge(fn, req, res).catch((e) => { console.error(e); res.end(); });
+    }
+    // Like vercel.json's rewrites: / and /app come from the server, which knows if Bayna is open.
+    const page = { "/": "home", "/app": "app" }[new URL(req.url, "http://x").pathname];
+    if (page && (req.method === "GET" || req.method === "HEAD")) {
+      const u = new URL(req.url, "http://x");
+      u.searchParams.set("route", "page"); u.searchParams.set("page", page);
+      req.url = "/api/router" + u.search;
+      const { GET } = await import("../api/router.js");
+      return bridge(GET, req, res).catch((e) => { console.error(e); res.end(); });
     }
     if (req.method === "GET") return serveStatic(req, res);
     res.writeHead(405).end();

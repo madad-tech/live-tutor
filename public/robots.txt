@@ -5,4 +5,4 @@ Disallow: /admin
 Disallow: /account
 Disallow: /api/
 
-Sitemap: https://YOUR-DOMAIN/sitemap.xml
+Sitemap: https://www.getbayna.app/sitemap.xml

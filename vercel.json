@@ -11,13 +11,22 @@
       "maxDuration": 30
     },
     "api/router.js": {
-      "maxDuration": 30
+      "maxDuration": 30,
+      "includeFiles": "pages/**"
     }
   },
   "cleanUrls": true,
   "rewrites": [
     {
-      "source": "/api/:route(login|logout|me|plans|checkout|portal|account|lessons|memory|guest|config|review|open|listen)",
+      "source": "/",
+      "destination": "/api/router?route=page&page=home"
+    },
+    {
+      "source": "/app",
+      "destination": "/api/router?route=page&page=app"
+    },
+    {
+      "source": "/api/:route(login|logout|me|plans|checkout|portal|account|lessons|memory|guest|config|review|open|listen|waitlist)",
       "destination": "/api/router?route=:route"
     }
   ],

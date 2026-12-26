@@ -3,12 +3,12 @@
 //   DELETE { cancelSubscription?: true } -> deletes everything stored about the user and signs them out.
 //          Refused (409) while a paid subscription is active, unless cancelSubscription is true:
 //          then the subscription is cancelled at the provider first.
-import { requireUser, unauthorized, publicUser, clearCookie } from "../_auth.js";
+import { signedInUser, unauthorized, publicUser, clearCookie } from "../_auth.js";
 import { redis } from "../_lib.js";
 import { configured, providerName, hasActiveSub, cancelSubscription, BillingError } from "../_billing.js";
 
 export async function GET(request) {
-  const user = await requireUser(request);
+  const user = await signedInUser(request);
   if (!user) return unauthorized();
   return Response.json({
     user: publicUser(user),
@@ -58,13 +58,14 @@ export async function deleteUserData(user) {
   }
   const [emailOwner] = user.email ? await redis([["GET", `lt:email:${user.email}`]]) : [null];
   if (emailOwner === uid) keys.add(`lt:email:${user.email}`);
+  if (user.email) await redis([["HDEL", "lt:waitlist", user.email]]); // the coming-soon list
   if (user.billingCustomer) keys.add(`lt:billcust:${user.billingCustomer}`);
   await redis([...[...keys].map((k) => ["DEL", k]), ["SREM", "lt:users", uid]]);
   return keys.size;
 }
 
 export async function DELETE(request) {
-  const user = await requireUser(request);
+  const user = await signedInUser(request);
   if (!user || user.nostore) return unauthorized();
   let body = {};
   try { body = JSON.parse((await request.text()) || "{}"); } catch {}

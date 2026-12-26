@@ -8,6 +8,8 @@
 
 import { verifyGoogleToken, upsertUser, sessionCookie, devLogin, publicUser } from "../_auth.js";
 import { storeKind } from "../_lib.js";
+import { isClosed } from "../_settings.js";
+import { addToWaitlist } from "../_waitlist.js";
 
 const clientIp = (request) =>
   (request.headers.get("x-forwarded-for") ?? "").split(",")[0].trim() || request.headers.get("x-real-ip") || "unknown";
@@ -47,5 +49,7 @@ export async function POST(request) {
     return Response.json({ error: e.message }, { status: 401 });
   }
   const user = await upsertUser(profile);
+  // Not open to them yet: the page tells them we'll email them when it is, so they go on the list.
+  if (await isClosed(user)) await addToWaitlist(user.email, "sign-in");
   return Response.json({ user: publicUser(user) }, { headers: { "set-cookie": await sessionCookie(user.id, request) } });
 }

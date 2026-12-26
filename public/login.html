@@ -15,7 +15,7 @@
   <div class="center">
     <div class="card" style="max-width:420px;width:100%;text-align:center">
       <h1 style="margin-top:0">Sign in</h1>
-      <p class="muted">Start free: no card needed.</p>
+      <p class="muted" id="lead">Start free: no card needed.</p>
       <div id="turnstile" style="display:none;justify-content:center;margin-bottom:12px"></div>
       <div id="google" style="display:flex;justify-content:center;min-height:44px"></div>
       <form id="dev" hidden style="margin-top:18px">
@@ -45,6 +45,7 @@ async function login(body) {
 fetch("/api/me").then((r) => r.json().then((j) => ({ ok: r.ok, j }))).then(({ ok, j }) => {
   if (ok) return go();
   const c = j.config || {};
+  if (c.comingSoon) document.getElementById("lead").textContent = "Bayna isn't open to everyone yet. If you are a tester, sign in here.";
   if (c.turnstileSiteKey) {
     const box = document.getElementById("turnstile");
     box.style.display = "flex";

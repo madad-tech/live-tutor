@@ -31,7 +31,12 @@
     }).join("");
   }
 
-  const me = fetch("/api/me", { credentials: "same-origin" }).then((r) => r.ok).catch(() => false);
+  const me = fetch("/api/me", { credentials: "same-origin" }).then(async (r) => {
+    // Coming soon: the landing page isn't shown, so the links to its sections lead nowhere.
+    const { config } = await r.json().catch(() => ({}));
+    if (config?.comingSoon) $$('.links a[href^="/#"]').forEach((a) => a.remove());
+    return r.ok;
+  }).catch(() => false);
   const box = document.getElementById("plans");
   const plans = fetch("/api/plans").then((r) => (r.ok ? r.json() : null)).catch(() => null);
 

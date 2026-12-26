@@ -33,6 +33,17 @@
 <main id="app" hidden>
   <p id="notice" class="notice" hidden></p>
 
+  <section class="card" id="soonCard">
+    <div class="cardHead"><h2>Coming soon</h2><span id="soonState" class="badge"></span></div>
+    <form id="soonForm" class="soon" hidden>
+      <div class="soonRow"><b>Page</b><div class="seg" id="soonOn" role="group" aria-label="Coming soon"><button type="button" value="on">ON: app closed</button><button type="button" value="off">OFF: open to everyone</button></div></div>
+      <div class="soonRow"><b>Text</b><div class="seg" id="soonText" role="group" aria-label="Text on the page"><button type="button" value="soon">Coming soon</button><button type="button" value="date">January 26</button></div></div>
+      <div class="soonRow"><label for="testerEmail"><b>Testers</b></label><div><div class="addRow"><input type="email" id="testerEmail" placeholder="email of their Google account" autocomplete="off"><button type="submit">Add tester</button></div><ul id="testers"></ul></div></div>
+      <div class="soonRow"><b>Email list</b><div><p id="emailCount"></p><div class="addRow"><button type="button" id="emailCsv">Download CSV</button><button type="button" class="ghost" id="emailForget">Delete one email</button></div></div></div>
+      <p class="muted" id="soonMsg" role="status"></p>
+    </form>
+  </section>
+
   <section class="tiles" id="tiles"></section>
 
   <section class="card">

@@ -38,7 +38,7 @@ $("logout").addEventListener("click", async () => {
   await fetch("/api/logout", { method: "POST" }).catch(() => {});
   showLogin();
 });
-$("refresh").addEventListener("click", () => load());
+$("refresh").addEventListener("click", () => { soonLoaded = false; load(); });
 
 async function load() {
   let data;
@@ -61,7 +61,57 @@ async function load() {
   if (selected) loadSession(selected);
   if ($("usersBox").open) loadUsers();
   if (!settingsLoaded) loadSettings();
+  if (!soonLoaded) loadSoon();
 }
+
+// ---------- coming soon: the switch, the testers, the email list ----------
+let soonLoaded = false, soon = null;
+const press = (id, value) => $(id).querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", b.value === value));
+function showSoon(d) {
+  soonLoaded = true;
+  soon = d.soon;
+  $("soonForm").hidden = false;
+  $("soonState").className = "badge " + (soon.on ? "" : "good");
+  $("soonState").textContent = soon.on ? "ON: only admins and testers can use the app" : "OFF: Bayna is open to everyone";
+  press("soonOn", soon.on ? "on" : "off");
+  press("soonText", soon.text);
+  $("testers").innerHTML = d.testers.map((t) => `<li>${esc(t)} <button type="button" class="ghost" data-remove="${esc(t)}" aria-label="Remove ${esc(t)}">Remove</button></li>`).join("") || `<li class="muted">No testers yet. Admins always have access.</li>`;
+  $("emailCount").innerHTML = `<b class="big">${d.emails}</b> email${d.emails === 1 ? "" : "s"} <span class="muted">${Object.entries(d.sources).map(([s, n]) => `${esc(s)} ${n}`).join(" · ")}</span>`;
+}
+async function loadSoon() {
+  try { showSoon(await get("?view=soon")); }
+  catch (e) { $("soonState").className = "badge bad"; $("soonState").textContent = `Can't be read (${e.message}). The app stays closed until launch.`; }
+}
+async function saveSoon(body, done) {
+  const res = await fetch("/api/admin", { method: "POST", headers: { "content-type": "application/json", ...(password ? { authorization: "Bearer " + password } : {}) }, body: JSON.stringify(body) }).catch(() => null);
+  const d = await res?.json().catch(() => ({})) ?? {};
+  if (res?.ok) showSoon(d);
+  $("soonMsg").textContent = res?.ok ? done : d.error || "Could not save.";
+  return !!res?.ok;
+}
+$("soonOn").addEventListener("click", (e) => {
+  const on = e.target.value === "on";
+  if (!e.target.value || on === soon.on) return;
+  if (!confirm(on ? "Close Bayna? Only admins and testers will be able to use it." : "Open Bayna to everyone now?")) return;
+  saveSoon({ soon: { ...soon, on } }, "Saved. The site changes within about a minute.");
+});
+$("soonText").addEventListener("click", (e) => { if (e.target.value && e.target.value !== soon.text) saveSoon({ soon: { ...soon, text: e.target.value } }, "Saved. The page changes within about a minute."); });
+$("soonForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const email = $("testerEmail").value.trim();
+  if (email && await saveSoon({ tester: { add: email } }, `${email} can sign in with Google and use the app.`)) $("testerEmail").value = "";
+});
+$("testers").addEventListener("click", (e) => { const t = e.target.dataset?.remove; if (t) saveSoon({ tester: { remove: t } }, `${t} is not a tester any more.`); });
+$("emailForget").addEventListener("click", () => { const m = prompt("Email to delete from the list:"); if (m) saveSoon({ forget: m }, "Deleted from the list."); });
+$("emailCsv").addEventListener("click", async () => {
+  const res = await fetch("/api/admin?view=waitlist", { headers: password ? { authorization: "Bearer " + password } : {} }).catch(() => null);
+  if (!res?.ok) return void ($("soonMsg").textContent = "Could not download the list.");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(await res.blob());
+  a.download = `bayna-emails-${new Date().toISOString().slice(0, 10)}.csv`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+});
 
 // ---------- settings: the model and the voices, for every user ----------
 let settingsLoaded = false, systemPrompt = "";
