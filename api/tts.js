@@ -61,8 +61,12 @@ async function qwenFetch(voice, text, signal) {
       body: JSON.stringify({ model: QWEN_MODEL, input: { text, voice, format: "pcm", sample_rate: 24000 } }),
       signal,
     });
-    if (res.status !== 429 || attempt >= 2) break;
-    await res.body?.cancel().catch(() => {});
+    if (res.status !== 429) break;
+    // A used-up monthly quota ("Throttling.AllocationQuota") won't pass by waiting: 402 at once, so the app
+    // switches to the device voice for the rest of the session instead of retrying every sentence.
+    const detail = await res.text().catch(() => "");
+    if (/AllocationQuota|quota has been exhausted/i.test(detail)) return new Response(detail, { status: 402 });
+    if (attempt >= 2) return new Response(detail, { status: 429 });
     await new Promise((r) => setTimeout(r, 500 + attempt * 800));
   }
   if (!res.ok || !res.body) return res;
@@ -158,7 +162,9 @@ export async function POST(request) {
     console.error("TTS", provider, res.status, detail.slice(0, 300));
     // ElevenLabs 401/402: bad key, used-up credits or a voice the plan doesn't allow. 501 makes the app
     // stop asking for this voice for the session (the browser voice reads instead).
+    // Qwen 401/402/403: bad key, used-up Token Plan quota or a model the plan doesn't include: the same.
     if (eleven && (res.status === 401 || res.status === 402)) return new Response(`ElevenLabs said ${res.status}`, { status: 501 });
+    if (qwen && [401, 402, 403].includes(res.status)) return new Response(`Qwen said ${res.status}`, { status: 501 });
     return new Response(`voice service said ${res.status}`, { status: res.status === 429 ? 429 : 502 });
   }
   const cost = voiceCost(text, provider);
