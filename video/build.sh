@@ -9,8 +9,8 @@ while read -r id len; do
   if [ -f "ai/$id.mp4" ]; then
     src=out/use/$id.mp4
     ffmpeg -nostdin -y -loglevel error -i "ai/$id.mp4" -an -vf "scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080,fps=30,setsar=1,tpad=stop_mode=clone:stop_duration=$len" -t "$len" -c:v libx264 -preset medium -crf 17 -pix_fmt yuv420p -colorspace bt709 -color_primaries bt709 -color_trc bt709 "$src"
-    if [ -f "out/over/$id.mov" ]; then # our words and marks on top of it
-      ffmpeg -nostdin -y -loglevel error -i "$src" -i "out/over/$id.mov" -filter_complex "[0:v][1:v]overlay=format=auto:eof_action=pass,format=yuv420p" -c:v libx264 -preset medium -crf 17 -colorspace bt709 -color_primaries bt709 -color_trc bt709 "out/use/$id.over.mp4"; src=out/use/$id.over.mp4
+    if [ -f "out/over/$id.mov" ]; then # our words and marks on top of it; in RGB, else the real shot's colours shift
+      ffmpeg -nostdin -y -loglevel error -i "$src" -i "out/over/$id.mov" -filter_complex "[0:v]scale=in_color_matrix=bt709:in_range=tv,format=gbrp[v];[1:v]format=gbrap[o];[v][o]overlay=format=gbrp:eof_action=pass,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p" -c:v libx264 -preset medium -crf 17 -colorspace bt709 -color_primaries bt709 -color_trc bt709 "out/use/$id.over.mp4"; src=out/use/$id.over.mp4
     fi
   fi
   echo "file '$PWD/$src'" >> out/list.txt
