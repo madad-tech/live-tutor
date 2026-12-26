@@ -6,7 +6,9 @@ const { chromium } = require("playwright"), { spawn } = require("child_process")
 const DIR = path.join(__dirname, process.argv[2]), S = JSON.parse(fs.readFileSync(path.join(DIR, "scenes.json"))), OUT = path.join(DIR, "out");
 const arg = (n) => { const i = process.argv.indexOf("--" + n); return i < 0 ? null : process.argv[i + 1] ?? true; };
 const open = async (b) => { const p = await b.newPage({ viewport: { width: S.width, height: S.height } }); p.on("pageerror", (e) => { console.error(e); process.exit(1); }); await p.goto("file://" + path.join(DIR, "film.html")); await p.evaluate(() => Promise.all([document.fonts.ready, window.ready]).then(() => 0)); return p; };
-const shot = async (p, t, o = {}) => Buffer.from(await p.evaluate(([t, o]) => { renderFrame(t, o); return document.getElementById("c").toDataURL("image/jpeg", 0.96).split(",")[1]; }, [t, o]), "base64");
+// a tall film draws the real shots itself: out/real/<scene>/0000.jpg ... (real.py)
+const real = async (p, t) => { const s = S.scenes.find((s) => t < s.to - 1e-6) ?? S.scenes.at(-1), d = `${OUT}/real/${s.id}`; if (!fs.existsSync(OUT + "/real")) return; const f = s.real && `${d}/${String(Math.min(fs.readdirSync(d).length - 1, Math.round((t - s.from) * S.fps))).padStart(4, "0")}.jpg`; await p.evaluate((u) => TALL.setReal(u), f ? "data:image/jpeg;base64," + fs.readFileSync(f, "base64") : null); };
+const shot = async (p, t, o = {}) => (await real(p, t), Buffer.from(await p.evaluate(([t, o]) => { renderFrame(t, o); return document.getElementById("c").toDataURL("image/jpeg", 0.96).split(",")[1]; }, [t, o]), "base64"));
 (async () => {
   const b = await chromium.launch({ args: ["--enable-unsafe-swiftshader", "--use-angle=swiftshader"] });
   if (arg("stills")) { const p = await open(b); fs.mkdirSync(OUT + "/stills", { recursive: true }); for (const t of arg("stills").split(",")) fs.writeFileSync(`${OUT}/stills/${(+t).toFixed(2).padStart(6, "0")}.jpg`, await shot(p, +t)); return b.close(); }

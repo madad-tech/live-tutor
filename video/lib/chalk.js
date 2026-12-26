@@ -1,8 +1,8 @@
 // Shared by the films: small maths, the chalkboard, chalk strokes and handwriting. No network, no fonts, no images.
 const W = 1920, H = 1080, CX = 960, CY = 540, TAU = Math.PI * 2;
 const CHALK = "#eef3ef", YELLOW = "#f2c94c";
-const cv = document.getElementById("c"), out = cv.getContext("2d");
-const layer = (w = W, h = H) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return c.getContext("2d"); };
+const cv = document.getElementById("c"), up = window.TALL, out = cv.getContext("2d"); // up: the film is upright, for phones (follow-the-gold-tall/tall.js)
+const layer = (w = W, h = H) => { const c = document.createElement("canvas"), [cw, ch, kind] = up ? up.size(w, h) : [w, h]; c.width = cw; c.height = ch; const x = c.getContext("2d"); return kind ? up.mark(x, kind) : x; }; if (up) up.mark(out, "scene");
 
 // ---- small maths ----
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));

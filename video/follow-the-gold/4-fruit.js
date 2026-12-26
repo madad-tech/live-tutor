@@ -21,10 +21,10 @@
     ctx.restore();
   }
   // the paper is painted behind the flower in broad strokes, from the top down; then its round ground
-  const ROWS = Array.from({ length: 7 }, (_, i) => ({ y: -10 + i * 178, at: 34.93 + i * 0.045, way: i % 2 }));
+  const ROWS = Array.from({ length: up ? 11 : 7 }, (_, i) => ({ y: -10 + (up ? i - 2 : i) * 178, at: up && i < 3 ? 34.6 + i * 0.03 : 34.93 + i * (up ? 0.027 : 0.045), way: up && i < 3 ? 1 : i % 2 })), RD8 = up ? 415 : 455;
   const back8 = (ctx, t) => {
     reset(ctx); ctx.fillStyle = BG8; if (t >= 35.5) ctx.fillRect(0, 0, W, H); else { ctx.lineCap = "round"; ctx.strokeStyle = BG8; ctx.lineWidth = 214; for (const r of ROWS) { const k = ease(seg(t, r.at, r.at + 0.3)); if (k <= 0) continue; const x = (u) => (r.way ? W + 140 - u * (W + 280) : -140 + u * (W + 280)), y = (u) => r.y + (r.way ? 1 - u : u) * -46 + 22; ctx.beginPath(); ctx.moveTo(x(0), y(0)); ctx.lineTo(x(k), y(k)); ctx.stroke(); } }
-    const k = seg(t, 35.12, 35.85); if (k > 0) { disc(ctx, ...C8, 455, "#f6ddd6", ease((k - 0.35) / 0.65)); if (k < 1) { ctx.globalAlpha = 1 - ramp(k, 0.7, 1); ctx.strokeStyle = "#d98a98"; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(...C8, 455, -Math.PI / 2, -Math.PI / 2 + TAU * ease(k / 0.6)); ctx.stroke(); ctx.globalAlpha = 1; } }
+    const k = seg(t, 35.12, 35.85); if (k > 0) { disc(ctx, ...C8, RD8, "#f6ddd6", ease((k - 0.35) / 0.65)); if (k < 1) { ctx.globalAlpha = 1 - ramp(k, 0.7, 1); ctx.strokeStyle = "#d98a98"; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(...C8, RD8, -Math.PI / 2, -Math.PI / 2 + TAU * ease(k / 0.6)); ctx.stroke(); ctx.globalAlpha = 1; } }
   };
   // the drawn flower on top of the real one: from the left round both sides, so the petals under the bee come when she has left
   const over8 = (ctx, t) => { if (t >= 36.5) return; const [x, y, R] = realFlower(Math.min(t, 35.6)), done = t > 35.7, fade = 1 - ramp(t, 36.2, 36.45); reset(ctx); if (fade < 1) ctx.globalAlpha = fade; sunflower(ctx, x, y, R * 1.012, { count: 620, open: done ? 1 - ease(seg(t, 35.75, 36.3)) : 1, base: done ? "#5a3214" : undefined, draw: done ? null : { petal: (u) => (t - 34.18 - Math.abs(u - 0.5) * 1.7) / 0.3, seeds: seg(t, 34.25, 35.15), disc: (t - 34.2) / 0.5 } }); };
@@ -64,7 +64,7 @@
     if (za > 1.0001) { at = onW(T, MINE[0], MINE[1]); on = [mix(at[0], C8[0], f), mix(at[1], C8[1], f)]; } else if (zh > 1.0001) { at = door(t); on = doorOn(t); }
     const old = (e) => (e === MINE_E && za > 3.6 ? -99 : e.par !== 1 ? 0 : e.x0 > -760 ? 2 : e.x1 < -6500 && e.x0 > -7600 ? 1.7 * seg(t, 46.6, 48.2) : 0);
     const shot = (c) => {
-      world(c, T, { beeAt: [1000 * (1 - ease(seg(t, 42.7, 44.1))), 0], sunDown: 760 * ease(seg(t, 46.9, 48.6)), age: old, trail: (1 - seg(t, 47.2, 47.9)) * seg(t, 42.6, 43), bee: (x, y) => { her = [x, y]; } });
+      world(c, T, { beeAt: [1000 * (1 - ease(seg(t, 42.7, 44.1))), up ? -170 : 0], sunDown: (up ? 1000 : 760) * ease(seg(t, 46.9, 48.6)), age: old, trail: (1 - seg(t, 47.2, 47.9)) * seg(t, 42.6, 43), bee: (x, y) => { her = [x, y]; } });
       if (za > 1.0001) boughs(c, T, za, t);
       if (eve > 0) { reset(c); c.globalCompositeOperation = "multiply"; c.fillStyle = mixColor("#ffffff", "#3a5668", eve); c.fillRect(-W, -H, W * 3, H * 3); c.globalCompositeOperation = "source-over"; const z = camS(T), [ox, oy] = onW(T, 0, 0); c.setTransform(z, 0, 0, z, ox, oy); c.fillStyle = "#ffd766"; LIT.forEach((e, i) => { const a = seg(t, 47.2 + ((i * 0.37) % 1) * 0.9, 47.4 + ((i * 0.37) % 1) * 0.9); if (a > 0 && ox + e.x1 * z > 0 && ox + e.x0 * z < W && T + old(e) > e.at + 0.6) { c.globalAlpha = a; c.fill(e.path); } }); c.globalAlpha = ease(seg(T + old({ par: 1, x0: DOOR[0], x1: DOOR[0] }), 47.9, 48.3)); if (c.globalAlpha > 0) hiveBox(c); c.globalAlpha = 1; }
     };
@@ -72,7 +72,7 @@
     // the door is dark, with the warm light of her home behind it
     const R = doorR(t), d = doorOn(t); if (zh > 1.0001 && R > 6) { reset(ctx); const p = doorPath(t), g = ctx.createRadialGradient(...d, R * 0.1, ...d, R); g.addColorStop(0, "#5a3412"); g.addColorStop(1, "#1c0f06"); ctx.fillStyle = g; ctx.fill(p); }
     // she: beside us on the way, then ahead of us, and in
-    const k = ease(seg(t, 47.5, 49.55)), inn = seg(t, 49.35, 49.8); if (inn >= 1) return; const [j, l] = buzz(t, 5), size = Math.exp(mix(Math.log(300), Math.log(150), k)) * (1 - 0.55 * inn), x = mix(her[0], d[0], k) - Math.sin(k * Math.PI) * 30, y = mix(her[1], d[1], k) - Math.sin(k * Math.PI) * 60;
+    const k = ease(seg(t, 47.5, 49.55)), inn = seg(t, 49.35, 49.8); if (inn >= 1) return; const [j, l] = buzz(t, 5), size = Math.exp(mix(Math.log(up ? 370 : 300), Math.log(150), k)) * (1 - 0.55 * inn), x = mix(her[0], d[0], k) - Math.sin(k * Math.PI) * 30, y = mix(her[1], d[1], k) - Math.sin(k * Math.PI) * 60;
     reset(ctx); beeVec(ctx, beeShape(flat(x + j * 3 * (1 - k * 0.6), y + l * 3 * (1 - k * 0.6), (size / BL) * WL, { yaw: mix(Math.PI - 0.4, TURN, k), roll: mix(0.2, 0.1, k), pitch: mix(0.08, 0.16, k) }), T, { phi: flap(T) }), 0, 1 - ease(seg(inn, 0.55, 1)), 0, 0.5 * (size / 300) ** 0.6);
   };
   window.doorPath = doorPath; const TURN = window.TURN9 ?? Math.PI / 2 + 0.45;

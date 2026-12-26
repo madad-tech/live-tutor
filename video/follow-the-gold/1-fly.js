@@ -37,7 +37,7 @@
     for (const n of ["abdomen", "thorax", "head"]) pts(K(n), cl(w[n])); pts(kw(3), cl(w.wings[3])); ctx.globalAlpha = 1;
   }
   // the air is painted in behind her in broad strokes, each after its own thin line, the way the air goes past her
-  const BANDS = Array.from({ length: 10 }, (_, i) => ({ y: 28 + i * 114, at: 4.0 + Math.abs(i - 4.1) * 0.045 + (i % 2) * 0.05, s: i * 1.9 })), bandPts = (b, k, dy = 0, n = Math.max(2, Math.ceil(44 * k))) => Array.from({ length: n }, (_, i) => { const x = 2060 - 2200 * k * (i / (n - 1)); return [x, b.y + dy + Math.sin(x * 0.0024 + b.s) * 24 + Math.sin(x * 0.0061 + b.s) * 7]; });
+  const BANDS = Array.from({ length: up ? 17 : 10 }, (_, i) => ({ y: 28 + (up ? i - 3 : i) * 114, at: 4.0 + Math.abs(i - (up ? 7.1 : 4.1)) * (up ? 0.027 : 0.045) + (i % 2) * 0.05, s: i * 1.9 })), bandPts = (b, k, dy = 0, n = Math.max(2, Math.ceil(44 * k))) => Array.from({ length: n }, (_, i) => { const x = 2060 - 2200 * k * (i / (n - 1)); return [x, b.y + dy + Math.sin(x * 0.0024 + b.s) * 24 + Math.sin(x * 0.0061 + b.s) * 7]; });
   SC["01-fly"] = {
     pic(ctx, t) { airPic(ctx, t); },
     over(ctx, t) {
@@ -68,6 +68,7 @@
     const c = camA(t), k = clamp(Math.round((t - T0) * 30), 0, AIR.n - 1); reset(ctx); if (!o.bare) { ctx.fillStyle = NIGHT; ctx.fillRect(0, 0, W, H); } ctx.setTransform(c.z, 0, 0, c.z, CX - c.x * c.z + (o.dx ?? 0), CY - c.y * c.z); ctx.imageSmoothingQuality = "high"; ctx.globalAlpha = 0.85; ctx.drawImage(SPIN[k], 0, 0, W, H); ctx.globalAlpha = 1; ctx.lineCap = ctx.lineJoin = "round";
     const P = SMOKE.map(() => new Path2D()); let at = AT[k]; for (const n of AIR.parts[k]) { let pen = -1; for (let i = 0; i < n - 1; i++) { const a = (at + i) * 3, q = Math.min(3, LN[a + 2] >> 5); if (q !== pen) P[q].moveTo(LN[a] / 8, LN[a + 1] / 8); P[q].lineTo(LN[a + 3] / 8, LN[a + 4] / 8); pen = q; } at += n; }
     P.forEach((p, i) => { ctx.strokeStyle = SMOKE[i]; ctx.lineWidth = [1.5, 1.7, 1.9, 2.1][i] / Math.sqrt(c.z); ctx.stroke(p); }); ctx.fillStyle = GOLD; ctx.beginPath(); for (let i = 0; i < AIR.nm; i++) { const a = (k * AIR.nm + i) * 2, x = MO[a] / 4, y = MO[a + 1] / 4, r = 2 + (i % 5) * 0.55; ctx.moveTo(x + r, y); ctx.arc(x, y, r, 0, TAU); } ctx.fill();
+    if (up) for (const [a, b] of [[2, 210], [1078, 900]]) { const g = ctx.createLinearGradient(0, a, 0, b); for (let i = 0; i <= 6; i++) g.addColorStop(i / 6, `rgba(18,43,38,${1 - ease(i / 6)})`); if (o.bare) ctx.globalCompositeOperation = "destination-out"; ctx.fillStyle = g; ctx.fillRect(-400, Math.min(a, b) - (a < b ? 700 : 0), 2720, Math.abs(a - b) + 700); ctx.globalCompositeOperation = "source-over"; } // the computed air ends there
     if (o.bee !== false) beeVec(ctx, she1(t), 1, 1, mix(0.95, 0.4, ramp(t, 5, 6.2)), 0.55);
   };
   SC["02-air"] = { pic: airPic };

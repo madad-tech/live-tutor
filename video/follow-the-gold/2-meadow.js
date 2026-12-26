@@ -1,7 +1,7 @@
 // 3. She goes to the flower: we fly along with her, and the meadow is drawn as we pass. 5. What feeds it: we go back until the meadow is a place on the Earth, with the small flower still standing on it, and its light comes from the sun (chalk).
 // The meadow is one world for all of this and for 3-see.js: the flower's head is at FC6, its foot on the ground below the picture.
 {
-  const FOOT = 1380, SMALL = 0.12, STAND = [1400, 268], RE = 300, RW = RE / SMALL; // how small the flower gets, where its head is then, and how large the Earth is on the screen and in the meadow's own measure
+  const FOOT = 1380, SMALL = 0.12, STAND = up ? [1040, 590] : [1400, 268], RE = 300, RW = RE / SMALL; // how small the flower gets, where its head is then, and how large the Earth is on the screen and in the meadow's own measure
   const HILLS = [(x) => 655 - 46 * Math.sin(x * 0.0019 + 1.1) - 20 * Math.sin(x * 0.0043 + 0.4), (x) => 806 - 38 * Math.sin(x * 0.0016 + 2.6) - 16 * Math.sin(x * 0.0051), (x) => 952 - 18 * Math.sin(x * 0.0021 + 0.5) - 8 * Math.sin(x * 0.0063 + 2)], FAR = [0.3, 0.58, 1], DARK = ["#1b3a33", "#224840", "#2b574b"];
   const rgba = (c, a) => `rgba(${[1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)).join(",")},${a})`;
   // a point of the flat meadow on ground bent with curvature q (0 flat, 1 / RW the Earth); y is measured from the flower's foot
@@ -12,7 +12,7 @@
   const FLOWERS = [...MORE, ...AROUND];
   // ---- the way to the flower, in seconds of the film ----
   const FROM = 3600, WAY = [10.05, 13.9], along = (J) => -FROM * (1 - ease(seg(J, ...WAY)) * 0.5 - (seg(J, ...WAY) ** 2 * (3 - 2 * seg(J, ...WAY))) * 0.5); // how far we still are from it
-  const when = (x) => { let a = WAY[0], b = WAY[1]; for (let i = 0; i < 22; i++) { const m = (a + b) / 2; along(m) < x ? (a = m) : (b = m); } return a; }; for (const e of FLOWERS) e.when = Math.min(13.8, Math.max(11.15, when(e.cx - 1640))) + e.late; // each is drawn as it comes in
+  const when = (x) => { let a = WAY[0], b = WAY[1]; for (let i = 0; i < 22; i++) { const m = (a + b) / 2; along(m) < x ? (a = m) : (b = m); } return a; }; for (const e of FLOWERS) e.when = Math.min(13.8, Math.max(11.15, when(e.cx - (up ? 1240 : 1640)))) + e.late; // each is drawn as it comes in
   window.filmTime = (t) => (t < 12 ? t : t - 5); // the pictures' seconds jump from 12 to 17 (script.js)
   const LEAF = [1, -1].map((s) => { const [fx, fy] = [CX, 500]; const e = { d: `M${fx} ${fy + 700}C${fx + s * 170} ${fy + 560} ${fx + s * 330} ${fy + 465} ${fx + s * 555} ${fy + 437}C${fx + s * 430} ${fy + 555} ${fx + s * 250} ${fy + 680} ${fx} ${fy + 700}Z` }; prep([e]); return e; }); // where the real leaves are
   // the meadow. P: the colours; X: how far along the way; z, at: the size, and where the flower's head is on the screen; k: how much the ground has rolled up; J: it is being drawn, at this second of the film; day: 0 night, 1 day
@@ -25,7 +25,7 @@
     for (let i = 0; i < 3; i++) {
       if (i === 2) small(); if (land <= 0) continue; const ps = hill(i); base(); ctx.globalAlpha = land; const c = mixColor(DARK[i], P.hill[i], day);
       if (J === null) { ctx.fillStyle = c; ctx.fill(area(ps)); } else { // a line runs over the land, and the colour follows it
-        const f = mix(-700, 2500, seg(J, 10.95 + i * 0.14, 12.15 + i * 0.14)), g = ctx.createLinearGradient(f - 620, 0, f, 0); g.addColorStop(0, rgba(c, 1)); g.addColorStop(1, rgba(c, 0)); ctx.fillStyle = g; if (f > -600) ctx.fill(area(ps)); const pen = mix(-60, W + 80, ease(seg(J, 10.65 + i * 0.14, 11.75 + i * 0.14)) * 0.5 + seg(J, 10.65 + i * 0.14, 11.75 + i * 0.14) * 0.5), li = ps.map(([x, y]) => [CX + x, FOOT + y]).filter((p) => p[0] < pen), la = 1 - ramp(J, 12.2, 13); if (li.length > 2 && la > 0) { dash(ctx, li, mixColor(CHALK, "#5a9480", day), 4, 0, 0, la); if (pen < W + 40) disc(ctx, ...li[li.length - 1], 8, GOLD); }
+        const f = mix(up ? 200 : -700, up ? 2300 : 2500, seg(J, 10.95 + i * 0.14, 12.15 + i * 0.14)), g = ctx.createLinearGradient(f - 620, 0, f, 0); g.addColorStop(0, rgba(c, 1)); g.addColorStop(1, rgba(c, 0)); ctx.fillStyle = g; if (f > (up ? 200 : -600)) ctx.fill(area(ps)); const pen = mix(up ? 440 : -60, up ? 1500 : W + 80, ease(seg(J, 10.65 + i * 0.14, 11.75 + i * 0.14)) * 0.5 + seg(J, 10.65 + i * 0.14, 11.75 + i * 0.14) * 0.5), li = ps.map(([x, y]) => [CX + x, FOOT + y]).filter((p) => p[0] < pen), la = 1 - ramp(J, 12.2, 13); if (li.length > 2 && la > 0) { dash(ctx, li, mixColor(CHALK, "#5a9480", day), 4, 0, 0, la); if (pen < (up ? 1480 : W + 40)) disc(ctx, ...li[li.length - 1], 8, GOLD); }
       } ctx.globalAlpha = 1;
     }
     if (land < 1) earth(ctx, at, z, 1 - land, k, open);
@@ -55,8 +55,9 @@
 
   // ---- 3. on the way ----
   // she: large as in the air, then smaller, over the flower and round to its other side, where she waits (3-see.js)
-  const PX = curve([[10.1, 1210], [11, 1130], [12, 1060], [12.8, 1150], [13.35, 1420], [13.8, 1640], [14.2, 1650], [14.6, 1580]]), PY = curve([[10.1, 438.7], [11, 420], [12, 380], [12.8, 300], [13.35, 190], [13.8, 130], [14.2, 142], [14.6, 162]]), PS = curve([[10.1, 1], [11, 0.82], [12, 0.6], [13, 0.5], [14, 0.4632], [14.6, 0.4632]]), GO = 10.1, THERE = 14.6;
-  const place = (J) => (J >= THERE ? [1580, 162] : J <= GO ? SHE.at : [PX(J), PY(J)]);
+  const WAIT = up ? [1176, -30] : [1580, 162]; window.WAIT = WAIT; // where she waits by the flower
+  const PX = curve(up ? [[10.1, 1210], [11, 1130], [12, 990], [12.8, 960], [13.35, 1040], [13.8, 1125], [14.2, 1165], [14.6, WAIT[0]]] : [[10.1, 1210], [11, 1130], [12, 1060], [12.8, 1150], [13.35, 1420], [13.8, 1640], [14.2, 1650], [14.6, 1580]]), PY = curve(up ? [[10.1, 438.7], [11, 410], [12, 300], [12.8, 130], [13.35, 10], [13.8, -42], [14.2, -40], [14.6, WAIT[1]]] : [[10.1, 438.7], [11, 420], [12, 380], [12.8, 300], [13.35, 190], [13.8, 130], [14.2, 142], [14.6, 162]]), PS = curve([[10.1, 1], [11, 0.82], [12, 0.6], [13, 0.5], [14, 0.4632], [14.6, 0.4632]]), GO = 10.1, THERE = 14.6;
+  const place = (J) => (J >= THERE ? WAIT : J <= GO ? SHE.at : [PX(J), PY(J)]);
   function sheGoes(ctx, J, t) {
     t = J + 5; const end = waits(t), p0 = SHE.pose, k = ease(seg(J, GO, 12.5)), s = J >= THERE ? 0.4632 : J <= GO ? 1 : PS(J), fov = mix(p0.fov, end.fov, k), back = ease(seg(J, 13.2, 14.35)), [j, l] = buzz(t, 5), air = 7 * ease(seg(J, 10.4, 11.4)), at = place(J), lean = ease(seg(J, 10.2, 11)) * (1 - ease(seg(J, 12.9, 13.8)));
     const p = aim({ fov, x: 0, y: 0, z: -(18.1 * Math.tan(p0.fov / 2)) / s / Math.tan(fov / 2), yaw: mix(p0.yaw, end.yaw, back), roll: mix(p0.roll, end.roll, back), pitch: mix(p0.pitch - 0.1 * lean, end.pitch, back) }, at[0] + j * air, at[1] + l * air), w = beeShape(viewB(p), t, { phi: flap(t) }), f = ease(seg(J, 10, 10.5));
@@ -64,7 +65,7 @@
     beeVec(ctx, w, 1, 1, 0.4 * (1 - ease(seg(J, 10.4, 11.2))), mix(0.55, 0.5, k));
   }
   SC["02-air"] = { pic(ctx, t) { t < 10 ? airPic(ctx, t) : go3(ctx, t); } };
-  const SUN3 = [330, 205, 74], DAWN = [[0, NIGHT], [0.3, "#2c6157"], [0.52, "#c99a63"], [0.72, "#f6cf96"], [1, PAPER]], dawn = (k) => { if (k <= 0) return NIGHT; for (let i = 1; i < DAWN.length; i++) if (k < DAWN[i][0]) return mixColor(DAWN[i - 1][1], DAWN[i][1], (k - DAWN[i - 1][0]) / (DAWN[i][0] - DAWN[i - 1][0])); return PAPER; }; // night, then the sky over the land gets light
+  const SUN3 = up ? [645, -70, 66] : [330, 205, 74], DAWN = [[0, NIGHT], [0.3, "#2c6157"], [0.52, "#c99a63"], [0.72, "#f6cf96"], [1, PAPER]], dawn = (k) => { if (k <= 0) return NIGHT; for (let i = 1; i < DAWN.length; i++) if (k < DAWN[i][0]) return mixColor(DAWN[i - 1][1], DAWN[i][1], (k - DAWN[i - 1][0]) / (DAWN[i][0] - DAWN[i - 1][0])); return PAPER; }; // night, then the sky over the land gets light
   function go3(ctx, t) {
     const J = filmTime(t), X = along(J), day = ease(seg(J, 10.95, 12.5)), air = 1 - ease(seg(J, 10.75, 11.95)); reset(ctx); const sky = ctx.createLinearGradient(0, 0, 0, H * 0.72); [0, 0.5, 1].forEach((y) => sky.addColorStop(y, dawn(seg(J, 10.95, 12.5) * 1.35 - (1 - y) * 0.35))); ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
     if (air > 0) { const c = tmpA, dx = -(X + FROM); reset(c); c.clearRect(0, 0, W, H); airPic(c, J, { bee: false, bare: true, dx }); reset(c); const g = c.createLinearGradient(W + dx - 700, 0, W + dx, 0); g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(1, "#000"); if (dx < -2) { c.globalCompositeOperation = "destination-out"; c.globalAlpha = Math.min(1, -dx / 60); c.fillStyle = g; c.fillRect(0, 0, W, H); reset(c); } ctx.globalAlpha = air; ctx.drawImage(c.canvas, 0, 0); ctx.globalAlpha = 1; }
@@ -78,9 +79,9 @@
   SC["03-go"] = { pic: go3 };
 
   // ---- 5. eight minutes of light ----
-  const SUNC = [-60, 600, 420], out5 = (t) => ease(seg(t, 20.6, 22.35)) * (1 - ease(seg(t, 24.75, 26))), FL5 = 0.4, LN5 = 0.1, orb = (R, a) => { const x = Math.cos(a) * R, y = Math.sin(a) * R * FL5; return [SUNC[0] + x * Math.cos(LN5) - y * Math.sin(LN5), SUNC[1] + x * Math.sin(LN5) + y * Math.cos(LN5)]; };
+  const SUNC = up ? [760, -330, 330] : [-60, 600, 420], out5 = (t) => ease(seg(t, 20.6, 22.35)) * (1 - ease(seg(t, 24.75, 26))), FL5 = up ? 1 : 0.4, LN5 = up ? 0 : 0.1, orb = (R, a) => { const x = Math.cos(a) * R, y = Math.sin(a) * R * FL5; return [SUNC[0] + x * Math.cos(LN5) - y * Math.sin(LN5), SUNC[1] + x * Math.sin(LN5) + y * Math.cos(LN5)]; };
   const HOME = [STAND[0], STAND[1] + (FOOT - 500) * SMALL + RE], ER = (() => { const dx = HOME[0] - SUNC[0], dy = HOME[1] - SUNC[1]; return Math.hypot(dx * Math.cos(LN5) + dy * Math.sin(LN5), (dy * Math.cos(LN5) - dx * Math.sin(LN5)) / FL5); })(); // the middle of the Earth is on the Earth's own ring
-  const PL = [[760, 14, 0.5, 5.75, 0], [1080, 24, 0.3, 0.42, 1], [2060, 18, 0.05, 5.98, 3, GOLD]];
+  const PL = up ? [[540, 13, 0.12, 2.0, 0], [800, 22, 0.08, 0.98, 1]] : [[760, 14, 0.5, 5.75, 0], [1080, 24, 0.3, 0.42, 1], [2060, 18, 0.05, 5.98, 3, GOLD]];
   function chalk5(t, k) {
     const sun = [0, 1, 2].map((i) => mix(SUN3[i], SUNC[i], k)), off = [sun[0] - SUNC[0], sun[1] - SUNC[1]], q = (p) => [p[0] + off[0], p[1] + off[1]], gone = 1 - ramp(t, 24.75, 25.3);
     for (const [x, y, r, p, yl] of STB) dot(x, y, r, yl ? YELLOW : CHALK, 0.5 + 0.4 * Math.sin(t * 2.4 + p));
@@ -88,7 +89,7 @@
     PL.forEach(([R, r, sp, ph, i, c], n) => { const o = ringP(R, n); if (o > 0) planet(q(orb(R, ph + (t - 22) * sp)), r * o, i, c ?? CHALK, t); }); ringP(ER, 2);
     const [sx, sy, S] = sun; dot(sx, sy, S, YELLOW, 1); for (let i = 0; i < 28; i++) { const a = (i * TAU) / 28 + t * 0.06, g = S * 0.12 + 14, l = (i % 2 ? 0.1 : 0.17) * S + 14 + 5 * Math.sin(t * 5 + i); stroke([[sx + Math.cos(a) * (S + g), sy + Math.sin(a) * (S + g)], [sx + Math.cos(a) * (S + g + l), sy + Math.sin(a) * (S + g + l)]], 8, YELLOW, 1); }
     const m = -0.98 + (t - 22) * 0.1, mo = pop(t, 22.1, 0.5) * gone; dot(HOME[0] + Math.cos(m) * 445, HOME[1] + Math.sin(m) * 445, 27 * mo, CHALK, 0.9);
-    const f = seg(t, 22.4, 24.45); if (f > 0) { const HD = STAND, a = Math.atan2(HD[1] - SUNC[1], HD[0] - SUNC[0]), p0 = [SUNC[0] + Math.cos(a) * 590, SUNC[1] + Math.sin(a) * 590], d = Math.hypot(HD[0] - p0[0], HD[1] - p0[1]) - 52, n = Math.ceil(f * 260), ps = Array.from({ length: n + 1 }, (_, i) => { const s = (i / 260) * d, w = Math.sin(s / 13 - t * 18) * 11 * Math.min(1, s / 50, (d - s) / 40 + 0.15); return q([p0[0] + Math.cos(a) * s - Math.sin(a) * w, p0[1] + Math.sin(a) * s + Math.cos(a) * w]); }); stroke(ps, 7, YELLOW, 1 - ramp(t, 24.75, 25)); const h = ps[ps.length - 1]; if (f < 1) dot(h[0], h[1], 16, YELLOW); else { const e = t - 24.45; if (e < 0.4) for (let i = 0; i < 16; i++) { const b = (i / 16) * TAU, r = 52 + e * 150; stroke([[HD[0] + Math.cos(b) * r * 0.8, HD[1] + Math.sin(b) * r * 0.8], [HD[0] + Math.cos(b) * r, HD[1] + Math.sin(b) * r]], 5, YELLOW, 1 - e / 0.4); } } }
+    const f = seg(t, 22.4, 24.45); if (f > 0) { const HD = STAND, a = Math.atan2(HD[1] - SUNC[1], HD[0] - SUNC[0]), p0 = [SUNC[0] + Math.cos(a) * (SUNC[2] + 170), SUNC[1] + Math.sin(a) * (SUNC[2] + 170)], d = Math.hypot(HD[0] - p0[0], HD[1] - p0[1]) - 52, n = Math.ceil(f * 260), ps = Array.from({ length: n + 1 }, (_, i) => { const s = (i / 260) * d, w = Math.sin(s / 13 - t * 18) * 11 * Math.min(1, s / 50, (d - s) / 40 + 0.15); return q([p0[0] + Math.cos(a) * s - Math.sin(a) * w, p0[1] + Math.sin(a) * s + Math.cos(a) * w]); }); stroke(ps, 7, YELLOW, 1 - ramp(t, 24.75, 25)); const h = ps[ps.length - 1]; if (f < 1) dot(h[0], h[1], 16, YELLOW); else { const e = t - 24.45; if (e < 0.4) for (let i = 0; i < 16; i++) { const b = (i / 16) * TAU, r = 52 + e * 150; stroke([[HD[0] + Math.cos(b) * r * 0.8, HD[1] + Math.sin(b) * r * 0.8], [HD[0] + Math.cos(b) * r, HD[1] + Math.sin(b) * r]], 5, YELLOW, 1 - e / 0.4); } } }
   }
   const vign = (ctx, a = 0.55) => { reset(ctx); const g = ctx.createRadialGradient(CX, CY, 500, CX, CY, 1300); g.addColorStop(0, "rgba(6,14,12,0)"); g.addColorStop(1, `rgba(6,14,12,${a})`); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); }; window.vign = vign;
   SC["05-light"] = { pic(ctx, t) { // the same meadow all the way: out until it is a place on the Earth, and back in

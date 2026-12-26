@@ -3,6 +3,7 @@
 Drawn and scored by the code here: no sound library, stock picture or outside font. No faces. (`follow-the-gold` also has three real shots and its music from AI models, see below.)
 
 - `follow-the-gold/`: 67.5 s, **the current film**. No narrator, fast, and no words but the eight questions (typed and spoken), the slogan and the name. The questions follow one bee, and each answer is a true fact that is drawn: the air her wings move (a real fluid simulation), light from the sun, ultraviolet, pollen, the apple, the crops and the city, the dance in the hive, why cells have six sides. It ends on a honeycomb of regular hexagons: the middle cell fills, then divides equally into the two brackets around "Keep asking", with the name below.
+- `follow-the-gold-tall/`: the same film upright (1080 x 1920) for YouTube Shorts and Instagram Reels, see below.
 - `keep-asking/`: 103 s. `what-the-bee-sees` slower and with no voice or subtitles: five typed questions, each answered by what is drawn next, a felt piano, and the slogan "Keep asking." It has no pictures of its own: `cut-times.js` says which second of `what-the-bee-sees` is shown when, and holds the questions; `cut.js` types them. The name comes from `APP` in `what-the-bee-sees/film.js`; the slogan is in `cut.js`. Nothing in it comes from an outside service (font: Nunito, OFL, in `lib/fonts`).
 - `what-the-bee-sees/`: 76 s, with recorded voices. Someone asks how a bee knows where to go; a voice answers while everything is drawn on the word that names it: ultraviolet, the bee's view of the flower, the dance in the hive, orchards to a whole city, then chalk, the sun's light and the logo.
 - `the-song/`: 72 s. A real whale sings and nobody understands; someone listens, and it becomes a clear vector drawing, then the whole world does, then chalk and a solar system where a yellow whale answers.
@@ -49,6 +50,16 @@ node render.cjs follow-the-gold --over          # out/over/<scene>.mov for the t
 Another take needs these measured again.
 
 `node mark.cjs follow-the-gold` writes `out/follow-the-gold-marked.mp4`: the film with coloured sides wherever a real video goes (`shots` in `scenes.json`; pink = its place is ready, blue = suggested).
+
+### Upright, for phones (`follow-the-gold-tall/`)
+
+```bash
+python3 follow-the-gold-tall/real.py            # the real shots, with room above and below (about 2 minutes, once)
+node render.cjs follow-the-gold-tall && mkdir -p follow-the-gold-tall/out && cp follow-the-gold/out/sound.wav follow-the-gold-tall/out/ && ./build.sh follow-the-gold-tall
+```
+
+- The same scenes, times, music and voice: it has no pictures of its own. `tall.js` makes the canvas upright and says where the camera is at each second (`CAM`); the scenes keep the wide film's coordinates. Where a scene is laid out differently its code asks `up` (from `lib/chalk.js`; undefined in the wide films, whose pictures stay the same bit for bit): the sun above the Earth, the hive above its map, "Keep" above "asking", where the bee waits by the flower. The question box stands at three quarters of the height, above the buttons and captions of the apps.
+- The real shots are not made again. The bee and the flower are too wide for a crop, so they keep almost their size and `real.py` continues the blurred meadow above and below (and the flower's stem and leaves); the honeycomb is cropped. The bee comes to the flower from above: the violet picture stays around her until she is where the real one is (`around` in `3-see.js`).
 
 ## what-the-bee-sees: voices and name
 

@@ -33,9 +33,9 @@ function factOn(ctx, f, t) {
 }
 const seg = (t, a, b) => clamp((t - a) / (b - a));
 window.renderFrame = (film, o = {}) => {
-  const t = story(film);
+  const t = story(film); up?.look(t);
   const id = SCENES.find((s) => t < s.to - 1e-6) ?? SCENES[SCENES.length - 1], s = SC[id.id]; reset(out); out.shadowBlur = 0;
-  if (o.layer === "over") out.clearRect(0, 0, W, H); else if (o.text === false && s.real) s.real(out, t); else s.pic(out, t);
-  if (o.text !== false) { reset(out); s.over?.(out, t); if (SHOW_FACTS) for (const f of FACTS) factOn(out, f, t); for (const q of ASKS) askBox(out, q, t); }
+  if (o.layer === "over") out.clearRect(0, 0, W, H); else if (o.text === false && s.real) s.real(out, t); else if (!up?.real(out)) s.pic(out, t);
+  if (o.text !== false) { reset(out); s.over?.(out, t); if (SHOW_FACTS) for (const f of FACTS) factOn(out, f, t); for (const q of ASKS) up ? up.box(() => askBox(out, q, t)) : askBox(out, q, t); }
   const b = ramp(t, 74.1, 74.95); if (b > 0) { reset(out); out.fillStyle = `rgba(0,0,0,${b})`; out.fillRect(0, 0, W, H); } reset(out);
 };

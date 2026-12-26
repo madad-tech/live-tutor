@@ -35,11 +35,11 @@
   const cell = (ctx, x, y, f, lw, hi) => { const p = blob(x, y, f); ctx.lineJoin = "round"; ctx.fillStyle = "#f6cf63"; ctx.fill(p); ctx.strokeStyle = "#b9801d"; ctx.lineWidth = lw; ctx.stroke(p); if (hi > 0) { ctx.globalAlpha = 0.6 * hi; ctx.fillStyle = "#fff6d8"; ctx.beginPath(); ctx.ellipse(x - 48, y - 62, 30, 15, -0.5, 0, TAU); ctx.fill(); ctx.globalAlpha = 1; } };
   SC["10c-map"] = {
     pic(ctx, t) { hive(ctx, st10(t), hive10(t));
-      const k = ease(seg(t, 56.5, 57.5)); if (k > 0) { fadeIn(ctx, ease(seg(t, 56.6, 57.4)), (c) => { c.fillStyle = BG; c.fillRect(0, 0, W, H); }); reset(ctx); cell(ctx, mix(MAPO[0], C[0], k), mix(MAPO[1], C[1], k) - Math.sin(k * Math.PI) * 70, (q) => mix(hexR(q, 46, false), AP - 3, k), mix(5, 7, k), ease(seg(k, 0.6, 1))); } },
+      const k = ease(seg(t, 56.5, 57.5)); if (k > 0) { fadeIn(ctx, ease(seg(t, 56.6, 57.4)), (c) => { c.fillStyle = BG; c.fillRect(0, 0, W, H); }); reset(ctx); cell(ctx, mix(MAPS[0], C[0], k), mix(MAPS[1], C[1], k) - Math.sin(k * Math.PI) * 70, (q) => mix(hexR(q, 46, false), AP - 3, k), mix(5, 7, k), ease(seg(k, 0.6, 1))); } },
   };
 
   // ---- why six sides ----
-  const C = [CX, 500], R = 150, AP = (R * S3) / 2, LAT = []; for (let i = -5; i <= 5; i++) for (let j = -4; j <= 4; j++) { const x = i * R * 1.5, y = (j + (Math.abs(i) % 2) / 2) * AP * 2; if (Math.abs(y) < 660) LAT.push([x, y, Math.hypot(x, y)]); }
+  const C = [CX, 500], R = 150, AP = (R * S3) / 2, LAT = []; for (let i = -5; i <= 5; i++) for (let j = up ? -5 : -4; j <= (up ? 5 : 4); j++) { const x = i * R * 1.5, y = (j + (Math.abs(i) % 2) / 2) * AP * 2; if (Math.abs(y) < (up ? 1080 : 660)) LAT.push([x, y, Math.hypot(x, y)]); }
   window.LAT = LAT; const BG = "#fbeecb";
   SC["11-why"] = {
     pic(ctx, t) {
