@@ -37,9 +37,9 @@ def fly():
     def view(n):
         t = n / FPS; i = n if n < len(src) else 2 * (len(src) - 1) - n; M = T[i]; b = (M @ back)[:2]; size, turn = np.hypot(*M[:2, 0]), np.degrees(np.arctan2(M[1, 0], M[0, 0])); k = ease(seg(t, 0.4, 3)); s = mix(1.5, SIZE, k)
         w = ease(seg(t, 2.3, 3.4)); at = mix(np.array([960 + s * (b[0] - mix(640, 605, k)), 540 + s * (b[1] - mix(360, 361, k))]), AT, w); s = mix(s, SIZE / size, w); a = np.radians(mix(0, TURN - turn, w)); R = s * np.array([[np.cos(a), -np.sin(a)], [np.sin(a), np.cos(a)]]); return i, np.column_stack([R, at - R @ b])
-    for n in range(0, 135, 15): i, m = view(n); print("fly", round(n / FPS, 2), "back", np.round(m @ (T[i] @ back)).tolist(), "tail", np.round(m @ (T[i] @ [375, 480, 1])).tolist(), "head", np.round(m @ (T[i] @ [780, 325, 1])).tolist())
+    for n in range(0, 150, 15): i, m = view(n); print("fly", round(n / FPS, 2), "back", np.round(m @ (T[i] @ back)).tolist(), "tail", np.round(m @ (T[i] @ [375, 480, 1])).tolist(), "head", np.round(m @ (T[i] @ [780, 325, 1])).tolist())
     def frame(n): i, m = view(n); return grade(cv2.warpAffine(src[i], m, (W, H), flags=cv2.INTER_LANCZOS4, borderMode=cv2.BORDER_REFLECT), n, 1.28, 1.16, 1.05)
-    write("01-fly", frame, 135)
+    write("01-fly", frame, 150)
 
 def land():
     """The flower's middle goes to the drawn one's, its seed disc and its petals to the drawn sizes; she starts slowly, where the drawn bee waits, and is at full speed when she lands."""

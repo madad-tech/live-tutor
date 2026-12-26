@@ -2,7 +2,7 @@
 const ASKS = [ // typed from "a", sent at "send": the drawing answers on that beat
   { text: "How does she fly?", a: 0.9, send: 3 },
   { text: "Where is she going?", a: 9, send: 10.5 },
-  { text: "Where did it come from?", a: 13, send: 14.5 },
+  { text: "What feeds it?", a: 19, send: 20.5 },
   { text: "What does she see?", a: 24.5, send: 26 },
   { text: "What does the flower get?", a: 33.9, send: 35.5 },
   { text: "Who else needs her?", a: 41.5, send: 43 },
@@ -15,12 +15,6 @@ const FACTS = [ // big: the number or the few words; sub: the rest
   { a: 5, b: 7.1, x: 110, y: 236, big: "230", count: 230, sub: ["wing beats every second"], ink: CHALKY, glow: "#122b26" },
   { a: 7.3, b: 9.3, x: 110, y: 210, size: 84, big: "Every beat spins", big2: "a whirl of air.", sub: ["The whirls help hold her up."], ink: CHALKY, glow: "#122b26" },
   { a: 5.4, b: 8.95, x: 110, y: 1010, size: 0, sub: ["The real equations of air, slowed 150 times"], small: true, ink: CHALKY, glow: "#122b26" },
-  { a: 10.9, b: 12.2, x: 110, y: 236, big: "137.5°", sub: ["from each seed", "to the next"], ink: CHALKY },
-  { a: 12.2, b: 13.7, x: 110, y: 520, big: "34", sub: ["spirals this way"], ink: "#fff3c4" },
-  { a: 12.6, b: 13.7, x: 1810, y: 520, big: "55", sub: ["spirals that way"], ink: "#f2936c", right: true },
-  { a: 16, b: 21, x: 110, y: 236, big: "Day 1", days: [16, 20.4], sub: ["from one seed"], ink: PAPERY },
-  { a: 17.5, b: 19.4, x: 110, y: 500, size: 78, big: "Built from air,", big2: "water and light.", ink: PAPERY },
-  { a: 19.5, b: 21.1, x: 110, y: 950, size: 66, big: "Almost none", big2: "of it is soil.", ink: CHALKY },
   { a: 22.5, b: 25.4, x: 960, y: 200, big: "8 min 20 s", clock: [22.5, 24.9], sub: ["from the sun to the flower"], ink: CHALKY, mid: true },
   { a: 26.9, b: 28.7, x: 110, y: 236, big: "6,900", count: 6900, sub: ["lenses in each eye"], ink: CHALKY, glow: "#241a52" },
   { a: 29, b: 31.1, x: 110, y: 236, size: 96, big: "Ultraviolet.", sub: ["A landing target", "we can't see."], ink: CHALKY, glow: "#241a52" },
@@ -41,6 +35,6 @@ const FACTS = [ // big: the number or the few words; sub: the rest
 ];
 const SLOGAN_TEXT = "Keep asking", NAME_TEXT = "Bayna";
 // Film second -> second of the pictures. All times above and in 1-fly.js to 6-divide.js are seconds of the pictures; scenes.json and the music are in film seconds.
-const STORY = [[0, 0], [27.5, 27.5], [29, 30.5], [48.5, 50], [51.5, 52], [60, 60.5], [60, 62.5], [72.5, 75]]; // the violet flower waits less, the real dance longer; from the six-sided cells straight to the chalk
+const STORY = [[0, 0], [12, 12], [12, 17], [22.5, 27.5], [24, 30.5], [43.5, 50], [46.5, 52], [55, 60.5], [55, 62.5], [67.5, 75]]; // 12 to 17 is left over from the plant that grew here; the violet flower waits less, the real dance longer; from the six-sided cells straight to the chalk
 const story = (t) => { for (let i = 1; i < STORY.length; i++) { const [a, p] = STORY[i - 1], [b, q] = STORY[i]; if (b > a && t < b - 1e-6) return p + ((t - a) * (q - p)) / (b - a); } return STORY[STORY.length - 1][1]; };
-const SCENES = [["01-fly", 4.5], ["02-air", 10.5], ["03-seeds", 14.5], ["04-plant", 21.5], ["05-light", 26], ["06-see", 31.5], ["07-land", 35.5], ["08-fruit", 43], ["09-food", 50], ["10b-dance", 53], ["10c-map", 57.5], ["11-why", 63.5], ["12-divide", 75]].map(([id, to]) => ({ id, to })); // where each picture ends
+const SCENES = [["01-fly", 5], ["02-air", 10.5], ["03-go", 20.5], ["05-light", 26], ["06-see", 31.5], ["07-land", 35.5], ["08-fruit", 43], ["09-food", 50], ["10b-dance", 53], ["10c-map", 57.5], ["11-why", 63.5], ["12-divide", 75]].map(([id, to]) => ({ id, to })); // where each picture ends

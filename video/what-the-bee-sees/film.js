@@ -56,7 +56,7 @@ prep(FI);
 // one thing drawn like in a drawing program: outline with its points, then its colour. The transform is already set; z is its scale.
 function drawn(ctx, e, k, fillC, lineC, z = 1) {
   if (k <= 0) return; ctx.globalAlpha = ease((k - 0.4) / 0.5); ctx.fillStyle = fillC; if (ctx.globalAlpha > 0) ctx.fill(e.path); const o = e.soft ? 0 : 1 - ramp(k, 1.1, 1.9);
-  if (o > 0) { ctx.globalAlpha = o; ctx.strokeStyle = lineC; ctx.lineWidth = 2.4 / z; ctx.lineJoin = "round"; const r = ease(k / 0.7); ctx.setLineDash([e.len * r * 1.03, e.len * 3]); ctx.stroke(e.path); ctx.setLineDash([]); const n = Math.ceil(e.nodes.length * r), q = 3.4 / z; for (let i = 0; i < n; i++) { const [x, y] = e.nodes[i]; ctx.fillStyle = "#fffdf8"; ctx.lineWidth = 1.4 / z; ctx.beginPath(); ctx.rect(x - q, y - q, q * 2, q * 2); ctx.fill(); ctx.stroke(); } } ctx.globalAlpha = 1;
+  if (o > 0) { ctx.globalAlpha = o; ctx.strokeStyle = lineC; ctx.lineWidth = 2.4 / z; ctx.lineJoin = "round"; const r = ease(k / 0.7); ctx.setLineDash([e.len * r * 1.03, e.len * 3]); ctx.stroke(e.path); ctx.setLineDash([]); const n = Math.min(e.nodes.length, Math.ceil(e.nodes.length * r)), q = 3.4 / z; for (let i = 0; i < n; i++) { const [x, y] = e.nodes[i]; ctx.fillStyle = "#fffdf8"; ctx.lineWidth = 1.4 / z; ctx.beginPath(); ctx.rect(x - q, y - q, q * 2, q * 2); ctx.fill(); ctx.stroke(); } } ctx.globalAlpha = 1;
 }
 function flowerVec(ctx, f, P, sc, glowP = 0, wire = 0, wireA = 0) {
   const pa = (q) => toPath(ctl(q, true), true);
