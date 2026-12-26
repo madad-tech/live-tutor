@@ -210,7 +210,7 @@ function memory([cmd, key, ...a]) {
     case "ZCARD": return get()?.size ?? 0;
     case "ZREVRANGE": { const all = [...(get() ?? new Map())].sort((x, y) => y[1] - x[1]); const z = all.slice(+a[0], +a[1] < 0 ? all.length + +a[1] + 1 : +a[1] + 1); return a[2] ? z.flatMap(([m, s]) => [m, String(s)]) : z.map(([m]) => m); }
     case "ZREMRANGEBYSCORE": { const z = get(); if (z) for (const [m, s] of z) if (s >= +a[0] && s <= +a[1]) z.delete(m); return 0; }
-    case "SADD": { const s = get(() => new Set()); s.add(a[0]); return 1; }
+    case "SADD": { const s = get(() => new Set()); if (s.has(String(a[0]))) return 0; s.add(String(a[0])); return 1; }
     case "SCARD": return (get() ?? new Set()).size;
     case "EXPIRE": return 1;
     case "GET": { const v = get(); return v == null ? null : String(v); }

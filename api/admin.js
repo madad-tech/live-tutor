@@ -9,12 +9,14 @@
 //   GET ?view=costs&days=N     the daily costs of the last N days (up to 400), by category and model
 //   POST {fillModels: true}    finds the AI models of days from before they were recorded
 //   POST {settings: {...}}     save those choices
+//   GET ?view=usage&days=N     visitors, people, questions of the last N days (up to 400); see _stats.js
 //   GET ?view=soon             coming soon: on or off, its text, the testers, how many emails by source
 //   GET ?view=waitlist         the email list as a CSV file
 //   POST {soon: {on, text}} | {tester: {add | remove: email}} | {forget: email}   (each answers like ?view=soon)
 import { adminOk, storeKind, days, sessions, sessionSteps, validSession, redis, voiceInfo, voiceProblems, LISTEN, listenCost, listenProblems, micSeconds, fillModels } from "./_lib.js";
 import { sessionUid, getUser } from "./_auth.js";
 import { getSettings, saveSettings, cleanEmail, VOICE_NAMES, adminEmails, isAdminUser, listenReady, engineKey } from "./_settings.js";
+import { usage } from "./_stats.js";
 import { MODELS, EFFORTS, SYSTEM } from "./chat.js";
 import { waitlist, waitlistCsv, removeFromWaitlist } from "./_waitlist.js";
 
@@ -27,7 +29,7 @@ async function users(limit = 500) {
     const flat = res[2 * i], h = {};
     for (let j = 0; j + 1 < (flat?.length ?? 0); j += 2) h[flat[j]] = flat[j + 1];
     if (!h.id) continue;
-    out.push({ id: h.id, email: h.email ?? "", name: h.name ?? "", plan: h.plan || "free", created: +h.created || 0, last: +h.last || 0, conversations: +res[2 * i + 1] || 0, billingStatus: h.billingStatus || "" });
+    out.push({ id: h.id, email: h.email ?? "", name: h.name ?? "", plan: h.plan || "free", created: +h.created || 0, last: +h.last || 0, conversations: +res[2 * i + 1] || 0, admin: isAdminUser(h), asked: +h.asked || 0, daysActive: +h.daysActive || 0, billingStatus: h.billingStatus || "" });
   }
   return out.sort((a, b) => b.created - a.created).slice(0, limit);
 }
@@ -102,6 +104,7 @@ export async function GET(request) {
       return json({ steps, title: h.title ?? "", voice: +h.voice || 0, mic: micList(micSeconds(h)), owner: owner && { id: owner.id, email: owner.email ?? "", name: owner.name ?? "" } });
     }
     if (view === "costs") return json({ days: await days(Math.min(400, Math.max(1, Math.floor(+url.searchParams.get("days")) || 30))) });
+    if (view === "usage") return json(await usage(Math.min(400, Math.max(1, Math.floor(+url.searchParams.get("days")) || 30))));
     if (view === "users") return json({ users: await users() });
     if (view === "sessions") return json({ sessions: await withOwners(await sessions(200, url.searchParams.get("uid") || null)) });
     if (view === "soon") return json(await soonView());

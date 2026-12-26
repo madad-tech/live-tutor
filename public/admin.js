@@ -44,7 +44,7 @@ $("logout").addEventListener("click", async () => {
   await fetch("/api/logout", { method: "POST" }).catch(() => {});
   location.reload();
 });
-$("refresh").addEventListener("click", () => { soonLoaded = false; load(); });
+$("refresh").addEventListener("click", () => { soonLoaded = false; useAt = 0; load(); });
 
 async function load() {
   let data;
@@ -70,6 +70,7 @@ async function load() {
   if ($("usersBox").open) loadUsers();
   if (!settingsLoaded) loadSettings();
   if (!soonLoaded) loadSoon();
+  if (Date.now() - useAt > 60_000) showUsage(true);
 }
 
 // ---------- coming soon: the switch, the testers, the email list ----------
@@ -227,8 +228,8 @@ async function loadUsers() {
   const list = data.users ?? [];
   $("usersCount").textContent = `${list.length} accounts`;
   $("users").innerHTML = list.length
-    ? `<tr><th>Email</th><th>Name</th><th class="num">Conversations</th><th>Created</th><th>Last sign-in</th></tr>` +
-      list.map((u) => `<tr data-uid="${esc(u.id)}" data-email="${esc(u.email)}"><td>${esc(u.email)}</td><td>${esc(u.name)}</td><td class="num">${u.conversations}</td><td>${u.created ? time(u.created) : "—"}</td><td>${u.last ? time(u.last) : "—"}</td></tr>`).join("")
+    ? `<tr><th>Email</th><th>Name</th><th class="num">Conversations</th><th class="num">Questions</th><th class="num">Days used</th><th>Created</th><th>Last sign-in</th></tr>` +
+      list.map((u) => `<tr data-uid="${esc(u.id)}" data-email="${esc(u.email)}"><td>${esc(u.email)}</td><td>${esc(u.name)}</td><td class="num">${u.conversations}</td><td class="num">${u.admin ? "admin" : u.asked}</td><td class="num">${u.admin ? "—" : u.daysActive}</td><td>${u.created ? time(u.created) : "—"}</td><td>${u.last ? time(u.last) : "—"}</td></tr>`).join("")
     : `<tr><td class="muted">No accounts yet.</td></tr>`;
   $("users").querySelectorAll("tr[data-uid]").forEach((tr) => tr.addEventListener("click", () => showUser({ id: tr.dataset.uid, email: tr.dataset.email })));
 }
@@ -289,10 +290,10 @@ function gotDays(days) {
   }
 }
 // The chosen dates, first and last included.
-function chosen() {
+function chosen(p = pick) {
   const today = isoDay(Date.now());
-  if (pick.range === "custom" && pick.from && pick.to) return pick.from <= pick.to ? [pick.from, pick.to] : [pick.to, pick.from];
-  return [isoDay(Date.now() - ((+pick.range || 30) - 1) * DAY_MS), today];
+  if (p.range === "custom" && p.from && p.to) return p.from <= p.to ? [p.from, p.to] : [p.to, p.from];
+  return [isoDay(Date.now() - ((+p.range || 30) - 1) * DAY_MS), today];
 }
 async function showCosts() {
   localStorage.setItem("lt-admin-costs", JSON.stringify(pick));
@@ -340,17 +341,19 @@ function drawCosts() {
   $("costTitle").textContent = weekly ? "Cost per week" : "Cost per day";
   $("costTotal").textContent = `${usd(total(all))} in total, ${from === to ? nice(from) : `${nice(from)} to ${nice(to)}`} (UTC days)`;
   $("costLegend").innerHTML = series.map((n) => `<span><i style="background:${hue(n)}"></i>${esc(n)} <b>${usd(all.by.get(n))}</b></span>`).join("") || `<span>Nothing was spent on these dates.</span>`;
-  drawBars(bars, series, total, nice, width);
+  drawBars($("chart"), bars, series, total, nice, width);
   $("dayTable").innerHTML =
     `<tr><th>Day</th>${series.map((n) => `<th class="num">${esc(n)}</th>`).join("")}<th class="num">Total</th><th class="num">Conversations</th><th class="num">Requests</th><th class="num">Tokens</th><th class="num">Errors</th></tr>` +
     [...days].reverse().map((d) => { const x = { by: new Map(), sessions: 0, steps: 0 }; add(x, d); return `<tr><td>${d.day}</td>${series.map((n) => `<td class="num">${usd(x.by.get(n) ?? 0)}</td>`).join("")}<td class="num">${usd(total(x))}</td><td class="num">${d.sessions}</td><td class="num">${d.steps}</td><td class="num">${tok(d.tokens)}</td><td class="num">${d.errors}</td></tr>`; }).join("");
 }
-// Stacked bars, hover (or Tab) for the numbers.
-function drawBars(bars, series, total, nice, W) {
+// Stacked bars, hover (or Tab) for the numbers. The costs' graph, and with "opts" the visitors' one.
+const COST_BARS = { colour: hue, fmt: usd, max: (v) => niceMax(Math.max(0.001, v)), label: "Cost over time, in US dollars", foot: (b, sum) => `<div><b>${usd(sum)}</b> total</div><div>${b.sessions} conversations · ${b.steps} requests</div>` };
+function drawBars(el, bars, series, total, nice, W, opts = COST_BARS) {
+  const { colour, fmt } = opts;
   const H = 240, L = 54, R = 8, T = 10, B = 26;
-  const max = niceMax(Math.max(0.001, ...bars.map(total))), y = (v) => T + (H - T - B) * (1 - v / max);
+  const max = opts.max(Math.max(0, ...bars.map(total))), y = (v) => T + (H - T - B) * (1 - v / max);
   const slot = (W - L - R) / bars.length, bw = Math.max(2, Math.min(28, slot * 0.65)), every = Math.ceil(bars.length / Math.max(1, Math.floor((W - L) / 70)));
-  let svg = [0, max / 2, max].map((v) => `<line class="grid" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text class="axis" x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${usd(v)}</text>`).join("");
+  let svg = [0, max / 2, max].map((v) => `<line class="grid" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text class="axis" x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${fmt(v)}</text>`).join("");
   bars.forEach((b, i) => {
     const x = L + i * slot + (slot - bw) / 2, parts = series.filter((n) => b.by.get(n) > 0);
     let sum = 0;
@@ -358,20 +361,19 @@ function drawBars(bars, series, total, nice, W) {
       const y0 = y(sum) - (k ? 2 : 0), y1 = y((sum += b.by.get(n))), h = y0 - y1; // a 2px gap between the parts
       if (h <= 0.5) return;
       const r = k === parts.length - 1 ? Math.min(4, h, bw / 2) : 0;
-      svg += `<path fill="${hue(n)}" d="M${x} ${y0} V${y1 + r} Q${x} ${y1} ${x + r} ${y1} H${x + bw - r} Q${x + bw} ${y1} ${x + bw} ${y1 + r} V${y0} Z"/>`;
+      svg += `<path fill="${colour(n)}" d="M${x} ${y0} V${y1 + r} Q${x} ${y1} ${x + r} ${y1} H${x + bw - r} Q${x + bw} ${y1} ${x + bw} ${y1 + r} V${y0} Z"/>`;
     });
     if ((bars.length - 1 - i) % every === 0) svg += `<text class="axis" x="${Math.min(x + bw / 2, W - 22)}" y="${H - 8}" text-anchor="middle">${nice(b.first).split(",")[0]}</text>`;
     svg += `<rect class="hit" tabindex="0" data-i="${i}" x="${L + i * slot}" y="${T}" width="${slot}" height="${H - T - B}"/>`;
   });
-  const el = $("chart"), tip = $("tip");
+  const tip = $("tip");
   tip.hidden = true;
-  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Cost over time, in US dollars">${svg}</svg>`;
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${opts.label}">${svg}</svg>`;
   el.querySelectorAll(".hit").forEach((r) => {
     const b = bars[+r.dataset.i];
     const show = (cx, cy) => {
       tip.innerHTML = `<div>${nice(b.first)}${b.last !== b.first ? " to " + nice(b.last) : ""}</div>` +
-        [...series].reverse().filter((n) => b.by.get(n) > 0).map((n) => `<div><i style="background:${hue(n)}"></i><b>${usd(b.by.get(n))}</b> ${esc(n)}</div>`).join("") +
-        `<div><b>${usd(total(b))}</b> total</div><div>${b.sessions} conversations · ${b.steps} requests</div>`;
+        [...series].reverse().filter((n) => b.by.get(n) > 0).map((n) => `<div><i style="background:${colour(n)}"></i><b>${fmt(b.by.get(n))}</b> ${esc(n)}</div>`).join("") + opts.foot(b, total(b));
       tip.hidden = false;
       tip.style.left = Math.max(4, Math.min(innerWidth - tip.offsetWidth - 8, cx + 12)) + "px";
       tip.style.top = Math.min(innerHeight - tip.offsetHeight - 8, cy + 12) + "px";
@@ -393,7 +395,89 @@ $("costRange").addEventListener("click", (e) => {
 });
 $("costBy").addEventListener("click", (e) => { if (e.target.value) { pick.by = e.target.value; showCosts(); } });
 for (const [id, k] of [["costFrom", "from"], ["costTo", "to"]]) $(id).addEventListener("change", (e) => { if (e.target.value && e.target.checkValidity()) { pick[k] = e.target.value; showCosts(); } });
-addEventListener("resize", () => drawCosts());
+addEventListener("resize", () => { drawCosts(); drawUsage(); });
+
+// ---------- visitors and usage: any dates, one number at a time in the graph ----------
+let useAt = 0, useData = null, useN = 0; // when it was loaded, the answer, for how many days
+const look = { range: "30", by: "visitors", from: "", to: "", ...(() => { try { return JSON.parse(localStorage.getItem("lt-admin-usage")) || {}; } catch { return {}; } })() };
+const SOURCES = { instagram: "Instagram", tiktok: "TikTok", youtube: "YouTube", facebook: "Facebook", google: "Google", direct: "Direct or not known", other: "Other sites" };
+const count = (n) => Math.round(n).toLocaleString("en-US"), few = (n) => (n >= 10 || Number.isInteger(n) ? count(n) : n.toFixed(1));
+const sumOf = (o) => Object.values(o).reduce((s, v) => s + v, 0);
+// Each number: its name, and its parts on one day.
+const USES = {
+  visitors: { name: "Visitors", parts: Object.values(SOURCES), of: (d) => Object.fromEntries(Object.entries(d.sources).map(([s, n]) => [SOURCES[s] ?? SOURCES.other, n])) },
+  people: { name: "People who asked", parts: ["First day", "Came back", "Without an account"], of: (d) => ({ "First day": d.asked.new ?? 0, "Came back": d.asked.back ?? 0, "Without an account": d.asked.guest ?? 0 }) },
+  questions: { name: "Questions", parts: ["With an account", "Without an account"], of: (d) => ({ "With an account": d.questions - d.questionsGuest, "Without an account": d.questionsGuest }) },
+  conversations: { name: "Conversations", parts: ["Conversations"], of: (d) => ({ Conversations: d.conversations }) },
+  signups: { name: "New accounts", parts: ["New accounts"], of: (d) => ({ "New accounts": d.signups }) },
+  emails: { name: "Emails left", parts: ["Emails left"], of: (d) => ({ "Emails left": d.emails }) },
+};
+const daysTo = (from) => Math.min(400, Math.round((Date.parse(isoDay(Date.now())) - Date.parse(from)) / DAY_MS) + 1);
+async function showUsage(again = false) {
+  if (!USES[look.by]) look.by = "visitors";
+  localStorage.setItem("lt-admin-usage", JSON.stringify(look));
+  document.querySelectorAll("#useRange button").forEach((b) => b.setAttribute("aria-pressed", b.value === look.range));
+  $("useCustom").hidden = look.range !== "custom";
+  const [from, to] = chosen(look), n = Math.max(30, daysTo(from), useN);
+  $("useFrom").value = from; $("useTo").value = to;
+  $("useFrom").max = $("useTo").max = isoDay(Date.now());
+  $("useFrom").min = $("useTo").min = isoDay(Date.now() - 399 * DAY_MS);
+  if (again || !useData || n > useN) {
+    useAt = Date.now();
+    $("useChart").classList.toggle("loading", !again);
+    try { const d = await get("?view=usage&days=" + n); useData = d; useN = n; } catch (e) { $("useTotal").textContent = "Could not load the numbers: " + e.message; return; } finally { $("useChart").classList.remove("loading"); }
+  }
+  drawUsage();
+}
+function drawUsage() {
+  const W = $("useChart").clientWidth;
+  if (!useData || !W) return;
+  const [from, to] = chosen(look), days = useData.days.filter((d) => d.day >= from && d.day <= to), use = USES[look.by];
+  const sum = (f) => days.reduce((s, d) => s + f(d), 0), per = (x) => `${few(x / Math.max(1, days.length))} a day`;
+  const all = { visitors: sum((d) => d.visitors), people: sum((d) => sumOf(d.asked)), questions: sum((d) => d.questions), conversations: sum((d) => d.conversations), signups: sum((d) => d.signups), emails: sum((d) => d.emails) };
+  const under = { visitors: `${per(all.visitors)} · ${count(sum((d) => d.views))} pages opened`, people: `${per(all.people)} · ${count(sum((d) => d.asked.back ?? 0))} came back`, questions: all.people ? `${few(all.questions / all.people)} per person a day` : "—", conversations: per(all.conversations), signups: per(all.signups), emails: per(all.emails) };
+  // The buttons stay the same elements, so the keyboard focus isn't lost at each refresh.
+  if (!$("useNums").children.length) $("useNums").innerHTML = Object.entries(USES).map(([k, u]) => `<button type="button" value="${k}"><span class="label">${u.name}</span><span class="value"></span><span class="sub"></span></button>`).join("");
+  for (const b of $("useNums").children) { b.setAttribute("aria-pressed", b.value === look.by); b.querySelector(".value").textContent = count(all[b.value]); b.querySelector(".sub").textContent = under[b.value]; }
+
+  const weekly = days.length > 92, bars = [], by = new Map();
+  for (const d of days) {
+    const key = weekly ? isoDay(Date.parse(d.day) - ((new Date(d.day).getUTCDay() + 6) % 7) * DAY_MS) : d.day;
+    if (bars.at(-1)?.key !== key) bars.push({ key, first: d.day, by: new Map() });
+    const b = bars.at(-1);
+    b.last = d.day;
+    for (const [n, v] of Object.entries(use.of(d))) if (v) for (const m of [b.by, by]) m.set(n, (m.get(n) ?? 0) + v);
+  }
+  const nice = (day) => new Date(day).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC", ...(from.slice(0, 4) !== to.slice(0, 4) ? { year: "numeric" } : {}) });
+  const colour = (n) => (n === SOURCES.other ? GREY : HUES[use.parts.indexOf(n)]), series = use.parts.filter((n) => by.get(n)), total = (b) => [...b.by.values()].reduce((s, v) => s + v, 0);
+  $("useTotal").textContent = `${use.name.toLowerCase()} per ${weekly ? "week" : "day"}, ${from === to ? nice(from) : `${nice(from)} to ${nice(to)}`} (UTC days)`;
+  $("useLegend").innerHTML = !series.length ? "<span>Nothing on these dates yet.</span>" : use.parts.length === 1 ? "" : series.map((n) => `<span><i style="background:${colour(n)}"></i>${esc(n)} <b>${count(by.get(n))}</b></span>`).join("");
+  $("tip").hidden = true;
+  drawBars($("useChart"), bars, series, total, nice, W, { colour, fmt: count, label: `${use.name} over time`, foot: (b, s) => (use.parts.length > 1 ? `<div><b>${count(s)}</b> total</div>` : s ? "" : "<div>0</div>"),
+    max: (v) => { let m = 2; while (m < v) m = String(m)[0] === "4" ? m * 2.5 : m * 2; return m; } }); // 2, 4, 10, 20, 40, 100: half of it is a whole number
+
+  // The path of the people first known on these dates.
+  const path = { known: 0, account: 0, asked: 0, back: 0 };
+  for (const d of days) for (const k in path) path[k] += d.path[k];
+  $("usePath").innerHTML = `<h3>The path <span class="muted">of the people who first left an email or made an account on these dates, up to now</span></h3>` +
+    [["known", "Left an email or made an account"], ["account", "Made an account"], ["asked", "Asked a question"], ["back", "Asked again on another day"]].map(([k, name]) =>
+      `<div class="step"><span>${name}</span><div class="track"><i style="width:${path.known ? (path[k] / path.known) * 100 : 0}%"></i></div><b>${count(path[k])}</b><span class="muted">${path.known ? Math.round((path[k] / path.known) * 100) + "%" : ""}</span></div>`).join("");
+  const lands = {};
+  for (const d of days) for (const [c, v] of Object.entries(d.countries)) lands[c] = (lands[c] ?? 0) + v;
+  const names = new Intl.DisplayNames("en", { type: "region" }), top = Object.entries(lands).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([c, v]) => { let n = c; try { n = names.of(c); } catch {} return `${n} ${count(v)}`; });
+  $("useNote").textContent = (top.length ? `Visitors by country: ${top.join(", ")}. ` : "") + (useData.problem ? useData.problem + " " : "") +
+    `Visitors are counted since ${useData.since ? new Date(useData.since).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "today"}, without cookies. The totals add up the days: someone who comes on two days, or on a phone and a computer, counts twice. Admins (you) are not counted when signed in.`;
+  $("useTable").innerHTML = `<tr><th>Day</th>${["Visitors", "Pages opened", "People who asked", "Came back", "Questions", "Conversations", "New accounts", "Emails left"].map((h) => `<th class="num">${h}</th>`).join("")}</tr>` +
+    [...days].reverse().map((d) => `<tr><td>${d.day}</td>${[d.visitors, d.views, sumOf(d.asked), d.asked.back ?? 0, d.questions, d.conversations, d.signups, d.emails].map((v) => `<td class="num">${count(v)}</td>`).join("")}</tr>`).join("");
+}
+$("useRange").addEventListener("click", (e) => {
+  if (!e.target.value) return;
+  if (e.target.value === "custom") [look.from, look.to] = chosen(look);
+  look.range = e.target.value;
+  showUsage();
+});
+$("useNums").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { look.by = b.value; showUsage(); } });
+for (const [id, k] of [["useFrom", "from"], ["useTo", "to"]]) $(id).addEventListener("change", (e) => { if (e.target.value && e.target.checkValidity()) { look[k] = e.target.value; showUsage(); } });
 
 function renderSessions(list) {
   const t = $("sessions");

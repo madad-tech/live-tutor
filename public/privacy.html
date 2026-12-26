@@ -45,13 +45,14 @@
 <table>
   <tr><th>Data</th><th>Where it comes from</th><th>Why</th><th>How long</th></tr>
   <tr><td>Google account details: email address, name, profile picture, Google account ID</td><td>Google, when you sign in</td><td>To create and secure your account and show who is signed in</td><td>Until you delete your account</td></tr>
-  <tr><td>Account data: the date you joined and last signed in, and your usage (cost of each request)</td><td>Our service</td><td>To run the free allowance and prevent abuse</td><td>Until you delete your account</td></tr>
+  <tr><td>Account data: the date you joined and last signed in, and your usage (cost of each request, how many questions you asked, on how many days and the last day)</td><td>Our service</td><td>To run the free allowance and prevent abuse</td><td>Until you delete your account</td></tr>
   <tr><td>Lessons: your messages, the tutor's answers, the pages it drew and what you did on them (moves, answers)</td><td>You and the tutor</td><td>To save your lessons so you can come back to them</td><td>Until you delete them or your account</td></tr>
   <tr><td>Short notes about you for the next lesson: first name if you give it, level, language, goals, topics, recurring mistakes, preferences</td><td>Written by the AI from your lessons</td><td>So the tutor can pick up where you left off</td><td>Until you press “Forget” in My lessons or delete your account</td></tr>
   <tr><td>Conversation records: each request to the tutor, its answer, tool steps, timing, cost, and the country your request came from</td><td>Our service, also for visitors without an account</td><td>To fix errors, measure cost and speed, prevent abuse, and improve the tutor</td><td>30 days, then deleted automatically</td></tr>
   <tr><td>IP address of visitors who try Bayna without an account</td><td>Your browser</td><td>To limit the number of free trials a day</td><td>Up to 2 days</td></tr>
   <tr><td>Email list for the opening: your email address, the date, and where you came from (Instagram, TikTok, YouTube, Facebook, or signing in)</td><td>You, in “Get told when it opens” or by signing in before Bayna is open to you; the link you followed</td><td>Only to tell you when Bayna opens, and to count which site people come from</td><td>Until we have told you, or until you ask us to delete it</td></tr>
   <tr><td>IP address of visitors who send their email for the list</td><td>Your browser</td><td>To limit how many times one visitor can send the form</td><td>Up to 1 hour</td></tr>
+  <tr><td>Visit counts: how many people open Bayna each day, from which site and country. To count a person once a day, your IP address and browser name are turned into a code with a random key; the address itself is not stored, and the code cannot follow you to the next day</td><td>Your browser; the link you followed</td><td>To know how many people use Bayna and where they hear about it</td><td>The codes and the key up to 2 days; the daily totals, which name nobody, 400 days</td></tr>
   <tr><td>Technical logs: IP address, browser, errors</td><td>Your browser, our hosting provider</td><td>Security and keeping the service running</td><td>For the limited time our hosting provider keeps them</td></tr>
 </table>
 <p id="email-list"><b>Email list for the opening.</b> Before Bayna opens you can leave your email address to be told when it does. We use the list for that one message and nothing else: no newsletter, no advertising, and we never sell or share it. To have your email deleted, write to <a href="mailto:getbayna.app@gmail.com?subject=Delete%20my%20email">getbayna.app@gmail.com</a> from that address.</p>
@@ -88,7 +89,7 @@
 <p>Bayna is for people aged 13 and over. Children under 13 may use it only through a parent's or guardian's account and with their supervision. We do not knowingly create accounts for children under 13. If you believe a child under 13 has given us personal data without a parent's consent, contact us at <a href="mailto:getbayna.app@gmail.com">getbayna.app@gmail.com</a> and we will delete it.</p>
 
 <h2>Cookies and local storage</h2>
-<p>We use two cookies, both strictly necessary: <code>lt_s</code> keeps you signed in for up to 30 days, and <code>lt_g</code> runs the free trial for visitors without an account. The app also keeps your settings (voice, speed) and recent lessons in your browser's local storage, which never leaves your device unless you save a lesson to your account. When you sign in, Google's sign-in button may set its own cookies on Google's domain, under Google's policy. We use no advertising or analytics cookies.</p>
+<p>We use two cookies, both strictly necessary: <code>lt_s</code> keeps you signed in for up to 30 days, and <code>lt_g</code> runs the free trial for visitors without an account. The app also keeps your settings (voice, speed) and recent lessons in your browser's local storage, which never leaves your device unless you save a lesson to your account. When you sign in, Google's sign-in button may set its own cookies on Google's domain, under Google's policy. We use no advertising or analytics cookies: visits are counted without any.</p>
 
 <h2>Security</h2>
 <p>Connections are encrypted (HTTPS), the session cookie is signed and not readable by scripts, the AI's pages run in a sandbox with no network access, and access to stored data is limited to the people who run the service. No system is perfectly secure; if a breach affects you, we will tell you as the law requires.</p>
@@ -110,5 +111,6 @@
   </footer>
 </div>
 <script src="/assets/site.js" defer></script>
+<script src="/assets/visit.js" defer></script>
 </body>
 </html>

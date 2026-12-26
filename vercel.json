@@ -26,7 +26,7 @@
       "destination": "/api/router?route=page&page=app"
     },
     {
-      "source": "/api/:route(login|logout|me|plans|checkout|portal|account|lessons|memory|guest|config|review|open|listen|waitlist)",
+      "source": "/api/:route(login|logout|me|plans|checkout|portal|account|lessons|memory|guest|config|review|open|listen|waitlist|visit)",
       "destination": "/api/router?route=:route"
     }
   ],

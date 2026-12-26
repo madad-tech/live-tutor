@@ -8,6 +8,7 @@ import { requireUserOrGuest } from "./_auth.js";
 import { allowance, canStart, canContinue, charge, rateLimit, tooMany, limitMessage, countRound, publicUsage } from "./_usage.js";
 import { PAYMENTS } from "./_plans.js";
 import { getSettings, isAdminUser } from "./_settings.js";
+import { recordQuestion } from "./_stats.js";
 
 // The AI providers (all OpenAI-compatible). The key of each comes from its env var.
 const PROVIDERS = {
@@ -496,6 +497,7 @@ export async function POST(request) {
   }
   // A guest's question counts once it is let through (not the automatic reactions to the board).
   if (fresh && user.guest && !isAutoTurn(messages.at(-1))) await countRound(user);
+  if (fresh && !isAutoTurn(messages.at(-1))) recordQuestion(request, user, session).catch((e) => console.error("stats:", e.message)); // no waiting for it
   // The app shows "N credits left" from this (before this request's cost).
   headers["x-left-pct"] = String(use.percentLeft ?? "");
 
