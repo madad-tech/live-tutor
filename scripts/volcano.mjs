@@ -1,4 +1,4 @@
-// Builds the volcano drawing of pages/coming-soon.html and the share image: node scripts/volcano.mjs > volcano.svg
+// Builds the volcano drawing of pages/coming-soon.html (scripts/coming-soon.mjs puts it in)
 let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 const n = (v) => +v.toFixed(1);
 const wave = (a, f, p) => (x) => a * Math.sin(x * f + p) + a * .5 * Math.sin(x * f * 2.3 + p * 1.7);

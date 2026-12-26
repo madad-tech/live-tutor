@@ -1,4 +1,4 @@
-// Builds the drawing of pages/coming-soon.html and the share image: node scripts/shapes.mjs > shapes.svg
+// Builds the drawing of pages/coming-soon.html (scripts/coming-soon.mjs puts it in) and the share image
 // Abstract on purpose (owner, 2026-12-26: general and inspirational, nothing that looks like a lesson): one bright
 // point, and a fan of lines that open out from it, each to its own simple shape. No flowers or rainbows: they look childish.
 // The middle (440..1160) is what a phone shows; the rest fills wide screens.
