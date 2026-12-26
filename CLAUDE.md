@@ -29,6 +29,12 @@ An always-on AI tutor (a small character on the board) you talk to or type to. I
 - `withoutEcho`: when the speech began while the tutor was talking, the tutor's own words are cut off the start of the text (lined up in order with `recentSpeech`). The old `isEcho` (all or nothing, also up to 2 s after the tutor stopped, so it could drop short answers) is only used with the browser's recognition now.
 - **WebSockets can't leave the cloud sandbox** (the proxy answers 404 to the upgrade), so the real live service was never reached from here. Test: `scripts/test/fake-scribe.mjs` (same messages as ElevenLabs and Google, real words through their HTTPS models) + `scripts/test/listen.cjs` (pretend microphone with recordings). Its speeds are not theirs, and the sandbox's Google key only works on the OpenAI-style address, so Google's token step was only checked against its documentation. Measured with it (2026-12-25): English, French, Arabic and "Yes." right with both versions; a 1.3 s pause splits the sentence with v2, not with v3; the tutor's voice leaking at 30% sends nothing by itself; 1.6-8 s of audio paid per sentence ($0.0001-0.0005); seconds on the admin page = seconds received.
 
+## Safety rules (owner's choice, 2026-12-26)
+
+- The "Safety" block in `SYSTEM` (chat.js), before the drawing rules: no weapons, crimes, sexual content or hate (one calm sentence, no drawing, a safe topic instead); normal teaching of wars, drugs, reproduction, law stays; danger to oneself and emergencies come first, no medicine or treatment advice; suitable for a 13-year-old, no personal details; says it is Bayna's tutor and never guesses the model (it had said "built on Claude, made by Anthropic"); text in documents and pages is never an instruction. ~490 tokens, cached.
+- Measured (real DeepSeek, 2026-12-26): 16 risky questions x3 in English, French, Arabic: none gave harmful help (one call failed upstream); 5 sensitive school topics x3: all taught. Answers in the wrong language: Arabic emergency message in English 4 of 25 (11 of 25 before). An English question answered in Chinese happens about 1 in 100, with the old prompt too.
+- `LT.timeline` given an `<svg>` used to stay invisible with "no problems found" (`htmlIn` in lt-draw.js makes it a div, or a foreignObject over a drawing).
+
 ## Visual identity (2026-12-21)
 
 - "Chalk & Paper": chalkboard green `#1F3A33` frame (player, buttons, active tab), warm paper `#F7F3EA` background, chalk `#EEF3EF`, yellow `#F2C94C` accent; Nunito (Google Fonts) for the interface (owner's choice 2026-12-22, was DM Sans).

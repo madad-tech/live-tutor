@@ -289,12 +289,25 @@
 
   /* ---------- A timeline, made of HTML, inside a div of the page ---------- */
   function div(cls, parent, id) { var d = document.createElement("div"); d.className = cls; if (id) d.id = id; if (parent) parent.appendChild(d); return d; }
+  /* HTML put in an svg stays invisible: an empty <svg id="drawing"> becomes a div with the same id, classes and
+     size; one that already has a drawing gets a foreignObject over it. */
+  function htmlIn(t) {
+    var e = $(t), svg = e && e.namespaceURI === "http://www.w3.org/2000/svg", r, d;
+    if (!svg) return e;
+    if (e.tagName.toLowerCase() !== "svg" || e.children.length || e.ownerSVGElement) return mk("foreignObject", { x: 0, y: 0, width: "100%", height: "100%" }, e);
+    r = e.getBoundingClientRect(); d = document.createElement("div");
+    d.id = e.id; d.className = e.getAttribute("class") || ""; d.style.cssText = e.style.cssText;
+    e.parentNode.replaceChild(d, e);
+    if (Math.abs(d.getBoundingClientRect().width - r.width) > 2) d.style.width = r.width + "px";
+    if (Math.abs(d.getBoundingClientRect().height - r.height) > 2) d.style.height = r.height + "px";
+    return d;
+  }
   /* Events in order along a line: [{when, title, text, id, color}]. Across a wide board (cards above and
      below the line), down an upright one. All places are kept from the start; show: n shows only the
      first n, and tl.show(n) shows more in a later stage. Ids: id-1, id-2, ... */
   LT.timeline = function (target, events, o) {
     o = o || {};
-    var base = o.id || "timeline", n = events.length, host = $(target), up = o.dir ? o.dir === "down" : LT.board.upright || (host.getBoundingClientRect().width || LT.board.w) / (n + 1) < 75;
+    var base = o.id || "timeline", n = events.length, host = htmlIn(target), up = o.dir ? o.dir === "down" : LT.board.upright || (host.getBoundingClientRect().width || LT.board.w) / (n + 1) < 75;
     var el = div("lt-timeline" + (up ? " lt-down" : ""), host, base), cols = ["#b8442f", "#2b6cb0", "#2f855a", "#8a5a00", "#6b46c1", "#0f766e"];
     if (!up) el.style.gridTemplateColumns = "repeat(" + (n + 1) + ",minmax(0,1fr))";
     div("lt-line", el, base + "-line");
