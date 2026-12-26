@@ -31,18 +31,18 @@ cd .. && node render.cjs follow-the-gold && python3 follow-the-gold/sound.py && 
 - **No hard changes**: something always stays on screen and becomes the next thing (bee, whirl, seeds, flower, seed, sun, Earth, flower, violet flower, real flower, blossom, apple, tree, city windows, cells, real cells, hive on the map, middle cell, brackets). The violet flower and the real one share one camera (`rig`, `shot7` in `3-see.js`); the real flower in `lib/bee.js` has the drawn one's petals, seeds, stem and leaves (`window.SUNFLOWER`).
 - `air.py` solves the Navier-Stokes equations in two dimensions around a flapping wing section (Reynolds number 420), shown about 150 times slower than a bee. It is a slice of the air, not a full three-dimensional bee.
 
-**Real shots.** Three scenes stand in for real footage: `01-fly`, `07-land` and `10b-dance`. Our words, marks and transitions are laid on top, so the video needs none of them:
+**Real shots.** Three scenes are for real footage: `10b-dance` has its real shot, `01-fly` and `07-land` still have a stand-in. Our words, marks and transitions are laid on top, so the video needs none of them:
 
 ```bash
 node render.cjs follow-the-gold --over         # out/over/<scene>.mov for the three, our layer alone
 node render.cjs follow-the-gold --keyframes    # first and last picture of each scene, without words
-# save the real videos as follow-the-gold/ai/01-fly.mp4, ai/07-land.mp4 and ai/10b-dance.mp4, then
+# save the real videos as follow-the-gold/ai/01-fly.mp4 and ai/07-land.mp4 (ai/10b-dance.mp4 is there), then
 ./build.sh follow-the-gold
 ```
 
 - **01-fly** (4.5 s, must END on our last picture: the drawn bee takes the real one's place): *Real macro nature footage in slow motion, a summer meadow out of focus in warm morning light. One honey bee flies in from the left and hovers right of the centre, side view, facing right, wings beating, pollen in the air. Shallow depth of field. No people, no text.*
 - **07-land** (4 s, must START on our first picture without words, `out/keyframes/07-land-first.jpg`, and keep the camera almost still: the violet flower turns into the real one where it stands, so both must match): *Real macro footage of one large yellow sunflower facing the camera, right of the centre, on a green stem with two leaves, a sunny meadow far out of focus behind it. A honey bee flies in from the upper right, lands on the brown disc and stays there while pollen sticks to her hairs; after about two and a half seconds she takes off upwards and leaves the picture. Steady camera, soft morning light. No people, no text.*
-- **10b-dance** (4 s, seen from 0:49.5 to 0:52.5; give both our first and last picture, `out/keyframes/10b-dance-first.jpg` and `-last.jpg`, because each drawn cell turns real, and back, where it stands): *Real macro footage inside a beehive, seen straight from above, camera completely still. Honey bees stand on a honeycomb of regular hexagonal cells, some full of shining honey, some empty. In the middle one bee walks in a short straight line towards the upper right, shaking her body quickly from side to side, then circles back and does it again. The bees around her stay in place and watch. Warm, dim light, dark edges. No people, no text.*
+- **10b-dance** (4 s, seen from 0:49.5 to 0:52.5): **made**, `ai/10b-dance.mp4`. The take is `takes/10b-dance-1.mp4` (its prompt is in `takes/README.txt`); its camera was tilted, so `takes/straighten.py` turns it into a view from straight above and lays its cells on the drawn ones. The drawing follows the real shot, not the other way round: in `5-home.js`, `KINDS` says which cells are wax, honey or empty, `HER` and `BEES` where each bee is, `REALZ` how large the comb is, so each drawn cell and bee turns real, and back, where it stands. Another take needs these measured again.
 
 `node mark.cjs follow-the-gold` writes `out/follow-the-gold-marked.mp4`: the film with coloured sides wherever a real video goes (`shots` in `scenes.json`; pink = its place is ready, blue = suggested).
 

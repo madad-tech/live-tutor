@@ -10,7 +10,7 @@ const LEGS = [[[1.45, -0.5, 0.35], [1.75, -0.85, 0.75], [1.62, -1.45, 0.85], [1.
 const ANT = [[2.3, 0.28, 0.16], [2.5, 0.72, 0.3], [2.62, 0.82, 0.34], [2.98, 0.72, 0.46], [3.3, 0.42, 0.56]];
 const WING = { fore: { root: [1.12, 0.62, 0.42], len: 3.15, w: 1.1 }, hind: { root: [0.72, 0.56, 0.42], len: 2.2, w: 0.85 } };
 const wingOut = [[0, 0.04], [0.12, 0.1], [0.45, 0.17], [0.8, 0.2], [0.95, 0.1], [1, -0.12], [0.96, -0.42], [0.8, -0.68], [0.58, -0.8], [0.35, -0.7], [0.15, -0.32], [0, -0.06]]; // span, chord
-const wingPt = (k, side, s, c, phi) => { const w = WING[k], S = [-0.42, Math.sin(phi), Math.cos(phi)], l = Math.hypot(...S), ch = c * w.w, d = s * w.len / l; return [w.root[0] + S[0] * d + ch * 0.92, w.root[1] + S[1] * d - ch * 0.22 * Math.cos(phi), side * (w.root[2] + S[2] * d + ch * 0.18)]; };
+const wingPt = (k, side, s, c, phi, back = 0.42) => { const w = WING[k], S = [-back, Math.sin(phi), Math.cos(phi)], l = Math.hypot(...S), ch = c * w.w, d = s * w.len / l; return [w.root[0] + S[0] * d + ch * 0.92, w.root[1] + S[1] * d - ch * 0.22 * Math.cos(phi), side * (w.root[2] + S[2] * d + ch * 0.18)]; };
 // a yellow flower, face up along +y, about 13 across
 // window.SUNFLOWER: a sunflower instead, whose outline seen from the front is exactly the drawn one of follow-the-gold (disc 205 px = 3.33 units)
 const SFL = !!window.SUNFLOWER, cub = (a, b, c, d, s) => { const q = 1 - s; return q * q * q * a + 3 * q * q * s * b + 3 * q * s * s * c + s * s * s * d; };
@@ -27,7 +27,7 @@ function hullNodes(ps, n) {
 }
 const ellPts = (e) => { const o = []; for (let i = 1; i < 10; i++) for (let j = 0; j < 18; j++) { const a = (i / 10) * Math.PI, b = (j / 18) * TAU; o.push([e.c[0] + e.r[0] * Math.cos(a), e.c[1] + e.r[1] * Math.sin(a) * Math.cos(b), e.c[2] + e.r[2] * Math.sin(a) * Math.sin(b)]); } return o; };
 const abdRing = (v, n = 24) => { const a = abd(v); return Array.from({ length: n }, (_, j) => { const b = (j / n) * TAU; return [a.x, a.y + a.r * 0.95 * Math.cos(b), a.r * Math.sin(b)]; }); };
-function beeShape(view, t, o = {}) { // o.phi: wing angle, o.wag: swing of the abdomen
+function beeShape(view, t, o = {}) { // o.phi: wing angle, o.back: how far the wings fold back (0.42 spread, 1.6 at rest), o.wag: swing of the abdomen
   const W0 = o.wag ?? 0, P = (p) => view(p), A = (p) => view(wag(p, W0)), phi = o.phi ?? 0.9, near = P([1, 0, 1])[2] > P([1, 0, -1])[2] ? 1 : -1;
   const ab = []; for (let i = 0; i <= 14; i++) ab.push(...abdRing(i / 14).map(A));
   const mid = abd(0.5); let b0 = (near * Math.PI) / 2, bd = -1e9; for (let j = 0; j < 36; j++) { const b = (j / 36) * TAU - Math.PI, z = A([mid.x, mid.y + mid.r * Math.cos(b), mid.r * Math.sin(b)])[2]; if (z > bd) { bd = z; b0 = b; } } const top = Math.abs(b0) < 0.5;
@@ -36,7 +36,7 @@ function beeShape(view, t, o = {}) { // o.phi: wing angle, o.wag: swing of the a
   return { near, abdomen: hullNodes(ab, 14), thorax: hullNodes(ellPts(BODY.thorax).map(P), 12), top, eye2: top ? hullNodes(ellPts({ ...eyeE, c: [2.16, 0.03, -near * 0.44] }).map(P), 8) : null, head: hullNodes(ellPts(BODY.head).map(P), 10), eye: hullNodes(ellPts(eyeE).map(P), 8),
     stripes: [[0.2, 0.31], [0.42, 0.54], [0.65, 0.77], [0.87, 1]].map(([a, b]) => [...arc(a), ...arc(b).reverse()]),
     legs: [0, 1, 2].map((i) => legPts(i, near, t).map(P)), farLegs: [0, 1, 2].map((i) => legPts(i, -near, t).map(P)), ants: [1, -1].map((s) => ANT.map(([x, y, z]) => P([x, y, z * s]))),
-    wings: [["hind", -near], ["fore", -near], ["hind", near], ["fore", near]].map(([k, s]) => wingOut.map(([a, c]) => P(wingPt(k, s, a, c, phi + (k === "hind" ? -0.12 : 0))))), shine: P([2.24, 0.2, near * 0.62]), nose: P([2.5, 0, 0]) };
+    wings: [["hind", -near], ["fore", -near], ["hind", near], ["fore", near]].map(([k, s]) => wingOut.map(([a, c]) => P(wingPt(k, s, a, c, phi + (k === "hind" ? -0.12 : 0), o.back)))), shine: P([2.24, 0.2, near * 0.62]), nose: P([2.5, 0, 0]) };
 }
 
 // ---- the real one ----

@@ -5,8 +5,7 @@ Real macro wildlife documentary footage, slow motion, shot on a 100mm macro lens
 
 Not kept ($0.12 each): 07-land from our first picture, 10b-dance from our first and last pictures. They move well but keep our computer-made look, so next time those two from words only, then moved and scaled to fit.
 
-10b-dance-1.mp4 (2026-12-26, meta/muse-video-2 on OpenRouter, 720p, 4 s, $0.32, from words only; this model takes no first or last picture and always makes sound, which we drop): looks real; the dancer starts at the drawn dancer's angle. To fit the scene:
-crop=1066:600:55:119,scale=1920:1080:flags=lanczos,eq=gamma=1.38:saturation=1.12:contrast=1.06,unsharp=5:5:0.5,fps=30
+10b-dance-1.mp4 (2026-12-26, meta/muse-video-2 on OpenRouter, 720p, 4 s, $0.32, from words only; this model takes no first or last picture and always makes sound, which we drop): looks real, but the camera is tilted about 15 degrees. straighten.py makes ai/10b-dance.mp4 from it: seen from straight above, on the drawn cells.
 Prompt:
 Real nature documentary footage filmed inside a living beehive with a macro lens, looking straight down at a vertical honeycomb that fills the whole frame. The camera is locked off and does not move or zoom. The comb is real beeswax: neat rows of regular hexagonal cells, all the same size, some filled with glossy amber honey, some empty and dark, some capped with pale wax.
 
