@@ -16,7 +16,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), cap = (p, ms) => Pr
   await p.addStyleTag({ content: font(500) + font(800) + fs.readFileSync(D + "/page.css", "utf8") + fs.readFileSync(D + "/reel.css", "utf8") });
   await p.addScriptTag({ path: D + "/overlay.js" });
   await p.evaluate(() => { for (const f of document.querySelectorAll("iframe.paper")) { f.setAttribute("sandbox", ""); f.srcdoc = "<!DOCTYPE html>"; } }); await sleep(400);
-  const step = async (dt = DT) => { await Promise.all(p.frames().map((f) => cap(f.evaluate((d) => window.__step?.(d), dt).catch(() => {}), 1500))); };
+  // The board behind the shown one is always loaded again before it is shown: no need to animate it (a heavy drawing would be painted twice).
+  const boards = await Promise.all(["frameA", "frameB"].map(async (i) => (await p.$("#" + i)).contentFrame()));
+  const step = async (dt = DT) => { const show = await p.evaluate(() => ["frameA", "frameB"].map((i) => document.getElementById(i).classList.contains("show"))); await Promise.all(p.frames().filter((f) => !boards.includes(f) || show[boards.indexOf(f)]).map((f) => cap(f.evaluate((d) => window.__step?.(d), dt).catch(() => {}), 1500))); };
   for (let i = 0; i < 45; i++) { await step(); await sleep(15); }
   await p.evaluate(() => { const s = document.getElementById("voice"); if (![...s.options].some((o) => o.value === "gpt-coral")) s.append(new Option("c", "gpt-coral")); s.value = "gpt-coral"; s.dispatchEvent(new Event("change")); });
   await p.evaluate((a) => Promise.all([document.fonts.load("800 24px Reel"), document.fonts.load("500 24px Reel")]).then(() => window.__reel(a)), { q: V.q, askLen });
