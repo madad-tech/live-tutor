@@ -1,0 +1,24 @@
+// The words around the board: the question being typed, then small on top; what is being said; the last card.
+(() => {
+  const cl = (x) => Math.min(1, Math.max(0, x)), ez = (x) => 1 - Math.pow(1 - cl(x), 3), io = (x) => ((x = cl(x)), x * x * (3 - 2 * x)), back = (x) => ((x = cl(x) - 1), 1 + 2.4 * x * x * x + 1.4 * x * x);
+  let R, Q, L; const $ = (s) => R.querySelector(s);
+  window.__reel = ({ q, askLen }) => {
+    Q = q; L = askLen; R = document.createElement("div"); R.id = "reel";
+    R.innerHTML = `<div class="head"></div><div class="cap"></div><div class="q"><span></span><i></i><b style="visibility:hidden!important;font-weight:800"></b><div class="send"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#1F3A33" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg></div></div>
+    <div class="card"><svg viewBox="0 0 100 100"><path class="l" fill="#EEF3EF" d="M12.1 33.6 L40.5 23.35 L32.6 56.1 L59.5 76.65 L30.8 87.1 L6.1 65.8 Z"/><path class="r" fill="#EEF3EF" d="M40.5 23.35 L69.2 12.9 L93.9 34.2 L87.9 66.4 L59.5 76.65 L67.4 43.9 Z"/></svg><div class="n" style="top:470px;font-size:58px">Bayna</div><div class="k" style="top:548px;font-size:30px;color:#F2C94C">Keep asking.</div><div class="s" style="top:610px;font-size:22px;font-weight:500">Coming soon</div></div>`;
+    document.body.append(R); $(".head").textContent = q; const H = $(".head"); H.style.cssText += "left:50%;right:auto;width:max-content;transform:translateX(-50%)"; let s = 24; do H.style.fontSize = --s + "px"; while (H.getBoundingClientRect().width > 480 && s > 14);
+  };
+  window.__waiting = () => { const p = window.__plays.at(-1), now = __now(), live = ltTrace.filter((e) => e.ev === "board" && e.live).at(-1)?.t ?? 0; return !!p && now > (p.stop ?? p.t + (atob(p.pcm).length / 48)) + 450; };
+  window.__ov = (t, send, end) => {
+    const box = $(".q"), n = Math.ceil(cl((t + 0.12) / (L + 0.25)) * Q.length); $(".q span").textContent = Q.slice(0, n); $(".q b").textContent = Q.slice(n);
+    $(".q i").style.opacity = n < Q.length || Math.floor(t / 0.25) % 2 === 0 ? 1 : 0;
+    const go = io((t - send) / 0.55), h = box.offsetHeight, s = (0.9 + 0.1 * back((t + 0.2) / 0.45)) * (1 - 0.55 * go), y = (430 - h / 2) * (1 - go) + 70 * go; box.style.transform = `translate(${270 - 220 * s}px,${y}px) scale(${s})`; box.style.opacity = 1 - cl((go - 0.55) / 0.4);
+    $(".send").style.transform = `scale(${(n >= Q.length ? 1 : 0.86) * (1 - 0.18 * Math.sin(cl((t - send + 0.22) / 0.22) * Math.PI))})`; $(".send").style.filter = n >= Q.length ? "" : "saturate(.35) brightness(1.05)";
+    $(".head").style.opacity = cl((go - 0.6) / 0.4);
+    const pa = document.getElementById("paperArea"), k = ez((t - send - 0.1) / 0.6); pa.style.transform = `translateY(${(1 - k) * 800}px)`;
+    $(".cap").textContent = document.getElementById("subtitle").textContent || (end == null ? "" : $(".cap").textContent); const capLen = $(".cap").textContent.length; $(".cap").style.fontSize = (capLen > 95 ? 17 : capLen > 72 ? 20 : 23) + "px";
+    const c = end == null ? 0 : io((t - end) / 0.4), u = end == null ? 0 : t - end; $(".card").style.opacity = c; const m = 26 * (1 - back((u - 0.15) / 0.6));
+    $(".l").setAttribute("transform", `translate(${-m} ${m * 0.4})`); $(".r").setAttribute("transform", `translate(${m} ${-m * 0.4})`);
+    for (const [q, a] of [[".n", 0.55], [".k", 0.85], [".s", 1.15]]) { const x = ez((u - a) / 0.4); $(q).style.opacity = x; $(q).style.transform = `translateY(${(1 - x) * 16}px)`; }
+  };
+})();

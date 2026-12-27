@@ -1,0 +1,7 @@
+html,body{background:#1F3A33!important}
+body>*{visibility:hidden!important}
+#home{display:none!important}
+#boardWrap{display:block!important}
+#paperArea{visibility:visible!important;position:fixed!important;left:10px!important;top:155px!important;width:520px!important;height:693.4px!important;min-height:0!important;border-radius:22px;z-index:50;background:#F7F3EA!important}
+#paperArea *{visibility:visible}
+#paperEmpty{display:none!important}
