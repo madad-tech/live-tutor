@@ -11,6 +11,7 @@ Voices: the question = ElevenLabs v3 (`voices.mjs` -> `ask/`), Bayna = OpenAI gp
     node voice.mjs faster-i                # Bayna's voice for a take
     node play.cjs faster-i                 # -> out/faster.mp4 (several minutes)
     node play.cjs faster-i --stills 5,10   # only pictures at these seconds
+    python3 check.py faster faster-i       # finished video: size, loudness, words heard against the captions (needs out/<take>.txt = the output of play.cjs)
     python3 sync.py out/x.mp4              # sync test, with beeps in place of the voice
 
 The five chosen takes (2026-12-27) are in `takes/`: faster-i, button-f, dates-c, billion-n, mirror-b. A take needs `rec.json` and `ask.json` (the exact prompt). Voice and review answers were taken out of the recordings.

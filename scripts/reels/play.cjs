@@ -3,7 +3,11 @@ const { chromium } = require("playwright"), fs = require("fs"), { spawn, execFil
 const id = process.argv[2], name = id.split("-")[0], arg = (k, d) => (process.argv.includes("--" + k) ? process.argv[process.argv.indexOf("--" + k) + 1] : d);
 const FPS = 30, DT = 1000 / FPS, D = __dirname, V = JSON.parse(fs.readFileSync(D + "/videos.json"))[name], SPEED = +(V.speed ?? 5), stills = arg("stills")?.split(",").map(Number);
 const { rec } = JSON.parse(fs.readFileSync(`${D}/takes/${id}/rec.json`)), ask = `${D}/ask/${V.ask}.mp3`, askLen = +execFileSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", ask]);
-const voice = {}; try { for (const [t, f] of Object.entries(JSON.parse(fs.readFileSync(`${D}/voice/${id}.json`)))) voice[t] = fs.readFileSync(`${D}/voice/${f}`, "base64"); } catch {}
+// one sentence: at most 0.3 s of silence after it, and every sentence equally loud
+function tidy(buf) { const n = buf.length >> 1, W = 240, r = []; for (let i = 0; i + W <= n; i += W) { let e = 0; for (let k = 0; k < W; k++) e += (buf.readInt16LE((i + k) * 2) / 32768) ** 2; r.push(Math.sqrt(e / W)); }
+  let last = r.length - 1; while (last > 0 && r[last] < 0.006) last--; const len = Math.min(n, (last + 1) * W + 7200), loud = r.filter((x) => x > 0.01), g = Math.min(4, 0.07 / Math.sqrt(loud.reduce((a, x) => a + x * x, 0) / loud.length)), out = Buffer.alloc(len * 2);
+  for (let i = 0; i < len; i++) out.writeInt16LE(Math.round(32767 * Math.max(-0.97, Math.min(0.97, (buf.readInt16LE(i * 2) / 32768) * g))), i * 2); return out.toString("base64"); }
+const voice = {}; try { for (const [t, f] of Object.entries(JSON.parse(fs.readFileSync(`${D}/voice/${id}.json`)))) voice[t] = tidy(fs.readFileSync(`${D}/voice/${f}`)); } catch (e) { if (e.code !== "ENOENT") throw e; }
 const font = (w) => `@font-face{font-family:Reel;font-weight:${w};src:url(data:font/woff2;base64,${fs.readFileSync(`${D}/nunito-${w}.woff2`, "base64")})}`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), cap = (p, ms) => Promise.race([p, sleep(ms).then(() => "late")]);
 (async () => {
