@@ -2,7 +2,7 @@
 const { chromium } = require("playwright"), fs = require("fs"), { spawn, execFileSync } = require("child_process");
 const id = process.argv[2], name = id.split("-")[0], arg = (k, d) => (process.argv.includes("--" + k) ? process.argv[process.argv.indexOf("--" + k) + 1] : d);
 const FPS = 30, DT = 1000 / FPS, D = __dirname, V = JSON.parse(fs.readFileSync(D + "/videos.json"))[name], SPEED = +(V.speed ?? 5), stills = arg("stills")?.split(",").map(Number);
-const { rec } = JSON.parse(fs.readFileSync(`${D}/takes/${id}/rec.json`)), ask = `${D}/ask/${V.ask}.mp3`, askLen = +execFileSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", ask]);
+const REC = `${D}/takes/${id}/rec.json`, take = JSON.parse(fs.existsSync(REC) ? fs.readFileSync(REC) : require("zlib").gunzipSync(fs.readFileSync(REC + ".gz"))), { rec } = take, ask = `${D}/ask/${V.ask}.mp3`, askLen = +execFileSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", ask]);
 // one sentence: at most 0.3 s of silence after it, and every sentence equally loud
 function tidy(buf) { const n = buf.length >> 1, W = 240, r = []; for (let i = 0; i + W <= n; i += W) { let e = 0; for (let k = 0; k < W; k++) e += (buf.readInt16LE((i + k) * 2) / 32768) ** 2; r.push(Math.sqrt(e / W)); }
   let last = r.length - 1; while (last > 0 && r[last] < 0.006) last--; const len = Math.min(n, (last + 1) * W + 7200), loud = r.filter((x) => x > 0.01), g = Math.min(4, 0.07 / Math.sqrt(loud.reduce((a, x) => a + x * x, 0) / loud.length)), out = Buffer.alloc(len * 2);
@@ -29,16 +29,16 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), cap = (p, ms) => Pr
   const T0 = await p.evaluate(() => __now()), at = () => p.evaluate(() => __now()).then((t) => (t - T0) / 1000);
   fs.mkdirSync(D + "/out/stills", { recursive: true }); const tmp = `${D}/out/${id}.silent.mp4`;
   const ff = stills ? null : spawn("ffmpeg", ["-y", "-loglevel", "error", "-f", "image2pipe", "-c:v", "mjpeg", "-r", String(FPS), "-i", "-", "-vf", "scale=out_color_matrix=bt709:out_range=tv", "-c:v", "libx264", "-preset", "medium", "-crf", "17", "-threads", "2", "-pix_fmt", "yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", tmp], { stdio: ["pipe", "inherit", "inherit"] }), closed = ff && new Promise((r) => ff.on("close", r));
-  const send = askLen + 0.75; let asked = false, quiet = 0, endAt = null, t = 0, next = 0, n = 0, cut = 0; const map = []; const HOLD = 1.6, CARD = 2.6;
+  const send = askLen + 0.75; let asked = false, quiet = 0, endAt = null, t = 0, next = 0, n = 0, cut = 0; const map = []; const TOTAL = take.trace.filter((e) => e.ev === "item").length || Infinity; /* the last sentence is over: later repairs of the drawing are not shown */ const HOLD = 1.6, CARD = 2.6;
   const wall = Date.now(); for (let f = 0; f < FPS * 260; f++) { if (f % 150 === 149) console.log(id, 'frame', f, ((Date.now() - wall) / f).toFixed(0) + ' ms each');
     t = n / FPS;
     if (!asked && t >= send) { asked = true; await p.evaluate((q) => { const x = document.getElementById("text"); x.value = q; x.dispatchEvent(new Event("input", { bubbles: true })); document.getElementById("composer").requestSubmit(); }, rec.find((e) => e.url.includes("/api/chat")) ? JSON.parse(fs.readFileSync(`${D}/takes/${id}/ask.json`)) : ""); }
-    const s = await p.evaluate(([t, send, endAt]) => { window.__ov(t, send, endAt); return { done: ltTrace.some((e) => e.ev === "done"), vt: __now(), wait: window.__waiting(), st: document.getElementById("avatarBox").dataset.state, hush: ltTrace.filter((e) => e.ev === "hush").at(-1)?.t }; }, [t, send, endAt]);
-    if (asked && t > send + 1 && !s.done && s.wait) { cut++; await step(); await sleep(8); continue; } // the tutor works in silence: not in the video
+    const s = await p.evaluate(([t, send, endAt, total]) => { window.__ov(t, send, endAt); const said = ltTrace.filter((e) => e.ev === "item"); return { over: said.length >= total && ltTrace.some((e) => e.ev === "hush" && e.t > said.at(-1).t), done: ltTrace.some((e) => e.ev === "done"), vt: __now(), wait: window.__waiting(), st: document.getElementById("avatarBox").dataset.state, hush: ltTrace.filter((e) => e.ev === "hush").at(-1)?.t }; }, [t, send, endAt, TOTAL]);
+    if (asked && t > send + 1 && !s.done && !s.over && s.wait) { cut++; await step(); await sleep(8); continue; } // the tutor works in silence: not in the video
     map.push([s.vt, t]); n++;
     if (stills ? stills[next] <= t : true) { const img = await p.screenshot({ type: "jpeg", quality: stills ? 80 : 95 }); if (stills) { fs.writeFileSync(`${D}/out/stills/${id}-${String(next).padStart(2, "0")}.jpg`, img); next++; } else if (!ff.stdin.write(img)) await new Promise((r) => ff.stdin.once("drain", r)); }
     if (stills && next >= stills.length) break;
-    if (endAt == null && asked && t > send + 5 && s.done && s.st === "idle") { if (++quiet > 3) endAt = t + HOLD; } else quiet = 0;
+    if (endAt == null && asked && t > send + 5 && (s.over || (s.done && s.st === "idle"))) { if (++quiet > 3) endAt = t + HOLD; } else quiet = 0;
     if (endAt != null && t >= endAt + CARD) break;
     await step();
     for (let i = 0; i < 40 && (await p.evaluate(() => [...document.querySelectorAll("iframe")].some((f) => { try { return f.contentDocument && f.contentDocument.readyState !== "complete"; } catch { return false; } }))); i++) await sleep(5);

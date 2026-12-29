@@ -1,1 +1,151 @@
-{"faster": {"q": "Why does every year feel faster?", "ask": "faster-11", "speed": 30}, "button": {"q": "Red button or blue button?", "ask": "button-11", "speed": 10}, "dates": {"q": "How many people should I date before I settle down?", "ask": "dates-11", "speed": 16}, "billion": {"q": "How rich is a billionaire, really?", "ask": "billion-11", "speed": 20}, "mirror": {"q": "Why do I look better in the mirror than in photos?", "ask": "mirror-11"}, "cuba": {"q": "Why is everyone talking about Cuba?", "ask": "cuba-11", "speed": 16}}
+{
+ "faster": {
+  "q": "Why does every year feel faster?",
+  "ask": "faster-11",
+  "speed": 30
+ },
+ "button": {
+  "q": "Red button or blue button?",
+  "ask": "button-11",
+  "speed": 10
+ },
+ "dates": {
+  "q": "How many people should I date before I settle down?",
+  "ask": "dates-11",
+  "speed": 16
+ },
+ "billion": {
+  "q": "How rich is a billionaire, really?",
+  "ask": "billion-11",
+  "speed": 20
+ },
+ "mirror": {
+  "q": "Why do I look better in the mirror than in photos?",
+  "ask": "mirror-11"
+ },
+ "cuba": {
+  "q": "Why is everyone talking about Cuba?",
+  "ask": "cuba-11",
+  "speed": 16
+ },
+ "resolutions": {
+  "q": "Why do New Year's resolutions die so fast?",
+  "ask": "resolutions-11",
+  "speed": 16,
+  "voice": "chris",
+  "say": "[curious] Why do New Year's resolutions die so fast?",
+  "music": "1-acoustic"
+ },
+ "insta": {
+  "q": "How does Instagram know what I want?",
+  "ask": "insta-11",
+  "speed": 16,
+  "voice": "jessica",
+  "say": "[curious] How does Instagram know what I want?",
+  "music": "2-modern"
+ },
+ "scroll": {
+  "q": "Why can't I stop scrolling?",
+  "ask": "scroll-11",
+  "speed": 16,
+  "voice": "will",
+  "say": "[curious] Why can't I stop scrolling?",
+  "music": "2-modern"
+ },
+ "ex": {
+  "q": "Why can't I stop thinking about my ex?",
+  "ask": "ex-11",
+  "speed": 16,
+  "voice": "sarah",
+  "say": "[curious] Why can't I stop thinking about my ex?",
+  "music": "3-cinematic"
+ },
+ "latte": {
+  "q": "Where does my $7 latte money go?",
+  "ask": "latte-11",
+  "speed": 16,
+  "voice": "chris",
+  "say": "[curious] Where does my seven dollar latte money go?",
+  "music": "1-acoustic"
+ },
+ "birthday": {
+  "q": "How many people until two share a birthday?",
+  "ask": "birthday-11",
+  "speed": 16,
+  "voice": "jessica",
+  "say": "[curious] How many people until two share a birthday?",
+  "music": "2-modern"
+ },
+ "night": {
+  "q": "Why do I wake up at 3 a.m.?",
+  "ask": "night-11",
+  "speed": 16,
+  "voice": "sarah",
+  "say": "[curious] Why do I wake up at 3 a.m.?",
+  "music": "3-cinematic"
+ },
+ "voice": {
+  "q": "Why do I hate my own voice?",
+  "ask": "voice-11",
+  "speed": 16,
+  "voice": "will",
+  "say": "[curious] Why do I hate my own voice?",
+  "music": "1-acoustic"
+ },
+ "line": {
+  "q": "Why is the other line always faster?",
+  "ask": "line-11",
+  "speed": 16,
+  "voice": "chris",
+  "say": "[curious] Why is the other line always faster?",
+  "music": "2-modern"
+ },
+ "song": {
+  "q": "Why do songs get stuck in my head?",
+  "ask": "song-11",
+  "speed": 16,
+  "voice": "jessica",
+  "say": "[curious] Why do songs get stuck in my head?",
+  "music": "1-acoustic"
+ },
+ "happy": {
+  "q": "Can money buy happiness?",
+  "ask": "happy-11",
+  "speed": 16,
+  "voice": "brian",
+  "say": "[curious] Can money buy happiness?",
+  "music": "3-cinematic"
+ },
+ "five": {
+  "q": "What if I saved $5 a day?",
+  "ask": "five-11",
+  "speed": 16,
+  "voice": "will",
+  "say": "[curious] What if I saved five dollars a day?",
+  "music": "2-modern"
+ },
+ "friends": {
+  "q": "Why do my friends have more friends than me?",
+  "ask": "friends-11",
+  "speed": 16,
+  "voice": "sarah",
+  "say": "[curious] Why do my friends have more friends than me?",
+  "music": "1-acoustic"
+ },
+ "dog": {
+  "q": "Does my dog really love me?",
+  "ask": "dog-11",
+  "speed": 16,
+  "voice": "jessica",
+  "say": "[curious] Does my dog really love me?",
+  "music": "3-cinematic"
+ },
+ "doors": {
+  "q": "Three doors. Do you switch?",
+  "ask": "doors-11",
+  "speed": 16,
+  "voice": "brian",
+  "say": "[playful] Three doors. Do you switch?",
+  "music": "2-modern"
+ }
+}

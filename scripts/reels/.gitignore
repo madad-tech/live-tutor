@@ -1,4 +1,7 @@
+*.html
+*.jpg
+*.png
+final/
+log/
 out/
 voice/
-*.png
-*.html
