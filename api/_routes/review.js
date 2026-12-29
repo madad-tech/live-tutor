@@ -47,7 +47,12 @@ export async function POST(request) {
     recordStep(validSession(body.session), { t: started, ms: Date.now() - started, model, effort, kind: "review", uid: user.id, input: [{ role: "user", content: `[Second look at ${String(body.paper ?? "").slice(0, 80)}, with its picture]\n${text}` }], ...step.record }, request.headers.get("x-vercel-ip-country") || "").catch((e) => console.error("record:", e.message)),
     charge(user, step.record.cost).catch((e) => console.error("charge:", e.message)),
   ]);
-  if (!step.problems) return Response.json({ error: step.record.error }, { status: 502 });
+  if (!step.problems) {
+    // The provider's words can hold account details (seen: a link with the key, organization and project IDs):
+    // they stay in the log and on the admin page.
+    console.error("review:", step.record.error);
+    return Response.json({ error: "the second look failed" }, { status: 502 });
+  }
   return Response.json({ cost: step.record.cost, ms: Date.now() - started, problems: step.problems });
 }
 
@@ -55,7 +60,7 @@ export async function POST(request) {
 async function look(model, effort, text, image) {
   const openai = model.startsWith("gpt-");
   const fail = (error) => ({ problems: null, record: { output: { content: "", tool_calls: [] }, error } });
-  let res, data;
+  let res, data = null, raw;
   try {
     res = await fetch(openai ? "https://api.openai.com/v1/chat/completions" : process.env.DEEPSEEK_BASE_URL || "https://api.deepseek.com/chat/completions", {
       method: "POST",
@@ -68,11 +73,12 @@ async function look(model, effort, text, image) {
       }),
       signal: AbortSignal.timeout(15000),
     });
-    data = await res.json().catch(() => null);
+    raw = await res.text();
+    try { data = JSON.parse(raw); } catch {}
   } catch (err) {
     return fail(`${model} unreachable: ${err.message}`);
   }
-  if (!res.ok || !data) return fail(`${model} ${res.status}: ${JSON.stringify(data ?? {}).slice(0, 400)}`);
+  if (!res.ok || !data) return fail(`${model} ${res.status}: ${raw.slice(0, 2000)}`);
   const u = data.usage ?? {}, cached = u.prompt_cache_hit_tokens ?? u.prompt_tokens_details?.cached_tokens ?? 0;
   const cost = tokenCost(model, { ...u, prompt_cache_hit_tokens: cached, prompt_cache_miss_tokens: (u.prompt_tokens ?? 0) - cached });
   const answer = data.choices?.[0]?.message?.content ?? "";
