@@ -569,12 +569,14 @@ export async function POST(request) {
 
 // Pass the stream straight through, reading it on the way to record the step and to add its
 // cost (from the server's price list) after the usage. Stop it if the user interrupts.
+// A provider can also fail inside a stream that began well. Its words can hold account details, so they go to
+// the log and the admin page, never to the app, which sees a stream that ended early and carries on.
 function relay(body, upstream, record, started, headers, asked = MODEL) {
   const reader = body.getReader();
   const decoder = new TextDecoder();
   const encoder = new TextEncoder();
   const out = { content: "", tool_calls: [], reasoning: "" };
-  let buf = "", usage = null, model = asked, finish = null, firstMs = null, recorded = false;
+  let buf = "", usage = null, model = asked, finish = null, firstMs = null, recorded = false, problem = "";
   // Each line is passed on as it is, or rewritten so every provider looks like DeepSeek to the app:
   // usage once, at the end (Gemini repeats it on every chunk), in DeepSeek's fields, with the cost;
   // every tool call with an index (Gemini sends each call whole, without one).
@@ -587,12 +589,20 @@ function relay(body, upstream, record, started, headers, asked = MODEL) {
     usage = { ...usage, sent: true };
     return line;
   };
+  const failed = (text) => {
+    console.error(asked, "error in the stream:", text.slice(0, 500));
+    problem ||= `${asked}, in the stream: ${text.slice(0, 2000)}`;
+    return "";
+  };
   const parse = (line) => {
-    if (!line.startsWith("data:")) return null;
+    if (!line || line.startsWith(":")) return null; // the end of an event, a keep-alive
+    if (/^(event|id|retry):/.test(line)) return "";
+    if (!line.startsWith("data:")) return failed(line);
     const data = line.slice(5).trim();
     if (data === "[DONE]") return usage && !usage.sent ? usageLine() + line + "\n" : null;
     let chunk;
-    try { chunk = JSON.parse(data); } catch { return null; }
+    try { chunk = JSON.parse(data); } catch { return failed(data); }
+    if (chunk?.error || !(chunk?.choices || chunk?.usage)) return failed(data);
     firstMs ??= Date.now() - started;
     if (chunk.model) model = chunk.model;
     let changed = false;
@@ -632,6 +642,7 @@ function relay(body, upstream, record, started, headers, asked = MODEL) {
       interrupted: interrupted || undefined,
       usage: c && { hit: c.hit, miss: c.miss, out: c.out },
       cost: c?.usd ?? 0,
+      ...(problem ? { error: problem } : {}),
       output: { reasoning: out.reasoning ? out.reasoning.slice(0, 20000) : undefined, content: out.content, tool_calls: out.tool_calls.filter(Boolean).map((t) => ({ ...t, arguments: t.arguments.length > 60000 ? t.arguments.slice(0, 60000) + " …(cut)" : t.arguments })) },
     });
   };
