@@ -65,13 +65,13 @@ TOPICS = {
   stages='1|2, 3|4, 5', guide='bear with an apron', voice='chris', music='1-acoustic', say='[curious] Where does my seven dollar latte money go?'),
 "birthday": dict(
   question='How many people until two share a birthday?', opening='Way fewer than you think.',
-  drawing="""Use exact geometry computed in code. First stage: a huge ring of 365 small glowing beads (center (300,400), radii 270 across and 360 up and down, an ellipse that fills the board), colored like a rainbow through the year, a slow light running around it, over a dark starry background. Second stage: 23 glossy balls (radius 13, white-gold) drop one after the other onto beads of the ring, fast, all within 2 seconds; 22 of them on clearly different beads spread around the ring, and the 23rd lands on the same bead as one of the others, at the right side of the ring. Third stage: thin glowing lines connect every ball with every other ball (all 253 pairs), drawn quickly one after the other like a shining web, and the two balls that share a bead turn pink, get bigger, pulse and throw sparks.""",
+  drawing="""Use exact geometry computed in code. First stage: a huge ring of 365 small glowing beads (center (300,400), radii 270 across and 360 up and down, an ellipse that fills the board), colored like a rainbow through the year, a slow light running around it, over a dark starry background. Second stage: 23 glossy balls (radius 13, white-gold) sit on beads of the ring, all of them visible from the first moment, twinkling one after the other; 22 of them on clearly different beads spread around the ring, and the 23rd lands on the same bead as one of the others, at the right side of the ring. Third stage: thin glowing lines connect every ball with every other ball (all 253 pairs) like a shining web, all visible from the first moment (one single path with a plain stroke color, no filter, no drawing-in animation), brightness waves softly, and the two balls that share a bead (ids twin1 and twin2) are pink and bigger, pulse and throw sparks.""",
   points=[
     "(a bead at the top of the ring) three hundred sixty-five days, so you'd expect to need a crowd",
     "(one of the balls) but with only twenty-three people, it's already a coin flip",
     '(the middle of the web) because everyone pairs with everyone: two hundred fifty-three pairs',
-    "(the two pink balls) with seventy people, it's almost certain",
-    '(the two pink balls again) Who shares your birthday?',
+    "(#twin1) with seventy people, it's almost certain",
+    '(#twin2) Who shares your birthday?',
   ],
   stages='1|2|3, 4, 5', guide='penguin with a party hat', voice='jessica', music='2-modern'),
 "night": dict(

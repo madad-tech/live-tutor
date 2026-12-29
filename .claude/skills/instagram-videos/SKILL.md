@@ -59,5 +59,5 @@ Work in `scripts/reels/`. App on port 3200: the start command is in the README (
 - An exactly vertical or horizontal line with a gradient or filter is invisible in browsers: ask for plain stroke colors, or tilt it a little.
 - Something that stands at a place and moves: "drawn around (0,0) in a group with transform=translate(x,y), animate only a group inside it". Otherwise it jumps to the top left corner.
 - Long clever scripts get reworked until the time is over: say "plain circles, under 25 lines, write it once".
-- Repeating animations restart when a stage is added: say how long they take and that things stay in place.
+- Every stage or repair can reload the page and start its animations again, so a drawing that builds itself up goes empty in the middle of a sentence. Ask for things that are "visible from the first moment" and only shine, wave or pulse. Hundreds of lines: one single path, no filter (otherwise a render takes 15 minutes).
 - The app drops a sentence that repeats an earlier one (`saidBefore` in app.js). A question made of the same words as point 4 ("your dots draw what you love" / "What would your dots draw?") is never heard: use other words.
