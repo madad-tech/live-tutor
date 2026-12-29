@@ -142,13 +142,13 @@ TOPICS = {
   stages='1, 2|3|4, 5', guide='squirrel', voice='will', music='2-modern', say='[curious] What if I saved five dollars a day?'),
 "friends": dict(
   question='Why do my friends have more friends than me?', opening="Don't worry. It happens to almost everyone.",
-  drawing="""Draw a glowing network that fills the board, computed in code, on a dark background with soft stars: one big glossy pink ball in the middle, H at (312,380), radius 62, and 14 smaller balls (radius 24, each filled with its own bright color, glossy) evenly spread on an ellipse around it (center (300,400), radii 240 and 330). First stage: only the ball at the bottom of the ellipse, golden with a bright ring (that is me), its two neighbors on the ellipse and H, with exactly three solid bright lines from me (plain stroke color, no gradient, no filter): to the left neighbor, to the right neighbor, and a long one straight up to H, light pulses running along the lines. Second stage: all the other balls appear, with exactly 14 solid glowing lines, one from H to every ball, the golden one included, and 14 lines from each ball to its next neighbor around the ellipse, so the ring is closed; pulses run everywhere. No line and no ball is ever missing: give the lines plain stroke colors, no gradient and no filter. Third stage: H grows a little, beams with a crown of light, and all 14 lines to it shine bright.""",
+  drawing="""Draw a glowing network that fills the board, computed in code, on a dark background with soft stars: one big glossy pink ball in the middle, H at (312,380), radius 62, with the id hub, and 14 smaller balls (radius 24, ids b0 to b13, plain bright fill colors plus a small white highlight) in this order around it: b0 (300,730) #ffc928, b1 (404,697) #ff5d8f, b2 (488,606) #ff8a3d, b3 (534,473) #ffe14d, b4 (534,327) #b7ec3c, b5 (488,194) #4fe08a, b6 (404,103) #2fe0c4, b7 (300,70) #38c8ff, b8 (196,103) #5b8dff, b9 (112,194) #8a6bff, b10 (66,327) #c45cff, b11 (66,473) #ff5fd0, b12 (112,606) #ff6b6b, b13 (196,697) #ffa552. First stage: only b0, the golden one at the bottom, with a bright ring (that is me), its two neighbors b1 and b13, and H, with exactly three solid bright lines from me (plain stroke color, no gradient, no filter): to b1, to b13, and a long one up to H, light pulses running along the lines. Second stage: all the other balls appear, with exactly 14 solid glowing lines, one from H to every ball, the golden one included, and 14 lines from each ball to its next neighbor around the ellipse, so the ring is closed; pulses run everywhere. No line and no ball is ever missing: give the lines plain stroke colors, no gradient and no filter. Third stage: H grows a little, beams with a crown of light, and all 14 lines to it shine bright.""",
   points=[
-    '(the golden ball) this is you, with three friends',
-    '(the big pink ball) this one has fourteen',
+    '(the golden ball, #b0) this is you, with three friends',
+    '(the big pink ball, #hub) this one has fourteen',
     "(a line from another ball to the pink one) popular people are on almost everybody's friend list",
-    "(a small ball at the top) so your friends' average goes up, and that's true for most people",
-    '(the big pink ball) Who is this in your group?',
+    "(#b7) so your friends' average goes up, and that's true for most people",
+    '(#hub) Who is this in your group?',
   ],
   stages='1|2, 3, 4|5', guide='yellow bird', voice='sarah', music='1-acoustic'),
 "dog": dict(

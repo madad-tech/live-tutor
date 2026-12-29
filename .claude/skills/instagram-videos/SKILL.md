@@ -43,11 +43,13 @@ Work in `scripts/reels/`. App on port 3200: the start command is in the README (
 - something shows before its sentence (the goat before the door opens)
 - the drawing contradicts the words (Bayna says "three friends", the picture has two lines)
 - the guide character stands in a square with scenery, a shape is cut off, stray, or half of the board is empty
+- a glow, circle or arrow lands on another part than the one named
 - a big box or circle covers the whole drawing instead of a part
 
 ## Writing prompts that work
 
 - **Exact shapes.** Coordinates on the 600 x 800 board, colors, sizes, counts, whole SVG paths, formulas. Everything left to guess goes wrong: maps, hearts, networks, waves. Test your own path first.
+- **Ids for what is pointed at** ("ids b0 to b13", then "(the golden ball, #b0)" in the point). Without them Bayna counts shapes and lights up the wrong one: it said "this golden ball is you" on the pink ball.
 - **Stages tied to points**: "add the first stage and say point 1, then add the second stage and say points 2, 3". Without it everything is drawn at once.
 - **The guide character goes right after the question**: the part of the app that draws it sees only the start of the prompt and otherwise copies the scenery into a box behind it.
 - **One short instruction about talking**: opening sentence, first stage, then nothing until the first point (it is in `TAIL`). "Only six sentences in all" brought more filler, and "no text after the first message" made Bayna draw all stages at once.
