@@ -1,0 +1,134 @@
+{
+ "dev": {
+  "moon": { "q": "Why does the moon have phases?", "facts": [
+    "at every drawn position the lit half of the Moon faces the Sun",
+    "the new moon is between the Earth and the Sun, the full moon on the far side of the Earth from the Sun, the quarters at the sides",
+    "a picture of a phase as seen from Earth matches its name (new = dark, quarter = half lit, full = fully bright, crescent = thin, gibbous = more than half)"] },
+  "derivative": { "q": "What is a derivative, really?", "facts": [
+    "a curve with a tangent line (or secants closing in on it) that really touches the curve at the marked point",
+    "the drawn slope of the line fits the slope written on the page",
+    "every formula and number on the page is right"] },
+  "lens": { "q": "How does a lens make an image?", "facts": [
+    "rays that arrive parallel to the axis bend at the lens and pass through the focal point on the other side",
+    "the ray through the middle of the lens goes straight on",
+    "the rays from one point of the object meet again in one point, and the image is upside down exactly there"] },
+  "demand": { "q": "What happens when demand drops?", "facts": [
+    "demand slopes down and supply slopes up, with price on the vertical axis and quantity on the horizontal one",
+    "the new demand curve lies to the left of (below) the old one",
+    "the new equilibrium is where the new demand crosses supply, at a lower price and a lower quantity"] },
+  "cell": { "q": "Inside a plant cell", "facts": [
+    "the cell wall is outside the cell membrane",
+    "a large central vacuole, a nucleus, green chloroplasts and mitochondria are drawn",
+    "every name belongs to the part it is next to or connected with"] },
+  "equation": { "q": "Solve 2x + 3 = 11 with me", "facts": [
+    "the steps are right: 2x = 8, then x = 4",
+    "the same operation is shown on both sides",
+    "every step can be read on its own, none is drawn over another"] },
+  "heart": { "q": "How does the heart pump blood?", "facts": [
+    "four chambers are drawn, and the names are on the right ones (the right atrium and ventricle are on the left of the picture)",
+    "oxygen-poor (blue) blood is only in the right side of the heart and goes to the lungs, oxygen-rich (red) blood is only in the left side and goes to the body",
+    "the arrows point the way the blood flows: body, right atrium, right ventricle, lungs, left atrium, left ventricle, body"] },
+  "volcano": { "q": "How does a volcano erupt?", "facts": [
+    "a magma chamber underground, a pipe leading up from it to the crater, lava and ash coming out at the top",
+    "gas or pressure is shown as the reason that the magma rises",
+    "every name belongs to the part it is next to or connected with"] },
+  "plane": { "q": "How does an airplane stay in the air?", "facts": [
+    "the forces point the right way: lift up, weight down, thrust forward, drag backward for the way the plane is flying",
+    "the air is shown moving around the wing and leaving it downward, or the pressure is lower above than below",
+    "the airplane or wing is drawn with a believable shape, its nose in the direction of flight"] },
+  "savings": { "q": "How does compound interest grow my savings?", "facts": [
+    "the bars or the curve get steeper with time",
+    "the amounts written fit the starting money, the rate and the years given on the page",
+    "the money without compounding, when it is shown, stays below"] },
+  "space": { "q": "Tell me the story of the space race", "facts": [
+    "the events are in time order with the right years (Sputnik 1957, Gagarin 1961, Moon landing 1969)",
+    "each event has a readable date and name",
+    "the drawing shows what the events are about, not only text"] },
+  "whale": { "q": "Draw a whale swimming in the deep sea", "facts": [
+    "it is clearly a whale: one smooth body, a flat tail fluke, flippers and an eye in believable places",
+    "it is under water, with a setting that looks like the deep sea",
+    "nothing is broken: no detached or floating body parts"] },
+  "honey": { "q": "How do bees make honey?", "facts": [
+    "the steps are in the right order: nectar from flowers, passed from bee to bee in the hive, put in honeycomb cells, dried by fanning, sealed with wax",
+    "the bees, flowers and honeycomb can be recognised",
+    "every name belongs to the part it is next to or connected with"] },
+  "coffee": { "q": "What does coffee do to my brain?", "facts": [
+    "adenosine is what builds up and makes one sleepy, and caffeine blocks its receptors (it does not remove adenosine)",
+    "the drawing shows caffeine sitting in the receptor and adenosine kept out",
+    "every name belongs to the part it is next to or connected with"] }
+ },
+ "held": {
+  "fridge": { "q": "How does a refrigerator keep food cold?", "facts": [
+    "the refrigerant goes around in a loop: compressor, condenser coils (hot, outside), expansion valve, evaporator (cold, inside)",
+    "heat moves from the inside of the fridge to the room",
+    "the arrows go around the loop in one consistent direction"] },
+  "sky": { "q": "Why is the sky blue?", "facts": [
+    "blue light is scattered much more than red light by the air's molecules",
+    "blue light reaches the eye from all directions of the sky",
+    "sunlight is shown as a mix of colors"] },
+  "vaccine": { "q": "How do vaccines work?", "facts": [
+    "a harmless piece or weak form of the germ trains the immune system, which makes antibodies and memory cells",
+    "when the real germ comes later, the response is faster and stronger",
+    "antibodies are drawn attached to the germ or fitting its parts"] },
+  "circuits": { "q": "What's the difference between a series and a parallel circuit?", "facts": [
+    "the series circuit is one single closed loop through all the bulbs",
+    "in the parallel circuit each bulb sits on its own branch between the same two wires",
+    "all the wires are closed and connected to the battery"] },
+  "ph": { "q": "Explain the pH scale", "facts": [
+    "the scale runs from 0 to 14, with 7 neutral, below 7 acidic, above 7 basic",
+    "each example stands at the right number (lemon juice about 2, vinegar about 3, coffee about 5, water 7, baking soda about 9, bleach about 12-13)",
+    "the lines or places of the examples match the numbers written"] },
+  "flower": { "q": "Show me the parts of a flower", "facts": [
+    "petals, sepals, stamen (anther on a filament) and pistil (stigma, style, ovary) are drawn in the right places",
+    "the pistil is in the centre with the ovary at its base, the stamens around it",
+    "every name belongs to the part it is next to or connected with"] },
+  "sail": { "q": "How can a sailboat sail against the wind?", "facts": [
+    "the boat sails at an angle of about 45 degrees to the wind, never straight into it",
+    "the zigzag (tacking) goes upwind overall",
+    "the wind's direction is the same everywhere on the page"] },
+  "inflation": { "q": "What is inflation, in simple terms?", "facts": [
+    "the same money buys less than before, or the same basket costs more",
+    "the prices and percentages written fit together",
+    "the drawing shows before and after"] },
+  "passe": { "q": "Explain the French passé composé", "facts": [
+    "it is built from avoir or être in the present plus a past participle",
+    "every French sentence and form on the page is right (accents, agreement with être)",
+    "every text can be read, nothing is crowded or cut off"] },
+  "lighthouse": { "q": "Draw a lighthouse at sunset", "facts": [
+    "the lighthouse is clearly recognisable, stands on land or rock, and is not floating or tilted",
+    "the light and the sky fit a sunset",
+    "nothing is broken: no detached or floating parts"] },
+  "engine": { "q": "How does a car engine work?", "facts": [
+    "the four strokes are in order: intake, compression, power, exhaust",
+    "the valves and the piston fit each stroke (intake: inlet open, piston down; compression: both closed, piston up; power: both closed, piston down; exhaust: outlet open, piston up)",
+    "the piston is joined to the crankshaft by a rod"] },
+  "blackhole": { "q": "What happens if you fall into a black hole?", "facts": [
+    "the event horizon is shown as the line of no return",
+    "the body is stretched along the direction of the fall (spaghettification)",
+    "someone far away sees the falling person slow down and fade or redden"] },
+  "sleep": { "q": "What happens in my brain when I sleep?", "facts": [
+    "the night goes through repeating cycles of about 90 minutes",
+    "deep sleep is mostly early in the night, REM grows longer toward the morning",
+    "the names of the stages are at the right heights or places"] },
+  "tides": { "q": "Why are there two tides a day?", "facts": [
+    "there are two bulges of water, one toward the Moon and one on the opposite side",
+    "low tide is at the sides, a quarter turn from the bulges",
+    "the Earth turning under the bulges gives two high tides a day"] },
+  "fractions": { "q": "Which is bigger, 2/3 or 3/5?", "facts": [
+    "2/3 is bigger",
+    "the shapes are cut into 3 and 5 equal parts of the same whole, with 2 and 3 of them filled",
+    "the common denominator, when shown, is right (10/15 and 9/15)"] },
+  "rome": { "q": "The rise and fall of the Roman Empire", "facts": [
+    "the events are in time order with right dates (Republic 509 BC, Augustus 27 BC, largest size 117 AD, split 395 AD, fall of the West 476 AD)",
+    "each event has a readable date and name",
+    "the drawing shows a rise and a fall, not only text"] },
+  "cat": { "q": "Draw a cat on a windowsill watching the rain", "facts": [
+    "it is clearly a cat: ears, body, tail and legs in believable places",
+    "it sits on the sill in front of a window with rain outside",
+    "nothing is broken: no detached or floating body parts"] },
+  "water": { "q": "Explain the water cycle", "facts": [
+    "evaporation from the sea, condensation into clouds, rain or snow, and water flowing back to the sea are shown",
+    "the arrows point the right way",
+    "every name belongs to the part it is next to or connected with"] }
+ }
+}
