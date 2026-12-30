@@ -1,0 +1,11 @@
+/* The opening with the finished drawing (videos with "hook"): words between 236 and 1500 px of the 1920, away from Instagram's own buttons and texts. */
+#paperArea{left:30px!important;top:226px!important;width:480px!important;height:640px!important;transform-origin:0 0}
+#paperArea .paper,#paperArea #stage{transition:none!important}
+#reel .q,#reel .shade{display:none}
+#reel.hook .shade{display:block;position:absolute;left:0;right:0;top:0;height:470px}
+#reel .big{position:absolute;left:-400px;right:-400px;top:128px;text-align:center;font-weight:800;line-height:1.08;transform-origin:50% 0;white-space:nowrap;text-shadow:0 2px 3px #000a,0 6px 26px #000c}
+#reel .big div{display:block;width:max-content;margin:0 auto}
+#reel .small{position:absolute;left:0;right:0;top:120px;text-align:center;font-weight:800;font-size:23px}
+#reel .small div{display:inline-block;margin:0 .13em}
+#reel .big span{display:inline-block}
+#reel .cap{top:150px;height:70px;left:26px;right:26px;line-height:1.16;text-shadow:0 2px 12px #0009}

@@ -9,11 +9,24 @@ The owner approved this format on 2026-12-28 ("Perfect") and asked to keep it as
 
 ## What a video is
 
-1. The question is typed and spoken (ElevenLabs v3) in the first second.
+1. The question, spoken from the first moment (ElevenLabs v3), over the finished first drawing (see "The opening").
 2. Bayna says one short sentence and draws at once; the drawing fills the board and keeps moving.
 3. Five short points. Picture and sentence always match. The fifth is a question to the viewer, for the comments.
 4. End card: logo, "Bayna", "Keep asking.", "Coming soon" (remove that line after the launch, January 26, 2027).
 5. Quiet music under the voice; its last chord comes with the end card.
+
+## The opening (owner, 2026-12-30)
+
+Instagram's numbers for the first "Red or blue button" (43 s): 65% swiped away, 7 s watched on average. All old videos open on a typed question over plain green, then an empty board. For every video from now on:
+
+1. The first frame already shows the most striking, colorful picture: no plain green, no empty board.
+2. The whole question stands over it in large text from the first frame, never typed.
+3. Something moves within the first second, and the voice starts at once.
+4. No waiting after it; something new on screen every 2 to 3 seconds.
+5. The opening never gives away the ending.
+6. Important text stays away from the top and bottom edges. Files under 10 MB if possible (`fit.sh`). New versions are named `-v2`; originals are never overwritten.
+
+How: a `hook` entry in `videos.json` (example: `button2`; layout in `hook.css`, code in `overlay.js`). The first drawing is made before the video starts and fills the screen under the question; the camera steps back to the board during the opening sentence; `cam` moves it inside the board: `"sentence number": [[seconds, x, y, zoom], ...]`. `rate` makes the voice faster (1.1). So the first stage has to be complete, colorful and moving by itself ("the balls keep changing between red and blue"). Points of at most 10 words. `CAST=takes/cast-button.json bash q.sh ...` gives a new take the character of an old one.
 
 ## The owner's rules
 
@@ -44,6 +57,7 @@ Work in `scripts/reels/`. App on port 3200: the start command is in the README (
 - the drawing contradicts the words (Bayna says "three friends", the picture has two lines)
 - the guide character stands in a square with scenery, a shape is cut off, stray, or half of the board is empty
 - a glow, circle or arrow lands on another part than the one named
+- the counts are wrong: count the shapes in code (the first button video said "only forty chose blue" and greyed out sixty)
 - a big box or circle covers the whole drawing instead of a part
 
 ## Writing prompts that work
@@ -55,6 +69,7 @@ Work in `scripts/reels/`. App on port 3200: the start command is in the README (
 - **One short instruction about talking**: opening sentence, first stage, then nothing until the first point (it is in `TAIL`). "Only six sentences in all" brought more filler, and "no text after the first message" made Bayna draw all stages at once.
 - **The points are the words to say.** "The question to me:", "ask me:" and "ask exactly this:" were all read aloud. Write only the question.
 - Points of at most 14 words, and the part to point at in brackets before each.
+- Many shapes that change together at each stage: give the exact code and the exact list of colors. Nine takes of the hundred balls failed on described votes, none of eight on given code.
 - Numbers are drawn to true scale and calculated in code.
 - An exactly vertical or horizontal line with a gradient or filter is invisible in browsers: ask for plain stroke colors, or tilt it a little.
 - Something that stands at a place and moves: "drawn around (0,0) in a group with transform=translate(x,y), animate only a group inside it". Otherwise it jumps to the top left corner.

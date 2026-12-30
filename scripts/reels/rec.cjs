@@ -7,7 +7,7 @@ const out = `${__dirname}/takes/${name}-${take}`; fs.mkdirSync(out, { recursive:
   const p = await b.newPage({ viewport: { width: 540, height: 960 }, deviceScaleFactor: 1 });
   p.on("pageerror", (e) => console.log("ERR", e.message));
   await p.request.post("http://localhost:3200/api/login", { data: { dev: `reel-${name}-${take}@localhost` } });
-  await p.addInitScript((MODEL) => {
+  await p.addInitScript(([MODEL, CAST]) => {
     if (window !== window.top) return;
     localStorage.setItem("lt-voice2", "gpt-coral");if (MODEL) localStorage.setItem("lt-model", MODEL);
     const real = window.fetch, rec = (window.__rec = []);
@@ -16,13 +16,14 @@ const out = `${__dirname}/takes/${name}-${take}`; fs.mkdirSync(out, { recursive:
       if (!u.includes("/api/")) return real(url, o);
       const e = { url: u.replace(location.origin, ""), method: o.method ?? "GET", body: typeof o.body === "string" ? o.body : null, t: performance.now(), chunks: [] }; rec.push(e);
       if (u.includes("/api/tts")) { const n = Math.round((JSON.parse(o.body).text.replace(/\[\w+\]\s*/g, "").length * 0.062 + 0.5) * 24000); return new Response(new Uint8Array(n * 2), { status: 200 }); } // silence, as long as the sentence takes: the real voice comes at the end
+      if (CAST && u.includes("/api/choreo") && JSON.parse(o.body).kind === "character") { Object.assign(e, { head: CAST.head, status: CAST.status, headers: CAST.headers, chunks: CAST.chunks, end: CAST.end }); return new Response(new Blob(CAST.chunks.map((c) => Uint8Array.from(atob(c[1]), (x) => x.charCodeAt(0)))), { status: CAST.status, headers: CAST.headers }); }
       const r = await real(url, o); e.head = performance.now() - e.t; e.status = r.status; e.headers = Object.fromEntries(r.headers);
       if (!r.body) return r;
       const rd = r.body.getReader();
       const s = new ReadableStream({ async pull(c) { try { const { value, done } = await rd.read(); if (done) { e.end = performance.now() - e.t; return c.close(); } let x = ""; for (let i = 0; i < value.length; i += 8192) x += String.fromCharCode(...value.subarray(i, i + 8192)); e.chunks.push([performance.now() - e.t, btoa(x)]); c.enqueue(value); } catch (err) { e.cut = performance.now() - e.t; c.error(err); } }, cancel(x) { e.cut = performance.now() - e.t; return rd.cancel(x); } });
       return new Response(s, { status: r.status, headers: r.headers });
     };
-  }, process.env.MODEL || "");
+  }, [process.env.MODEL || "", process.env.CAST ? JSON.parse(fs.readFileSync(process.env.CAST)) : null]);
   await p.goto("http://localhost:3200/app"); await p.waitForTimeout(1200);
   await p.addStyleTag({ path: __dirname + "/page.css" });
   await p.evaluate(() => { const s = document.getElementById("voice"); if (![...s.options].some((o) => o.value === "gpt-coral")) s.append(new Option("c", "gpt-coral")); s.value = "gpt-coral"; s.dispatchEvent(new Event("change")); });
