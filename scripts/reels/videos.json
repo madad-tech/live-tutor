@@ -235,5 +235,97 @@
    },
    "wide": 618
   }
+ },
+ "resolutions2": {
+  "q": "Why do New Year's resolutions die so fast?",
+  "ask": "resolutions-11",
+  "speed": 16,
+  "voice": "chris",
+  "say": "[curious] Why do New Year's resolutions die so fast?",
+  "music": "1-acoustic",
+  "rate": 1.1,
+  "hook": {
+   "dark": "#070B24",
+   "wide": 618,
+   "html": "<div>Why do <span data-at=\"0.35\" style=\"color:#FFD23F\">New Year's</span></div><div><span data-at=\"0.9\" style=\"color:#FFD23F\">resolutions</span></div><div><span data-at=\"1.9\" style=\"color:#FF7AA8\">die so fast?</span></div>",
+   "color": {
+    "January": "#FFD23F",
+    "quit": "#FF7AA8",
+    "tiny": "#7DF5B5",
+    "tiniest": "#7DF5B5"
+   },
+   "cam": {
+    "1": [
+     [
+      0.05,
+      130,
+      150,
+      1.6
+     ],
+     [
+      1.9,
+      300,
+      400,
+      1
+     ]
+    ],
+    "2": [
+     [
+      0.05,
+      300,
+      400,
+      1
+     ],
+     [
+      1.4,
+      520,
+      640,
+      1.6
+     ]
+    ],
+    "3": [
+     [
+      0,
+      300,
+      400,
+      1
+     ],
+     [
+      1.3,
+      110,
+      680,
+      1.75
+     ]
+    ],
+    "4": [
+     [
+      0,
+      250,
+      520,
+      1.35
+     ],
+     [
+      2,
+      300,
+      400,
+      1
+     ]
+    ],
+    "5": [
+     [
+      0.1,
+      480,
+      140,
+      1.6
+     ],
+     [
+      1.7,
+      300,
+      400,
+      1
+     ]
+    ]
+   }
+  }
  }
 }
