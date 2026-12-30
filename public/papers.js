@@ -249,7 +249,7 @@ for(const e of document.body.querySelectorAll("*")){if(texts.length>=150)break;i
 return{els,texts,hot}};
 /* what the drawing is made of, as far as it can be seen: the number of shapes and the names on it */const drawn=()=>{const seen=(e,min)=>{const b=e.getBoundingClientRect();if(b.width+b.height<min||b.right<0||b.bottom<0||b.left>innerWidth||b.top>innerHeight||getComputedStyle(e).visibility==="hidden")return false;for(let x=e;x&&x!==document.documentElement;x=x.parentElement)if(+getComputedStyle(x).opacity<.05&&!x.getAnimations().length)return false;return true};
 const all=(q,min)=>[...document.querySelectorAll(q)].filter(e=>!e.closest("#lt-ov,defs,marker,clipPath,mask,pattern,symbol")&&seen(e,min));
-return{shapes:all("svg path,svg circle,svg ellipse,svg rect,svg line,svg polygon,svg polyline,svg image,svg use,img,canvas",12).length,names:all("svg text",4).map(e=>e.textContent.trim()).filter(Boolean)}};
+return{shapes:all("svg path,svg circle,svg ellipse,svg rect,svg line,svg polygon,svg polyline,svg image,svg use,img,canvas",12).length,names:all("svg text",4).map(e=>e.textContent.trim()).filter(Boolean),/* shapes the browser doesn't paint: their colour is a gradient that isn't there, or another thing with the same id */bare:all("svg *",12).filter(e=>["fill","stroke"].some(k=>{const m=/^url\\("#(.+)"\\)$/.exec(getComputedStyle(e)[k]),t=m&&document.getElementById(m[1]);return m&&!(t&&/gradient|pattern/i.test(t.tagName))})).length}};
 /* empty elements with an id: stage spots not filled yet, and timeline events not shown yet */const emptyIds=()=>[...document.querySelectorAll("[id]")].filter(e=>e.matches(".lt-event")&&e.style.visibility==="hidden"||!e.childElementCount&&!e.textContent.trim()&&!/^(img|canvas|input|textarea|video|audio|iframe|use|image|br|hr|stop|path|circle|rect|ellipse|line|polyline|polygon|text|tspan)$/i.test(e.tagName)&&(e.tagName.toLowerCase()==="g"||(()=>{const r=e.getBoundingClientRect();return r.width*r.height===0})())).map(e=>e.id);
 addEventListener("message",async e=>{const d=e.data;if(!d||!/^lt-/.test(d.type))return;
 if(d.type==="lt-point"){const count=point(d),z=window.LT_ZOOM,bx=z?boxes():null;/* where the lines are after the zoom, before it starts moving */if(z&&z.move){z.move();z.move=null}return parent.postMessage({type:"lt-result",id:d.id,count,box:lastBox,boxes:bx},"*")}
@@ -270,6 +270,7 @@ src.forEach((c,i)=>{try{const img=document.createElement("img");img.src=c.toData
 clone.querySelectorAll("script").forEach(s=>s.remove());const ov2=clone.querySelector("#lt-ov");if(ov2)ov2.remove();
 const fs=[...document.querySelectorAll("input,textarea,select")],fd=[...clone.querySelectorAll("input,textarea,select")];
 fs.forEach((e,i)=>{const c=fd[i];if(!c)return;if(e.type==="checkbox"||e.type==="radio")c.toggleAttribute("checked",e.checked);else if(e.tagName==="TEXTAREA")c.textContent=e.value;else if(e.tagName==="SELECT")[...c.options].forEach((o,j)=>o.toggleAttribute("selected",j===e.selectedIndex));else c.setAttribute("value",e.value)});
+/* a typing mistake in a tag (style="a="b;c") makes an attribute that XML doesn't allow: no picture at all could be taken */for(const e of clone.querySelectorAll("*"))for(const a of [...e.attributes])if(!/^([A-Za-z_][\\w.-]*|(xlink|xml|xmlns):\\w+)$/.test(a.name))e.removeAttribute(a.name);
 const x=new XMLSerializer().serializeToString(clone);
 /* the page's own CSS also applies to this wrapper (e.g. svg{position:absolute;left:20px;top:70px} shifted the whole picture), so pin it with inline !important */const pin=';position:static!important;left:auto!important;top:auto!important;right:auto!important;bottom:auto!important;margin:0!important;padding:0!important;border:0!important;transform:none!important;translate:none!important;scale:none!important;rotate:none!important;opacity:1!important;filter:none!important;clip-path:none!important;mask:none!important;overflow:visible!important;display:inline!important;visibility:visible!important;background:none!important;width:'+W+'px!important;height:'+H+'px!important;max-width:none!important;max-height:none!important;min-width:0!important;min-height:0!important;zoom:1!important';
 return{W,H,svg:'<svg xmlns="http://www.w3.org/2000/svg" width="'+W+'" height="'+H+'" style="'+pin+'"><foreignObject x="0" y="0" width="'+W+'" height="'+H+'" style="x:0!important;y:0!important'+pin+'">'+x+'</foreignObject></svg>'}};
@@ -713,6 +714,8 @@ const wordsIn = (names) => new Set(names.flatMap(wordsOf));
 function lostPart(had, has) {
   if (!had || !has) return "";
   if (had.shapes - has.shapes >= 3 && has.shapes < had.shapes * 0.8) return `${had.shapes - has.shapes} of ${had.shapes} shapes`;
+  // Seen once: a glow was moved in front of its gradient, which has the same id, and was no longer painted.
+  if (has.bare > had.bare) return "the colour of a shape";
   const now = wordsIn(has.names), lost = had.names.filter((t) => { const w = wordsOf(t); return w.length && w.filter((x) => now.has(x)).length < w.length / 2; });
   return lost.length >= 3 ? `the names ${lost.slice(0, 5).join(", ")}` : "";
 }

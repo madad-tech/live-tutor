@@ -14,6 +14,17 @@ import { getFile, paperPicture, paperSize, checkPaper, repairPaper, graveProblem
 const ROUNDS = 2;
 const FOCUS = ["facts", "looks"]; // the facts first: where both change the same piece, theirs counts
 
+// What the tutor said aloud and has to correct aloud ("" for nothing): only what is really false, because it says
+// nearly every correction it is told ("One small correction: the cat is sitting..."). Asked for false statements
+// alone, the model sent nitpicks for one page in three. So it has other kinds to put those under (corrected,
+// loose, drawing), and it must call the same words false in two rounds, if there were two.
+export function toCorrect(rounds) {
+  const wrong = rounds.map((r) => r.aloud.filter((s) => s.kind === "false")), words = (s) => new Set(s.said.toLowerCase().match(/[\p{L}\p{N}]+/gu));
+  const same = (a, b) => { const x = words(a), y = words(b); return [...x].filter((w) => y.has(w)).length >= Math.min(x.size, y.size) / 2; };
+  const s = rounds.length > 1 ? wrong.flat().find((a) => wrong.filter((list) => list.some((b) => same(a, b))).length > 1) : wrong[0]?.[0];
+  return s ? `You said "${s.said}". What is true: ${s.true}` : "";
+}
+
 // ask(body): sends the page to /api/review and returns its answer. alive(): false when the reply was interrupted.
 // selectors(): what the voice still has to point at. changed(before, edits): the page was repaired.
 // Returns what each round found and did.
@@ -30,7 +41,7 @@ export async function lookAgain(path, { question, said, ask, alive = () => true,
     const told = await Promise.allSettled(FOCUS.map((focus) => ask({ focus, ...page })));
     const answers = told.map((x) => x.value).filter(Boolean);
     if (!answers.length) throw told[0].reason;
-    const round = { problems: answers.flatMap((a) => a.problems ?? []), edits: answers.flatMap((a) => a.edits ?? []), spoken: answers.map((a) => a.spoken).find(Boolean) ?? "", done: 0 };
+    const round = { problems: answers.flatMap((a) => a.problems ?? []), edits: answers.flatMap((a) => a.edits ?? []), aloud: answers.flatMap((a) => a.spoken ?? []), done: 0 };
     rounds.push(round);
     if (!round.edits.length || !alive() || getFile(path) !== html) break;
     // How many overlaps and cut-off parts the repaired page may have: one more than now, none in the last round.

@@ -15,7 +15,8 @@ const PAGE = `<!DOCTYPE html>
 <g id="rays" stroke="#d9a21b" stroke-width="5">${[80, 130, 180, 230, 280, 330, 380].map((y) => `<line x1="190" y1="${y}" x2="290" y2="${y}"/>`).join("")}</g>
 <circle id="earth" cx="410" cy="230" r="80" fill="#3b82c4"/><text id="earth-name" x="375" y="350" font-size="26">Earth</text>
 <g id="stage-2"></g>
-</svg></body></html>`;
+<g class="drop" style="animation-duration="1.25s;animation-delay:.55s"></g>
+</svg></body></html>`; // the last <g> has a typing mistake seen in a real page: no picture of the page could be taken
 const call = (id, name, a) => ({ id, name, args: a });
 const point = (id, say, selector, final) => call(id, "point", { path: "day.html", say, selector, effect: "glow", ...(final ? { final: true } : {}) });
 const LESSON = [
@@ -30,7 +31,8 @@ const stream = ({ text, calls = [] }) => (text ? sse({ choices: [{ index: 0, del
 // ---- the canned second look ----
 const NAMES = [{ old: ">Moon</text>", new: ">Sun</text>" }, { old: ">sunny side</text>", new: ">night side</text>" }];
 const YELLOW = [{ old: "#ff5599", new: "#f2c94c" }];
-const none = { problems: [], edits: [], spoken: "" };
+const none = { problems: [], edits: [], spoken: [] };
+const WEEK = { said: "the Earth turns once a week", true: "it turns once a day" };
 const CASES = {
   // The page is put right while the voice is still on its first stage: that stage is repaired on the board too.
   stages: { look: (body, n) => (n > 2 ? none : body.focus === "facts" ? { ...none, problems: ["the names"], edits: NAMES } : { ...none, problems: ["the colour"], edits: YELLOW }),
@@ -46,6 +48,9 @@ const CASES = {
     check: (r) => [[r.file.includes('<g id="rays" stroke'), "a repair that hides a part of the drawing is refused"], [/gone/.test(r.why), `and says why (${r.why})`]] },
   error: { look: (body) => (body.focus === "looks" ? { ...none, problems: ["x"], edits: [{ old: "</svg>", new: "</svg><script>nope()</script>" }] } : none),
     check: (r) => [[!r.file.includes("nope"), "a repair with a script error is refused"], [/error/.test(r.why), `and says why (${r.why.slice(0, 60)})`]] },
+  // A colour that is the shape itself (same id as its gradient): the browser paints nothing.
+  colour: { look: (body) => (body.focus === "looks" ? { ...none, problems: ["x"], edits: [{ old: 'fill="#ff5599"', new: 'fill="url(#sun)"' }] } : none),
+    check: (r) => [[r.file.includes("#ff5599"), "a repair that leaves a shape without its colour is refused"], [/colour of a shape/.test(r.why), `and says why (${r.why})`]] },
   // One look's repair breaks the page: the other's are kept.
   half: { look: (body, n) => (n > 2 ? none : body.focus === "facts" ? { ...none, problems: ["the names"], edits: NAMES } : { ...none, problems: ["x"], edits: [{ old: "</svg>", new: "</svg><script>nope()</script>" }] }),
     check: (r) => [
@@ -53,8 +58,14 @@ const CASES = {
       [r.board.at(-1)?.text.includes("Sun") && r.board.at(-1).text.includes("night side"), "the board shows them"], [r.looks.length === 4, `and a second round follows (${r.looks.length})`],
     ] },
   // Something said aloud was wrong: one note, one correction.
-  spoken: { look: (body) => (body.focus === "facts" ? { ...none, spoken: "The tutor said the Earth turns once a week; it turns once a day." } : none), then: { calls: [point("p5", "One correction: the Earth turns once a day.", "#earth", true)] },
-    check: (r) => [[r.chats === 3, `one more request to the tutor (${r.chats})`], [/once a week; it turns once a day/.test(r.notes), "with what was wrong"], [r.said.some((s) => /One correction/.test(s)), "the correction is said aloud"], [r.looks.length === 2, `and nothing is looked at again (${r.looks.length})`]] },
+  spoken: { look: (body) => (body.focus === "facts" ? { ...none, spoken: [{ said: "good question", true: "it is a common one", kind: "loose" }, { ...WEEK, kind: "false" }] } : none), then: { calls: [point("p5", "One correction: the Earth turns once a day.", "#earth", true)] },
+    check: (r) => [[r.chats === 3, `one more request to the tutor (${r.chats})`], [/once a week.*it turns once a day/.test(r.notes) && !/common one/.test(r.notes), "with what was wrong, and only that"], [r.said.some((s) => /One correction/.test(s)), "the correction is said aloud"], [r.looks.length === 2, `and nothing is looked at again (${r.looks.length})`]] },
+  // Only loosely worded, already corrected, about the picture, or false in one round and not in the next: the tutor isn't asked to correct it.
+  nitpick: { look: (body, n) => (body.focus !== "facts" ? none : n <= 2 ? { ...none, edits: NAMES, spoken: ["corrected", "drawing", "false"].map((kind) => ({ ...WEEK, kind })) } : { ...none, spoken: [{ ...WEEK, kind: "loose" }] }),
+    check: (r) => [[r.looks.length === 4, `2 rounds (${r.looks.length})`], [r.chats === 2, `no request to the tutor (${r.chats})`], [!r.said.some((s) => /correction/i.test(s)), "nothing is corrected aloud"]] },
+  // Called false in both rounds.
+  agreed: { look: (body, n) => (body.focus !== "facts" ? none : { ...none, edits: n <= 2 ? NAMES : [], spoken: [{ ...WEEK, kind: "false" }] }), then: { calls: [point("p5", "One correction: the Earth turns once a day.", "#earth", true)] },
+    check: (r) => [[r.chats === 3, `one request to the tutor (${r.chats})`], [r.said.filter((s) => /One correction/.test(s)).length === 1, "one correction aloud"]] },
   // The provider refuses (no credit left): the reply just ends.
   refused: { look: () => null, check: (r) => [[r.chats === 2 && r.file.includes("Moon"), "the reply ends with the page as it is"], [!/fail|error/i.test(r.chat), "and the user sees no error"]] },
   // The user speaks while the look is running.

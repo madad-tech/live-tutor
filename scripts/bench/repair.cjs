@@ -16,6 +16,8 @@ const opt = (k, d) => (args.includes(k) ? args[args.indexOf(k) + 1] : d);
 const base = `http://localhost:${opt("--port", "3200")}`, FROM = opt("--from"), OUT = opt("--out"), ROUNDS = Number(opt("--rounds", 2)), PARALLEL = Number(opt("--parallel", 3));
 const only = opt("--only", "").split(",").filter(Boolean);
 const htmlOf = (x) => x.shot.replace(/\.png$/, ".html");
+// A page may show its parts one after the other with timers: the picture has to wait for the last one.
+const settled = (html) => (/setTimeout\(/.test(html) ? 8000 : 3000);
 
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
@@ -33,7 +35,7 @@ const htmlOf = (x) => x.shot.replace(/\.png$/, ".html");
       await signIn(); // a new account for each page: no limit is reached
       const said = l.said.replace(/^Hi! Ask me anything.*?whenever you like\.\s*/, "");
       const r = await p.evaluate(async ([html, file, size, question, said, max]) => {
-        const m = await import("/papers.js"), { lookAgain } = await import("/look.js");
+        const m = await import("/papers.js"), { lookAgain, toCorrect } = await import("/look.js");
         if (m.usesMath(html)) await m.loadMath();
         m.setBoardSize(size);
         m.putPaper(file, html, size);
@@ -46,6 +48,7 @@ const htmlOf = (x) => x.shot.replace(/\.png$/, ".html");
             (look.ms ??= []).push(d.ms);
             return d;
           } });
+          look.spoken = toCorrect(look.rounds);
         } catch (e) { look.error = e.message; }
         look.took = Math.round(performance.now() - t0);
         const now = m.getFile(file);
@@ -54,7 +57,7 @@ const htmlOf = (x) => x.shot.replace(/\.png$/, ".html");
       const s = await browser.newPage({ viewport: { width: x.size.w, height: x.size.h } }), errors = [];
       s.on("pageerror", (e) => errors.push(e.message.slice(0, 160)));
       await s.setContent(r.doc);
-      await s.waitForTimeout(3000);
+      await s.waitForTimeout(settled(r.html));
       await s.screenshot({ path: path.join(OUT, x.shot) });
       await s.close();
       fs.rmSync(path.join(OUT, x.shot.replace(/\.png$/, ".jpg")), { force: true }); // the judge's copy of an older picture
@@ -70,5 +73,5 @@ const htmlOf = (x) => x.shot.replace(/\.png$/, ".html");
   if (!ROUNDS) return;
   const rounds = all.flatMap((x) => x.look.rounds ?? []);
   console.log(`  second look: ${(rounds.length / all.length).toFixed(1)} rounds a page, ${sum((x) => x.look.rounds?.some((r) => r.done))} pages changed, ${(rounds.reduce((n, r) => n + r.done, 0) / all.length).toFixed(1)} repairs a page, ${rounds.filter((r) => r.why).length} rounds dropped, ${sum((x) => !!x.look.error)} failed; a round ${(mid(all.flatMap((x) => x.look.ms ?? [])) / 1000).toFixed(0)} s, all ${(mid(all.map((x) => x.look.took)) / 1000).toFixed(0)} s, $${(sum((x) => x.look.cost) / all.length).toFixed(5)} a page`);
-  for (const x of all) for (const r of x.look.rounds ?? []) { if (r.why) console.log(`  dropped, ${x.shot}: ${r.why.slice(0, 200)}`); if (r.spoken) console.log(`  said, ${x.shot}: ${r.spoken}`); }
+  for (const x of all) for (const r of x.look.rounds ?? []) { if (r.why) console.log(`  dropped, ${x.shot}: ${r.why.slice(0, 200)}`); for (const s of r.aloud ?? []) console.log(`  said (${s.kind}), ${x.shot}: "${s.said}" -> ${s.true}`); }
 })();

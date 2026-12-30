@@ -3,7 +3,7 @@
 // like a coding agent: write_file, read_file, edit_file, view_file. The tools run here,
 // in the browser, and you watch each paper being written live.
 import { runTool, listFiles, getFile, getActive, setActive, onPapersChange, paperDoc, partialJsonString, filledSpot, countMatches, forgetReads, exportPapers, importPapers, paperImage, emptySpots, setBoardCapture, usesMath, mathLoaded, loadMath, getBoardSize, setBoardSize, paperSize, setToldSize, getWriteSize, paperView, setDeferMinor, setImageFetcher, checkPaper, applyEdits, runsWell } from "./papers.js";
-import { lookAgain } from "./look.js";
+import { lookAgain, toCorrect } from "./look.js";
 import { openFile, openWebPage, describe, openPage, ensurePage, isAttached, pagePath, forgetAttachments } from "./attach.js";
 import { createCharacter, checkPlan, checkDraws } from "./character.js";
 import { createEar, withoutEcho } from "./listen.js";
@@ -2186,10 +2186,11 @@ async function secondLook(t, last = false) {
           return data;
         },
       });
-      wrong.push(...rounds.map((r) => r.spoken).filter(Boolean).slice(0, 1).map((what) => ({ path, what })));
+      const what = toCorrect(rounds);
+      if (what) wrong.push({ path, what });
       const done = rounds.reduce((n, r) => n + r.done, 0);
       m.set({ cls: "tool ok", sum: `✓ ${path}: ${done ? `${done} repairs` : "nothing to repair"} in ${rounds.length} look${rounds.length > 1 ? "s" : ""}`, ms: performance.now() - m.t, detail: JSON.stringify(rounds, null, 1) });
-      trace("look", { path, rounds: rounds.map((r) => ({ problems: r.problems.length, edits: r.edits.length, done: r.done, why: r.why, spoken: r.spoken || undefined })) });
+      trace("look", { path, rounds: rounds.map((r) => ({ problems: r.problems.length, edits: r.edits.length, done: r.done, why: r.why })), spoken: what || undefined });
     } catch (e) {
       m.set({ cls: "tool bad", sum: `✗ ${path}: ${e.message}`, ms: performance.now() - m.t });
     }

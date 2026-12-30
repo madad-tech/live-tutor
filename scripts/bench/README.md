@@ -86,7 +86,7 @@ All 300 saved pages again with these changes: no text became smaller, and the ch
 
 **How sure is the 79%?** All percentages here come from one judge, GPT-6.1 Terra. The weaker ones saw less in the same 28 pairs: DeepSeek with high thinking 61%, with low thinking 55%, the two Gemini Flash Lite models 50%. So the pairs were compared once more by eye, with the sides mixed and the key opened only afterwards (Claude, not a person): new look better 16 times, worse 4 times, no difference 8 times, which makes 71% [62–80]; the same answer as Terra in 20 pairs, the opposite in 2. These 14 questions were also used to choose the winner, so expect somewhat less on others.
 
-What still went wrong there: on a lens page the facts specialist changed the word "smaller" to "larger" while the other one moved the object, so that the image really became smaller. When a text and the drawing disagree, only one of them may change; a rule for that is still to be tried.
+What still went wrong there: on a lens page the facts specialist changed the word "smaller" to "larger" while the other one moved the object, so that the image really became smaller. The prompts now say what to do when a text and the drawing disagree (see the last check below).
 
 ### Tried on top of it
 
@@ -97,7 +97,48 @@ What still went wrong there: on a lens page the facts specialist changed the wor
 
 A script that divides 0 by 0 gives a line a place of "NaN": it isn't drawn, and the browser raises no error. 1 page of 253 lost its tangent that way. The page check now reports it, so that the tutor or the second look can repair it (tested on that page only; no other of the 300 pages is reported for it).
 
+### The last check: the 18 questions kept aside
+
+The same 18 pages, as the tutor left them, with today's look and with the new one (both GPT-6 Luna). To do it again: lessons from a server with `REVIEW=off`, then `repair.cjs` with `--rounds 0` and `--rounds 2`, then the judge with `--set held`.
+
+| | the 28 pages used to choose it | the 18 kept aside | all 46 |
+|---|---|---|---|
+| the new look as chosen | 79% | 78% | 78%: 33 better, 7 worse, 6 the same |
+| the new look as it is now | 66% | 75% | **70% [57–82]**: 30 better, 12 worse, 4 the same |
+
+The second row has the small changes below, made after looking at these pages. Are they worse? No: put side by side (by eye, sides mixed, the key opened afterwards; 17 pages where they differ) each version was better 7 times, 3 were the same. The look simply repairs the same page a little differently each time, and the judge doesn't always answer the same: two of the five pages that lost look the same in both. So expect the new look to be better on about 7 pages of 10, not 8, and worse on 2.
+
+What the pages showed, and what was done:
+
+| seen | how often | now |
+|---|---|---|
+| the look asks the tutor to correct itself aloud, mostly for nitpicks ("the cat is sitting, not curled up"), and the tutor says nearly every one | 16 of 46 pages | the model sorts such remarks (false, already corrected, loosely worded, about the picture), and only what it calls false in both rounds is corrected aloud (`toCorrect` in look.js): 4 of 46. The price: a real slip it sees only once stays |
+| no picture of a page can be taken, so no look, no `view_file`, no card on the home page: a typing mistake of the tutor in a tag (`style="a="b;c"`) | 1 of 566 saved pages | the picture leaves such attributes out |
+| a repair moves a glow in front of its gradient, which has the same id: nothing paints it any more | 1 of 46 | `lostPart` refuses it. On 268 saved repaired pages it refuses 2, both rightly |
+| the tutor said 8 loaves, the page says 7 (it is 7.97) | 1 of 46 | what was said can't be taken back: when it is right, the page changes |
+| a name moved away from its thing, next to another one | 1 of 46 | a rule in the prompt |
+| the benchmark photographed a page that shows its parts one after the other too early | 1 of 46 | it waits 8 s instead of 3 when a page has timers |
+| names on a glow got an orange outline and dark letters: our own repair of the colours took a glow that fades out for a solid background | 1 of the 18 real lessons below (6 of 585 saved pages have names and such a glow; only this one looked wrong) | a gradient that fades out no longer counts (`fillOf` in lt-draw.js) |
+
+**Is the second round worth it?** It is half of the price. The 31 pages it changed, before and after it (by eye, sides mixed, the key opened afterwards): 22 better, 1 worse, 8 without a difference worth naming. So it stays.
+
+**The 18 questions as real lessons**, from the question to the end (DeepSeek is the tutor; in brackets the middle lesson):
+
+| | today | new |
+|---|---|---|
+| first words | 1.1 s | 1.0 s |
+| first page | 9.7 s | 8.0 s |
+| work done | 46 s (46) | 56 s (54) |
+| requests to the tutor | 9.7 (11) | 9.1 (6.5) |
+| silence while it works | 4.1 s (0.9) | 10.7 s (1.3) |
+| cost of the AI, of which the look | $0.0050, $0.0005 | $0.0075, $0.0032 |
+| flaws the checks still find, a lesson | 0.22 | 0.06 |
+
+No lesson failed, no final page has a script error, and every lesson got its look (1.8 rounds, 3.6 repairs). 2 of 18 had a spoken correction, both of real mistakes (a vaccine "can't make you sick"; Rome ruling "the whole Mediterranean" in 146 BC). One lesson makes the silence longer: the tutor worked on its sailing page for 20 requests, 106 s of them without a word, before the look began. Without that lesson it is 5.1 s.
+
+What the look didn't put right: an engine whose four strokes lie on top of each other (its repairs would have taken away half of the drawing or more and were rightly refused), numbers far from the colours of a pH scale, a battery's name on a wire.
+
 ### Not done yet
 
-- The new look with GPT-6 Luna on the 18 questions of `held`: the OpenAI key had reached its spending limit. To do it: lessons from a server with `REVIEW=off`, then `repair.cjs` with `--rounds 0` and `--rounds 2`, then the judge with `--set held`.
+- Not solved: the tutor sometimes builds and repairs its page in silence, up to its limit of 20 requests (the sailing lesson above).
 - Written but not measured (the DeepSeek balance was empty when it ran): the tutor sees a picture of its page after each change. Written and never run: thinking only for repairs; a bigger model for the look; GPT-6 Luna as the tutor.

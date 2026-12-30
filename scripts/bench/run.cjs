@@ -78,6 +78,7 @@ async function lesson(browser, name, run) {
     }
     out.silence = out.gaps + out.tail;
     out.looks = tr.filter((e) => e.ev === "look").map((e) => e.rounds); // what the second look found and repaired, page by page
+    out.corrected = tr.filter((e) => e.ev === "look" && e.spoken).map((e) => e.spoken); // what it asked the tutor to correct aloud
     out.boardChanges = tr.filter((e) => e.ev === "board" && !e.live).length;
     out.said = await p.evaluate(() => [...document.querySelectorAll(".msg.tutor:not(.note)")].map((e) => e.textContent).join(" "));
     const lessonId = await p.evaluate(() => { const k = Object.keys(localStorage).find((k) => k.startsWith("lt-lesson")); return k ? JSON.parse(localStorage.getItem(k)).id : null; });
@@ -93,7 +94,7 @@ async function lesson(browser, name, run) {
       const errors = [];
       s.on("pageerror", (e) => errors.push(e.message.slice(0, 160)));
       await s.setContent(paper.doc);
-      await s.waitForTimeout(3000);
+      await s.waitForTimeout(/setTimeout\(/.test(paper.html) ? 8000 : 3000); // a page may show its parts one after the other with timers
       await s.screenshot({ path: path.join(OUT, shot) });
       await s.close();
       fs.writeFileSync(path.join(OUT, `${id}-p${i}.html`), paper.html);

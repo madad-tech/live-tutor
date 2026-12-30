@@ -80,11 +80,12 @@
   function lum(c) { var v = c.map(function (x) { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; }
   function contrast(a, b) { var x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
   function css(c) { return "rgb(" + c.map(Math.round).join(",") + ")"; }
-  /* the colour an svg shape is filled with; the middle of a gradient */
+  /* the colour an svg shape is filled with; the middle of a gradient; none for a glow that fades out: there, what is behind it counts */
   function fillOf(e) {
     var f = getComputedStyle(e).fill, m = /url\(["']?#([^"')]+)/.exec(f), g = m && document.getElementById(m[1]);
     if (!g) return rgb(f);
-    return mean([].slice.call(g.querySelectorAll("stop")).map(function (x) { return rgb(getComputedStyle(x).stopColor); }).filter(Boolean));
+    var stops = [].map.call(g.querySelectorAll("stop"), function (x) { var s = getComputedStyle(x); return +s.stopOpacity < 0.5 ? null : rgb(s.stopColor); });
+    return stops.indexOf(null) < 0 ? mean(stops) : null;
   }
   function backOf(e) {
     var cs = getComputedStyle(e), c = rgb(cs.backgroundColor);
