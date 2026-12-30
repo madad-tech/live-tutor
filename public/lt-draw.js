@@ -107,6 +107,7 @@
   /* The colour right behind a point of the drawing: the last filled shape drawn there, else the background. */
   function under(svg, x, y, not) {
     var list = svg.querySelectorAll("rect,path,circle,ellipse,polygon"), p = svg.createSVGPoint(), out = null, e;
+    if (!isFinite(x) || !isFinite(y)) return behind(svg); /* a broken number must not stop the page's script */
     p.x = x; p.y = y;
     for (var i = Math.min(list.length, 500) - 1; i >= 0 && !out; i--) {
       e = list[i];
@@ -566,7 +567,13 @@
   function place(l) {
     var svg = l.svg, target = $(l.target), anchor;
     if (l.at) anchor = { x: l.at[0], y: l.at[1], w: 0, h: 0 };
-    else { if (!target) return; anchor = boxIn(target, svg); if (!anchor) return; }
+    else {
+      /* its part isn't on the page (yet): a name in the corner would be wrong, and the page check says what is missing */
+      if (!target && typeof l.target === "string") { l.el.setAttribute("data-lt-missing", l.target); l.el.setAttribute("visibility", "hidden"); }
+      else if (l.el.hasAttribute("data-lt-missing")) { l.el.removeAttribute("data-lt-missing"); l.el.removeAttribute("visibility"); }
+      if (!target) return;
+      anchor = boxIn(target, svg); if (!anchor) return;
+    }
     if (l.lead) { l.lead.remove(); l.lead = null; }
     var t = l.el;
     t.setAttribute("x", 0); t.setAttribute("y", 0); t.setAttribute("text-anchor", "start"); t.setAttribute("dominant-baseline", "text-before-edge");
@@ -627,7 +634,7 @@
   LT.label = function (target, text, o) {
     o = o || {};
     var tEl = typeof target === "string" || (target && target.nodeType) ? $(target) : null;
-    var at = tEl ? null : Array.isArray(target) ? target : target && target.at;
+    var at = tEl || typeof target === "string" ? null : Array.isArray(target) ? target : target && target.at;
     var svg = svgOf(tEl || o.svg || (target && target.svg) || "svg"), parent = $(o.parent) || svg;
     /* the name of a line or curve takes its colour, so it is clear which one it names */
     var own = tEl && /^(path|line|polyline)$/i.test(tEl.tagName) && tEl.getAttribute("stroke");
@@ -635,7 +642,7 @@
     t.setAttribute("paint-order", "stroke");
     t.setAttribute("stroke", o.halo === false ? "none" : (o.background || "#fff"));
     t.setAttribute("stroke-width", 4);
-    var l = { svg: svg, target: tEl, at: at, el: t, color: o.leaderColor, prefer: o.prefer, leader: o.leader, ink: o.color || (own && own !== "none" ? own : null), halo: o.halo === false ? "none" : o.background };
+    var l = { svg: svg, target: tEl || (typeof target === "string" ? target : null), at: at, el: t, color: o.leaderColor, prefer: o.prefer, leader: o.leader, ink: o.color || (own && own !== "none" ? own : null), halo: o.halo === false ? "none" : o.background };
     labels.push(l);
     place(l);
     return t;

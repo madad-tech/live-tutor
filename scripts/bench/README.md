@@ -122,23 +122,35 @@ What the pages showed, and what was done:
 
 **Is the second round worth it?** It is half of the price. The 31 pages it changed, before and after it (by eye, sides mixed, the key opened afterwards): 22 better, 1 worse, 8 without a difference worth naming. So it stays.
 
-**The 18 questions as real lessons**, from the question to the end (DeepSeek is the tutor; in brackets the middle lesson):
+**The 18 questions as real lessons**, from the question to the end (DeepSeek is the tutor; in brackets the middle lesson). The last column is the same again after the change against silences below:
 
-| | today | new |
-|---|---|---|
-| first words | 1.1 s | 1.0 s |
-| first page | 9.7 s | 8.0 s |
-| work done | 46 s (46) | 56 s (54) |
-| requests to the tutor | 9.7 (11) | 9.1 (6.5) |
-| silence while it works | 4.1 s (0.9) | 10.7 s (1.3) |
-| cost of the AI, of which the look | $0.0050, $0.0005 | $0.0075, $0.0032 |
-| flaws the checks still find, a lesson | 0.22 | 0.06 |
+| | today | new | new, later parts explained |
+|---|---|---|---|
+| first words | 1.1 s | 1.0 s | 1.2 s |
+| first page | 9.7 s (9.2) | 8.0 s (7.5) | 8.8 s (6.6) |
+| work done | 46 s (46) | 56 s (54) | 53 s (54) |
+| requests to the tutor | 9.7 (11) | 9.1 (6.5) | 8.1 (9) |
+| silence while it works | 4.1 s (0.9) | 10.7 s (1.3) | 3.7 s (0) |
+| longest silence of all lessons | 15 s | 106 s | 26 s |
+| cost of the AI, of which the look | $0.0050, $0.0005 | $0.0075, $0.0032 | $0.0071, $0.0033 |
+| flaws the checks still find, a lesson | 0.22 | 0.06 | 0.17 |
 
-No lesson failed, no final page has a script error, and every lesson got its look (1.8 rounds, 3.6 repairs). 2 of 18 had a spoken correction, both of real mistakes (a vaccine "can't make you sick"; Rome ruling "the whole Mediterranean" in 146 BC). One lesson makes the silence longer: the tutor worked on its sailing page for 20 requests, 106 s of them without a word, before the look began. Without that lesson it is 5.1 s.
+No lesson failed, no final page has a script error, and every lesson got its look (1.8 rounds, 3.6 repairs). 3 of the 36 new lessons had a spoken correction, all of real mistakes (a vaccine "can't make you sick"; Rome ruling "the whole Mediterranean" in 146 BC, twice).
+
+### Long silences
+
+In one of these lessons the tutor drew the last part of its sailing page, then repaired it until its 20 requests were used up: 106 s without a word, and the part was never explained. Looking at all 82 recorded lessons, old and new: the last part was never explained in 6 of them (2 of 46 with today's version). The page check isn't the cause (all their pages checked again with both versions: the new one complains a little less, 4.5 against 5.0 lines a lesson). Two faults, both in today's version too:
+
+- "Explain it now, stop polishing" was only said while the page had not been explained at all. Now it also holds for a part added later (`untold` in app.js), and the result that lists a new part's flaws says that nobody has heard about it yet.
+- A flaw is reported twice at most, but one with another percentage each time counted as new ("shown at 74% of its size", 76%, 78%…).
+
+18 lessons again with that (the last column above): every part was explained, the silence is that of today's version. How sure: 10.7 → 3.7 s could still be chance (29%, most of it is the one lesson), the free test `scripts/test/look.cjs` (cases `late` and `broken`) shows that the rule works. The pages themselves are as good as before: by eye, sides mixed, 8 better, 9 worse, 1 the same.
+
+The same lessons showed a fault of our own colour repair: a name for a part that isn't on the page (`LT.label("#not-there", …)`, 2 of 281 lessons) stopped the page's script. Now such a name stays hidden until its part exists, and the page check says which part is missing.
 
 What the look didn't put right: an engine whose four strokes lie on top of each other (its repairs would have taken away half of the drawing or more and were rightly refused), numbers far from the colours of a pH scale, a battery's name on a wire.
 
 ### Not done yet
 
-- Not solved: the tutor sometimes builds and repairs its page in silence, up to its limit of 20 requests (the sailing lesson above).
+- Not solved: the tutor sometimes writes and repairs its *first* page in silence, although it is told to explain it (26 s in the sailing lesson of the last run: four reminders, not followed).
 - Written but not measured (the DeepSeek balance was empty when it ran): the tutor sees a picture of its page after each change. Written and never run: thinking only for repairs; a bigger model for the look; GPT-6 Luna as the tutor.

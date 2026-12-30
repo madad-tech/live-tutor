@@ -1,5 +1,6 @@
-// Does the second look (public/look.js) work inside the app? The tutor and the repairs are canned here, so no AI is
-// called and nothing is paid. Needs the dev server running, in any mode.
+// Does the second look (public/look.js) work inside the app, and does the tutor go on explaining when a part it
+// added has flaws (late)? The tutor and the repairs are canned here, so no AI is called and nothing is paid. Needs
+// the dev server running, in any mode.
 //   node scripts/test/look.cjs [--port 3200] [--device "iPhone 13"] [--only stages,harm]
 // Prints one line per case; exit code 1 when something fails.
 const { chromium, devices } = require("playwright");
@@ -23,6 +24,9 @@ const LESSON = [
   { text: "Good question, let me draw it.", calls: [call("w", "write_file", { path: "day.html", content: PAGE }), point("p1", "This is where the light comes from.", "#sun"), point("p2", "The rays travel straight to the Earth.", "#rays")] },
   { calls: [call("e", "edit_file", { path: "day.html", old_string: '<g id="stage-2"></g>', new_string: '<g id="stage-2"><path id="shade" d="M410 150 A80 80 0 0 1 410 310 Z" fill="#12263f"/><text id="shade-name" x="428" y="60" font-size="26">sunny side</text></g>' }), point("p3", "One half of the Earth has no light: it is night there.", "#shade"), point("p4", "And the Earth turns, so everyone gets a night.", "#earth", true)] },
 ];
+// A box for the second stage with too much text in it, a little less each time.
+const words = (n) => "The Earth turns once a day, so day and night take turns for everyone who lives on it. ".repeat(5).split(" ").slice(0, n).join(" ") + ".";
+const shorten = (id, from, to) => ({ calls: [call(id, "edit_file", { path: "day.html", old_string: words(from), new_string: words(to) })] });
 const sse = (o) => `data: ${JSON.stringify(o)}\n\n`;
 const stream = ({ text, calls = [] }) => (text ? sse({ choices: [{ index: 0, delta: { role: "assistant", content: text } }] }) : "") +
   calls.map((c, index) => sse({ choices: [{ index: 0, delta: { tool_calls: [{ index, id: c.id, type: "function", function: { name: c.name, arguments: JSON.stringify(c.args) } }] } }] })).join("") +
@@ -35,7 +39,8 @@ const none = { problems: [], edits: [], spoken: [] };
 const WEEK = { said: "the Earth turns once a week", true: "it turns once a day" };
 const CASES = {
   // The page is put right while the voice is still on its first stage: that stage is repaired on the board too.
-  stages: { look: (body, n) => (n > 2 ? none : body.focus === "facts" ? { ...none, problems: ["the names"], edits: NAMES } : { ...none, problems: ["the colour"], edits: YELLOW }),
+  // (Slow speech: a sentence that has begun keeps its picture, and a busy machine needs longer for the repair.)
+  stages: { voice: 6000, look: (body, n) => (n > 2 ? none : body.focus === "facts" ? { ...none, problems: ["the names"], edits: NAMES } : { ...none, problems: ["the colour"], edits: YELLOW }),
     check: (r) => [
       [r.chats === 2, `2 requests to the tutor (${r.chats})`], [r.looks.length === 4, `2 rounds of 2 looks (${r.looks.length})`],
       [r.looks.every((b) => b.html && b.image?.startsWith("data:image/jpeg") && b.question && b.said.includes("night there")), "each look gets the code, the picture, the question and the words"],
@@ -66,6 +71,26 @@ const CASES = {
   // Called false in both rounds.
   agreed: { look: (body, n) => (body.focus !== "facts" ? none : { ...none, edits: n <= 2 ? NAMES : [], spoken: [{ ...WEEK, kind: "false" }] }), then: { calls: [point("p5", "One correction: the Earth turns once a day.", "#earth", true)] },
     check: (r) => [[r.chats === 3, `one request to the tutor (${r.chats})`], [r.said.filter((s) => /One correction/.test(s)).length === 1, "one correction aloud"]] },
+  // A part added after the first explanation has a flaw that isn't gone after two tries: the tutor is asked to explain
+  // it all the same, and isn't told about the flaw a third time, although its size is another one each time.
+  late: { look: () => none, lesson: [LESSON[0],
+      { calls: [call("e", "edit_file", { path: "day.html", old_string: "</body>", new_string: `<div id="turn" style="position:absolute;left:20px;top:556px;width:540px;height:64px;overflow:hidden;font-size:24px;line-height:1.3">${words(48)}</div></body>` })] },
+      shorten("f1", 48, 43), shorten("f2", 43, 39), { calls: [point("p3", "And the Earth turns, so everyone gets a night.", "#turn", true)] }],
+    check: (r) => [
+      [/of its size/.test(r.last[2]) && /heard nothing yet about the part you just added/.test(r.last[2]), "a new part with a flaw: explain it together with the fix"],
+      [/of its size/.test(r.last[3]) && /has heard nothing for a while/.test(r.last[3]), "after two silent requests: explain it now"],
+      [/Edited/.test(r.last[4]) && !/of its size/.test(r.last[4]), "the flaw isn't reported a third time"], [r.said.some((s) => /gets a night/.test(s)), "the part is explained"],
+    ] },
+  // The added part has a script error: it is put right first, then explained.
+  broken: { look: () => none, lesson: [LESSON[0],
+      { calls: [call("e", "edit_file", { path: "day.html", old_string: "</body>", new_string: `<script>/* ${"the night side ".repeat(20)}*/ nope();</script></body>` })] },
+      { calls: [call("f1", "edit_file", { path: "day.html", old_string: "nope();", new_string: "nope(1);" })] },
+      { calls: [call("f2", "edit_file", { path: "day.html", old_string: "nope(1);", new_string: "" }), point("p3", "And the Earth turns, so everyone gets a night.", "#earth", true)] }],
+    check: (r) => [
+      [/The page has errors/.test(r.last[2]) && /heard nothing yet about the part you just added/.test(r.last[2]), "a new part with a script error: explain it together with the fix"],
+      [/The page has errors/.test(r.last[3]) && !/has heard nothing for a while/.test(r.last[3]), "it isn't told to stop fixing"],
+      [!r.file.includes("nope") && r.said.some((s) => /gets a night/.test(s)), "the part is put right and explained"],
+    ] },
   // The provider refuses (no credit left): the reply just ends.
   refused: { look: () => null, check: (r) => [[r.chats === 2 && r.file.includes("Moon"), "the reply ends with the page as it is"], [!/fail|error/i.test(r.chat), "and the user sees no error"]] },
   // The user speaks while the look is running.
@@ -74,12 +99,12 @@ const CASES = {
 };
 
 // Speech that takes its time but makes no sound (as in scripts/bench/run.cjs).
-function pretendVoice() {
+function pretendVoice(ms) {
   if (window !== window.top) return;
   let now = null; window.heard = [];
   window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; this.rate = 1; this.pitch = 1; } };
   const end = () => { const u = now; now = null; if (u) { clearTimeout(u.timer); u.onend?.({}); } };
-  Object.defineProperty(window, "speechSynthesis", { configurable: true, value: { speak(u) { now = u; window.heard.push(u.text); setTimeout(() => u.onstart?.({}), 40); u.timer = setTimeout(end, 3500); }, cancel: end, pause() {}, resume() {}, getVoices: () => [], addEventListener() {}, removeEventListener() {} } });
+  Object.defineProperty(window, "speechSynthesis", { configurable: true, value: { speak(u) { now = u; window.heard.push(u.text); setTimeout(() => u.onstart?.({}), 40); u.timer = setTimeout(end, ms); }, cancel: end, pause() {}, resume() {}, getVoices: () => [], addEventListener() {}, removeEventListener() {} } });
 }
 
 (async () => {
@@ -88,14 +113,15 @@ function pretendVoice() {
   let failed = 0;
   const run = async ([name, c]) => {
     const p = await (await browser.newContext(DEVICE ? devices[DEVICE] : { viewport: { width: 1400, height: 800 } })).newPage();
-    const r = { chats: 0, looks: [], board: [], notes: "", errors: [] };
+    const r = { chats: 0, looks: [], board: [], notes: "", last: [], errors: [] };
     p.on("pageerror", (e) => /nope/.test(e.message) || r.errors.push(e.message)); // "nope": the error planted in a repair, seen while it is tried out
-    await p.addInitScript(pretendVoice);
+    await p.addInitScript(pretendVoice, c.voice ?? 3500);
     for (const off of ["choreo", "memory"]) await p.route(`**/api/${off}`, (x) => x.fulfill({ status: 503, body: "off" }));
     await p.route("**/api/chat", (x) => {
       const n = r.chats++, last = x.request().postDataJSON().messages.at(-1);
-      if (n >= 2) r.notes += JSON.stringify(last.content);
-      return x.fulfill({ status: 200, contentType: "text/event-stream", body: stream(LESSON[n] ?? c.then ?? { text: "Done." }) });
+      r.last[n] = JSON.stringify(last.content);
+      if (n >= 2) r.notes += r.last[n];
+      return x.fulfill({ status: 200, contentType: "text/event-stream", body: stream((c.lesson ?? LESSON)[n] ?? c.then ?? { text: "Done." }) });
     });
     await p.route("**/api/review", async (x) => {
       const body = x.request().postDataJSON();
