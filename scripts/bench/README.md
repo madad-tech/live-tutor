@@ -51,7 +51,7 @@ So nothing written into the prompt made the pages better. What is wrong with a p
 | **repairs in code**: colours taken from what is really behind a name, lost shapes put back | 90% [63–100] on the 5 pages of 84 it changed, all others the same | nothing |
 | **only the text column that is too long gets smaller**, not the whole page with its drawing | by eye, sides mixed: 21 better, 2 the same, 0 worse of the 23 pages that were shrunk most | nothing |
 | **`LT.timeline`: the text grows with its room**, up to 24 px | by eye: 7 better, 1 the same of 8 looked at; bigger on 17 of 20 timelines (smallest text 16.6 → 18–22 px). On a phone the year and the title share a line: text 18 → 22–26 px on all 4 tried | nothing |
-| **`LT.axes`: a tangent's length measured on the screen** | by eye: it shows on all 8 pages that have one, before it hid in the curve | nothing |
+| **`LT.axes`: a tangent's length measured on the screen** | by eye: it shows on all 8 pages that use it, before it hid in the curve | nothing |
 | Nunito instead of the system font | 39% [23–55] | nothing |
 | GPT-6 Luna draws the page again (14 pages) | 36% [14–64] | |
 | DeepSeek draws the page again (14 pages) | 29% [7–50] | |
