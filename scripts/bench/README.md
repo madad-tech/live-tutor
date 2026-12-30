@@ -49,6 +49,7 @@ So nothing written into the prompt made the pages better. What is wrong with a p
 | approach | against today | cost a page, time |
 |---|---|---|
 | **repairs in code**: colours taken from what is really behind a name, lost shapes put back | 90% [63–100] on the 5 pages of 84 it changed, all others the same | nothing |
+| **only the text column that is too long gets smaller**, not the whole page with its drawing | by eye, sides mixed: 21 better, 2 the same, 0 worse of the 23 pages that were shrunk most | nothing |
 | Nunito instead of the system font | 39% [23–55] | nothing |
 | GPT-6 Luna draws the page again (14 pages) | 36% [14–64] | |
 | DeepSeek draws the page again (14 pages) | 29% [7–50] | |
@@ -68,7 +69,9 @@ Today's look: Luna lists what is wrong, the tutor repairs it. It is worth having
 | the same, a fairer check (names in the way are moved; one more flaw may wait for the next round) | 71% [54–86] | $0.0013, 20 s |
 | **two specialists at the same time**, facts and looks, two rounds | **79% [66–89]** (correct 61, clear 79, beautiful 71) | $0.0030, 23 s |
 
-The last one is in the app (`public/look.js`, `api/_routes/review.js`), with the repairs in code. It changed 25 of the 28 pages and left none of the 18 flaws the checks had found.
+The last one is in the app (`public/look.js`, `api/_routes/review.js`), with the repairs in code and the text column. It changed 25 of the 28 pages and left none of the 18 flaws the checks had found.
+
+The text column (`fit` in papers.js): 1 page in 6 was too tall by a few lines of text beside the drawing, so all of it was shown at 80–98% with an empty strip on the right. Of 254 saved pages 212 look exactly as before and 42 changed; no text is newly cut off, and only 3 pages got clearly smaller text (by 1–2 px). 5–40 ms of work.
 
 **How sure is the 79%?** All percentages here come from one judge, GPT-6.1 Terra. The weaker ones saw less in the same 28 pairs: DeepSeek with high thinking 61%, with low thinking 55%, the two Gemini Flash Lite models 50%. So the pairs were compared once more by eye, with the sides mixed and the key opened only afterwards (Claude, not a person): new look better 16 times, worse 4 times, no difference 8 times, which makes 71% [62–80]; the same answer as Terra in 20 pairs, the opposite in 2. These 14 questions were also used to choose the winner, so expect somewhat less on others.
 
