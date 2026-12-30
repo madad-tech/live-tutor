@@ -2,7 +2,8 @@
 // The AI talks (its text is spoken) and draws by writing HTML "papers" with tools,
 // like a coding agent: write_file, read_file, edit_file, view_file. The tools run here,
 // in the browser, and you watch each paper being written live.
-import { paperPicture, runTool, listFiles, getFile, getActive, setActive, onPapersChange, paperDoc, partialJsonString, filledSpot, countMatches, forgetReads, exportPapers, importPapers, paperImage, emptySpots, setBoardCapture, usesMath, mathLoaded, loadMath, getBoardSize, setBoardSize, paperSize, setToldSize, getWriteSize, paperView, checkPaper, setDeferMinor, setImageFetcher } from "./papers.js";
+import { runTool, listFiles, getFile, getActive, setActive, onPapersChange, paperDoc, partialJsonString, filledSpot, countMatches, forgetReads, exportPapers, importPapers, paperImage, emptySpots, setBoardCapture, usesMath, mathLoaded, loadMath, getBoardSize, setBoardSize, paperSize, setToldSize, getWriteSize, paperView, setDeferMinor, setImageFetcher, checkPaper, applyEdits, runsWell } from "./papers.js";
+import { lookAgain } from "./look.js";
 import { openFile, openWebPage, describe, openPage, ensurePage, isAttached, pagePath, forgetAttachments } from "./attach.js";
 import { createCharacter, checkPlan, checkDraws } from "./character.js";
 import { createEar, withoutEcho } from "./listen.js";
@@ -1625,10 +1626,6 @@ async function runCall(t, call) {
       flagged.delete(page);
       fixingSince.delete(page);
     }
-    if (fixingFrom.has(page) && call.result.ok && content !== fixingFrom.get(page)) {
-      for (const item of speechQueue) if (item.point?.path === page) item.point.content = content;
-      fixingFrom.set(page, content);
-    }
     if (turn === t) showActive();
   }
 }
@@ -2159,56 +2156,68 @@ async function emptyStageSpots(t) {
   return out;
 }
 
-// ---- the second look ----
-// The automatic checks measure the page (overlaps, cut-off text, script errors); they can't tell that c² sits
-// on the wrong side, that index 7 isn't 38, or that a bar is empty. So when the reply is otherwise done,
-// while the voice is still explaining, a small model looks at the finished picture (/api/review). What it
-// finds goes to the tutor with the picture; the tutor decides and fixes quietly. Twice per reply at most
-// (the second time only to check its fixes), and not for a page the last look already saw.
-const MAX_LOOKS = 2;
-async function secondLook(t, step) {
-  if (t.auto || t.looks >= MAX_LOOKS || step + 2 >= MAX_STEPS || turn !== t) return false;
+// ---- the second look (look.js) ----
+// When the reply is otherwise done, while the voice is still explaining, a small model looks at the finished
+// pages and repairs them. The tutor isn't asked again, except when something it SAID was wrong: then it gets a
+// note and may correct itself in one sentence. Returns true when there is such a note (never when this is the
+// last step the reply may take).
+async function secondLook(t, last = false) {
+  if (t.auto || turn !== t) return false;
   const pages = [...t.touched].filter((p) => getFile(p) != null && t.looked.get(p) !== getFile(p)).slice(-2);
   if (!pages.length) return false;
   t.looks++;
   t.activity = "Looking at the page";
   updateStatus();
-  const found = await Promise.all(pages.map(async (path) => {
-    t.looked.set(path, getFile(path));
+  const wrong = [];
+  await Promise.all(pages.map(async (path) => {
     const m = mon("tool", "second look", `⏳ ${path}`);
     try {
-      const image = await paperPicture(path);
-      const res = await api("/api/review", { paper: path, image, question: t.asked, said: t.said.map((x) => x.text).join(" ") }, t.controller.signal);
-      const data = await res.json();
-      if (!res.ok) throw new Error(data?.error ?? `server said ${res.status}`);
-      if (data.cost) addCost(t, data.cost);
-      const problems = data.problems ?? [];
-      m.set({ cls: "tool ok", sum: `✓ ${path}: ${problems.length} possible problems`, ms: performance.now() - m.t, detail: JSON.stringify(problems, null, 1) });
-      return { path, image, problems };
+      const rounds = await lookAgain(path, {
+        question: t.asked,
+        said: (t.said ?? []).map((x) => x.text).join(" "),
+        alive: () => turn === t,
+        selectors: () => speechQueue.filter((i) => i.point?.path === path && i.point.selector).map((i) => i.point.selector),
+        changed: (before, edits) => showRepaired(path, before, edits),
+        ask: async (body) => {
+          const res = await api("/api/review", body, t.controller.signal);
+          const data = await res.json();
+          if (!res.ok) throw new Error(data?.error ?? `server said ${res.status}`);
+          if (data.cost) addCost(t, data.cost);
+          return data;
+        },
+      });
+      wrong.push(...rounds.map((r) => r.spoken).filter(Boolean).slice(0, 1).map((what) => ({ path, what })));
+      const done = rounds.reduce((n, r) => n + r.done, 0);
+      m.set({ cls: "tool ok", sum: `✓ ${path}: ${done ? `${done} repairs` : "nothing to repair"} in ${rounds.length} look${rounds.length > 1 ? "s" : ""}`, ms: performance.now() - m.t, detail: JSON.stringify(rounds, null, 1) });
+      trace("look", { path, rounds: rounds.map((r) => ({ problems: r.problems.length, edits: r.edits.length, done: r.done, why: r.why, spoken: r.spoken || undefined })) });
     } catch (e) {
       m.set({ cls: "tool bad", sum: `✗ ${path}: ${e.message}`, ms: performance.now() - m.t });
-      return { path, problems: [] };
     }
+    t.looked.set(path, getFile(path));
   }));
-  if (turn !== t) return false;
-  trace("look", { problems: found.reduce((n, f) => n + f.problems.length, 0) });
-  const bad = found.filter((f) => f.problems.length);
-  if (!bad.length) return false;
-  for (const { path, image, problems } of bad) {
-    history.push({ role: "user", content: [
-      { type: "text", text: `[Automatic note, not from the user: a second look at ${path} found these possible problems. The picture shows the page as the student sees it now.\n${problems.map((p, i) => `${i + 1}. ${p.part}: ${p.problem}${p.fix ? ` Suggestion: ${p.fix}` : ""}`).join("\n")}\nCheck each one yourself against the picture and the facts; the reviewer can be mistaken, and a page that was right must stay as it is. Fix every real one now, in one message: small edits with edit_file (read_file first if you need the exact text), or write_file with the complete page if the drawing is wrong at its base; keep the ids and everything that is right. Work wrong positions and numbers out in code. Everything you said was already said aloud: say nothing about this. Only if something you SAID was wrong, correct it in one short point. If nothing is really wrong, answer only: OK]` },
-      { type: "image_url", image_url: { url: image } },
-    ] });
-    fixingFrom.set(path, getFile(path));
-  }
-  // From here on it is fixing after the last sentence: plain text isn't spoken, and the reply ends when its edits work.
+  if (turn !== t || last || t.corrected || !wrong.length) return false;
+  t.corrected = true;
+  history.push({ role: "user", content: `[Automatic note, not from the user: someone who checked your explanation says that something you said aloud isn't true.\n${wrong.map((w) => `- ${w.what}`).join("\n")}\nThe page itself was already put right: change nothing on it. If you are sure it was wrong, correct it now with one point (path ${wrong[0].path}, final: true) that says one short sentence. If what you said was right, or only simplified, answer only: OK]` });
+  // From here on plain text isn't spoken, and the reply ends with the correction.
   t.closing = true;
   t.closingSteps = 0;
   return true;
 }
-// Pages being fixed after a second look -> the version that was looked at: sentences still waiting to be
-// spoken show the fixed page once it passes the checks.
-const fixingFrom = new Map();
+
+// The page was repaired: sentences still waiting to be spoken show the repaired page. The board follows the
+// voice, so earlier stages of the page wait there too: they get the same repairs where they fit.
+async function showRepaired(path, before, edits) {
+  const versions = new Map([[before, getFile(path)]]), size = paperSize(path);
+  const waiting = () => speechQueue.filter((i) => i.point?.path === path);
+  await Promise.all([...new Set(waiting().map((i) => i.point.content))].filter((c) => !versions.has(c)).map(async (c) => {
+    const r = applyEdits(c, edits);
+    if (r.done && (await runsWell(r.content, size))) versions.set(c, r.content);
+  }));
+  for (const i of waiting()) i.point.content = versions.get(i.point.content) ?? i.point.content;
+  fixingSince.delete(path);
+  flagged.delete(path);
+  showActive();
+}
 
 // Minor layout problems of a page not explained yet wait for its next stage (papers.js).
 setDeferMinor((path) => !!turn && !turn.auto && !turn.pointed.has(path));
@@ -2290,11 +2299,12 @@ async function ask(userText, { auto = false, docs = [], parts = [], failed = [] 
       // The explanation was said to the end: a few rounds of fixes at most (each one reloads the
       // page the student is now trying), then stop.
       if (t.closing && ((step >= WRAP_UP_AT && !t.looks) || t.closingSteps++ >= CLOSING_STEPS)) {
-        // Out of fix rounds: a page nobody has looked at yet still gets its one look.
-        if (t.looks || !(await secondLook(t, step))) break;
+        // Out of fix rounds: a page nobody has looked at yet still gets its look.
+        if (!(await secondLook(t))) break;
       }
       if (step === MAX_STEPS) {
-        addMsg("tutor note", `(Stopped after ${MAX_STEPS} steps. Ask me to continue if the drawing isn't finished.)`);
+        await secondLook(t, true);
+        if (turn === t) addMsg("tutor note", `(Stopped after ${MAX_STEPS} steps. Ask me to continue if the drawing isn't finished.)`);
         break;
       }
       if (step === WRAP_UP_AT) {
@@ -2343,7 +2353,7 @@ async function ask(userText, { auto = false, docs = [], parts = [], failed = [] 
       }
       if (!msg.tool_calls.length) {
         if (msg.content) history.push(assistant);
-        if (await secondLook(t, step)) continue;
+        if (await secondLook(t)) continue;
         break;
       }
       assistant.tool_calls = msg.tool_calls.map(cleanCall);
@@ -2445,7 +2455,7 @@ async function ask(userText, { auto = false, docs = [], parts = [], failed = [] 
       if (msg.stalled) history.push({ role: "user", content: "[Automatic note, not from the user: your last message was cut off by a network problem after these tool calls. Carry on from where it stopped.]" });
       if (closingNote && !endReply) history.push({ role: "user", content: `[Automatic note, not from the user: ${closingNote}]` });
       pruneImages();
-      if (endReply && !msg.stalled && !(await secondLook(t, step))) break;
+      if (endReply && !msg.stalled && !(await secondLook(t))) break;
     }
   } catch (err) {
     if (turn !== t) return;
@@ -2461,7 +2471,6 @@ async function ask(userText, { auto = false, docs = [], parts = [], failed = [] 
     trace("done");
     chClose(true);
     releaseFixes();
-    fixingFrom.clear();
     showSources(t);
     showCost(t);
     refreshUsage(); // "≈ N lessons left"

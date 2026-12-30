@@ -170,7 +170,7 @@ if(window.LT_ZOOM&&LT_ZOOM.move){ov.animate([{opacity:0},{opacity:0,offset:.8},{
 return rs.length};
 /* fit: a page bigger than the board is shown shrunk to fit, not cut off. Text in a box that clips it (overflow hidden) gets smaller until it fits; a page taller or wider than the board is zoomed out. Undone and done again after each change. */
 /* a stage spot with data-lt-replaces="#stage-2" hides that earlier state once it has content */const hideReplaced=()=>{for(const s of document.querySelectorAll("[data-lt-replaces]")){if(!s.childElementCount&&!s.textContent.trim())continue;for(const q of s.getAttribute("data-lt-replaces").split(",")){try{document.querySelectorAll(q.trim()).forEach(o=>{if(o!==s&&!o.contains(s)&&!s.contains(o))o.style.display="none"})}catch(_){}}}};
-let fitted=null;const fit=()=>{if(window.LT_ZOOM)return null;try{hideReplaced()}catch(_){}const b=document.body;if(!b)return null;
+let fitted=null;const fit=()=>{if(window.LT_ZOOM)return null;try{if(window.LT&&LT._repair)LT._repair()}catch(_){}try{hideReplaced()}catch(_){}const b=document.body;if(!b)return null;
 if(fitted){fitted.fs.slice().reverse().forEach(([e,v,p])=>{if(v)e.style.setProperty("font-size",v,p);else e.style.removeProperty("font-size")});if(fitted.z0)b.style.setProperty("zoom",fitted.z0[0],fitted.z0[1]);else b.style.removeProperty("zoom")}
 const W=innerWidth,H=innerHeight,cs=e=>getComputedStyle(e),fs=[];let k=1,z=1,kc=null;
 const clips=e=>{if(e===b||e===document.documentElement||e instanceof SVGElement||/^(TEXTAREA|SELECT|INPUT)$/.test(e.tagName))return false;const s=cs(e);return s.overflowX!=="visible"||s.overflowY!=="visible"};
@@ -232,6 +232,9 @@ if(window.LT_ZOOM)for(const e of document.querySelectorAll("#doc i")){const b=R(
 for(const e of document.body.querySelectorAll("*")){if(texts.length>=150)break;if(/^(script|style|title|desc|tspan|option)$/i.test(e.tagName))continue;if(e.closest("#lt-ov")||(e.closest(".katex")&&!e.classList.contains("katex")))continue;if(!/^text$/i.test(e.tagName)&&!e.classList.contains("katex")&&![...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim()))continue;const b=R(e);if(b.w*b.h>=20)texts.push(b)}
 /* what the student uses: handles, controls, answer boxes */const hot=[...document.querySelectorAll("[data-lt-drag],[data-lt-click],[data-lt-answer],input,button,select,textarea")].slice(0,40).map(R).filter(b=>b.w*b.h>0);
 return{els,texts,hot}};
+/* what the drawing is made of, as far as it can be seen: the number of shapes and the names on it */const drawn=()=>{const seen=(e,min)=>{const b=e.getBoundingClientRect();if(b.width+b.height<min||b.right<0||b.bottom<0||b.left>innerWidth||b.top>innerHeight||getComputedStyle(e).visibility==="hidden")return false;for(let x=e;x&&x!==document.documentElement;x=x.parentElement)if(+getComputedStyle(x).opacity<.05&&!x.getAnimations().length)return false;return true};
+const all=(q,min)=>[...document.querySelectorAll(q)].filter(e=>!e.closest("#lt-ov,defs,marker,clipPath,mask,pattern,symbol")&&seen(e,min));
+return{shapes:all("svg path,svg circle,svg ellipse,svg rect,svg line,svg polygon,svg polyline,svg image,svg use,img,canvas",12).length,names:all("svg text",4).map(e=>e.textContent.trim()).filter(Boolean)}};
 /* empty elements with an id: stage spots not filled yet, and timeline events not shown yet */const emptyIds=()=>[...document.querySelectorAll("[id]")].filter(e=>e.matches(".lt-event")&&e.style.visibility==="hidden"||!e.childElementCount&&!e.textContent.trim()&&!/^(img|canvas|input|textarea|video|audio|iframe|use|image|br|hr|stop|path|circle|rect|ellipse|line|polyline|polygon|text|tspan)$/i.test(e.tagName)&&(e.tagName.toLowerCase()==="g"||(()=>{const r=e.getBoundingClientRect();return r.width*r.height===0})())).map(e=>e.id);
 addEventListener("message",async e=>{const d=e.data;if(!d||!/^lt-/.test(d.type))return;
 if(d.type==="lt-point"){const count=point(d),z=window.LT_ZOOM,bx=z?boxes():null;/* where the lines are after the zoom, before it starts moving */if(z&&z.move){z.move();z.move=null}return parent.postMessage({type:"lt-result",id:d.id,count,box:lastBox,boxes:bx},"*")}
@@ -271,7 +274,7 @@ await new Promise(r=>setTimeout(r,300));tryingControls=false}
 if(d.type==="lt-errors")return parent.postMessage({type:"lt-result",id:d.id,errors:errs.slice(0,10),layout:lay.P,texts:lay.V,boxes:lay.B,bare,fixed,empty:emptyIds()},"*");
 if(d.type==="lt-empty")return parent.postMessage({type:"lt-result",id:d.id,ids:emptyIds()},"*");
 if(d.type==="lt-boxes")return parent.postMessage({type:"lt-result",id:d.id,errors:errs.slice(0,10),...boxes(),...snap()},"*");
-if(d.type==="lt-count"){let n=-1;try{n=document.querySelectorAll(d.selector).length}catch(_){}return parent.postMessage({type:"lt-result",id:d.id,count:n},"*")}
+if(d.type==="lt-count"){const num=q=>{try{return document.querySelectorAll(q).length}catch(_){return -1}};return parent.postMessage({type:"lt-result",id:d.id,count:num(d.selector),counts:(d.selectors||[]).map(num),...drawn()},"*")}
 if(d.type==="lt-snaps"){const caps=[];/* moments are counted from the start of the page */for(const t of d.times){const w=t-performance.now();if(w>0)await new Promise(r=>setTimeout(r,w));caps.push({...snap(),at:Math.round(performance.now())})}return parent.postMessage({type:"lt-result",id:d.id,errors:errs.slice(0,10),caps},"*")}
 parent.postMessage({type:"lt-result",id:d.id,errors:errs.slice(0,10),...snap()},"*")})})()<\/script>`.replace(/\n/g, ""); // one line, so error line numbers match the paper
 
@@ -666,6 +669,68 @@ export async function countMatches(path, selector) {
   } catch {
     return 0;
   }
+}
+
+// ---------- repairs from the second look (public/look.js) ----------
+
+// Put exact repairs into a page: each piece of code is replaced where it stands, if it is there exactly once
+// (spaces at the ends of its lines aside). The others are left out: an earlier stage of the page, for
+// example, doesn't have the parts drawn later.
+export function applyEdits(content, edits) {
+  let done = 0;
+  for (const { old, new: now } of edits) {
+    const n = content.split(old).length - 1;
+    const piece = n === 1 ? old : n ? null : looseFind(content, old);
+    if (!piece || piece === "many") continue;
+    content = content.replace(piece, () => now);
+    done++;
+  }
+  return { content, done };
+}
+
+export const graveProblems = (found) => (found.match(/^- .*/gm) ?? []).filter((m) => !MINOR.test(m)).length;
+const broken = (found) => /The page has errors when it runs|^Problem/m.test(found);
+
+// What a repair must never do: take a part of the drawing away. Seen in a test: a boat with its forces was finished,
+// and the repair hid all of it "so the zig-zag is clear". Of 89 repaired pages only that one lost more than a
+// tenth of its shapes, or three names.
+const wordsIn = (names) => new Set(names.flatMap(wordsOf));
+function lostPart(had, has) {
+  if (!had || !has) return "";
+  if (had.shapes - has.shapes >= 3 && has.shapes < had.shapes * 0.8) return `${had.shapes - has.shapes} of ${had.shapes} shapes`;
+  const now = wordsIn(has.names), lost = had.names.filter((t) => { const w = wordsOf(t); return w.length && w.filter((x) => now.has(x)).length < w.length / 2; });
+  return lost.length >= 3 ? `the names ${lost.slice(0, 5).join(", ")}` : "";
+}
+
+// Repair a finished page and keep the result only if the page still works: no new script error, not more than
+// `slack` new overlaps or cut-off parts (found: what checkPaper said before; the next look puts right what is left),
+// the whole drawing still there, with everything the voice still has to point at (selectors). Labels that got into
+// the way are moved to a clear spot, as after the tutor's own edits.
+// Returns { done: how many repairs, found: the new check } or { done: 0, why }.
+export async function repairPaper(path, edits, { found = "", selectors = [], slack = 0 } = {}) {
+  path = normPath(path);
+  const content = files.get(path), v = version.get(path), size = paperSize(path);
+  if (content == null) return { done: 0, why: "no such page" };
+  const next = applyEdits(content, edits);
+  if (!next.done) return { done: 0, why: "no repair fits the page" };
+  let result = next.content;
+  selectors = [...new Set(selectors)];
+  const count = (html) => inspectPage(html, "lt-count", { selectors }, size).catch(() => null);
+  const [check, had, has] = await Promise.all([pageProblems(next.content, { all: true, size, fix: { save: (moved) => { result = moved; } } }), count(content), count(next.content)]);
+  const now = check.trim(), gone = selectors.filter((_, i) => had?.counts[i] > 0 && has?.counts[i] === 0), lost = lostPart(had, has);
+  if (broken(now) && !broken(found)) return { done: 0, why: `the repaired page has an error: ${now.slice(0, 200)}` };
+  if (graveProblems(now) > graveProblems(found) + slack) return { done: 0, why: `the repaired page has more problems: ${now.slice(0, 300)}` };
+  if (gone.length || lost) return { done: 0, why: `${gone.join(", ") || lost} would be gone` };
+  if (version.get(path) !== v) return { done: 0, why: "the page changed meanwhile" };
+  files.set(path, result); // not setFile: the board stays on the page it shows
+  version.set(path, v + 1);
+  onChange();
+  return { done: next.done, found: now };
+}
+
+// Whether a version of a page runs without a script error.
+export async function runsWell(content, size) {
+  return !(await inspectPage(content, "lt-errors", {}, size).catch(() => ({ errors: ["?"] }))).errors.length;
 }
 
 // ---------- saving, new lesson, download ----------

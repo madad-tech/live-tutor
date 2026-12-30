@@ -66,15 +66,18 @@ async function lesson(browser, name, run) {
     out.firstLive = at(tr.find((e) => e.ev === "board" && e.live));
     out.firstPage = at(tr.find((e) => e.ev === "board" && !e.live));
     out.done = at(tr.find((e) => e.ev === "done"));
-    // Silences of more than 1.2 s between two sentences, while the tutor was still working.
-    out.silence = 0;
+    // Silences of more than 1.2 s while the tutor was still working: gaps between two sentences, and the tail from
+    // its last sentence to the end of its work (nobody waits then, but the page can still change).
+    out.gaps = 0; out.tail = 0;
     let hush = null;
     for (const e of tr) {
-      if (e.ev === "say") { if (hush != null && e.t - hush > 1200) out.silence += (e.t - hush) / 1000; hush = null; }
+      const quiet = hush != null && e.t - hush > 1200 ? (e.t - hush) / 1000 : 0;
+      if (e.ev === "say") { out.gaps += quiet; hush = null; }
       if (e.ev === "hush") hush = e.t;
-      if (e.ev === "done") { if (hush != null && e.t - hush > 1200) out.silence += (e.t - hush) / 1000; break; }
+      if (e.ev === "done") { out.tail = quiet; break; }
     }
-    out.looks = tr.filter((e) => e.ev === "look").map((e) => e.problems);
+    out.silence = out.gaps + out.tail;
+    out.looks = tr.filter((e) => e.ev === "look").map((e) => e.rounds); // what the second look found and repaired, page by page
     out.boardChanges = tr.filter((e) => e.ev === "board" && !e.live).length;
     out.said = await p.evaluate(() => [...document.querySelectorAll(".msg.tutor:not(.note)")].map((e) => e.textContent).join(" "));
     const lessonId = await p.evaluate(() => { const k = Object.keys(localStorage).find((k) => k.startsWith("lt-lesson")); return k ? JSON.parse(localStorage.getItem(k)).id : null; });
@@ -128,7 +131,7 @@ async function lesson(browser, name, run) {
       if (old >= 0) done.splice(old, 1);
       done.push(l);
       fs.writeFileSync(file, JSON.stringify(done, null, 1));
-      console.log(`${path.basename(OUT)} ${k}-${r}: ${l.failed ? "FAILED " + l.failed : `${l.pages.length} page(s), ${l.done.toFixed(0)} s, heard ${l.firstHeard?.toFixed(1)} s, silence ${l.silence.toFixed(0)} s, ${l.requests} requests, $${l.cost.toFixed(4)}, problems left ${l.pages.reduce((n, p) => n + p.problems.length, 0)}, looks ${l.looks.join("+") || "-"}${l.stepErrors.length ? ", STEP ERRORS " + l.stepErrors.join(" | ") : ""}`}`);
+      console.log(`${path.basename(OUT)} ${k}-${r}: ${l.failed ? "FAILED " + l.failed : `${l.pages.length} page(s), ${l.done.toFixed(0)} s, heard ${l.firstHeard?.toFixed(1)} s, silent gaps ${l.gaps.toFixed(0)} s, after the last sentence ${l.tail.toFixed(0)} s, ${l.requests} requests, $${l.cost.toFixed(4)}, problems left ${l.pages.reduce((n, p) => n + p.problems.length, 0)}, repairs ${l.looks.map((rounds) => rounds.map((r) => (r.why ? "refused" : r.done)).join("+")).join(" and ") || "-"}${l.stepErrors.length ? ", STEP ERRORS " + l.stepErrors.join(" | ") : ""}`}`);
     }
   }));
   await browser.close();

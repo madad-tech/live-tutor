@@ -10,7 +10,7 @@
 // orders 12 times out of 14: more lessons say more than more looks at the same one).
 // score: each lesson alone: the topic's facts (yes / no / absent) and 1-10 for clear and beautiful.
 // Answers are kept in <folder B>/judge-<...>.json and not asked for again. Needs OPENAI_API_KEY (or GEMINI_API_KEY
-// for a gemini-... judge). The judge is never the model that draws.
+// for a gemini-... judge, which is free but slow). The judge is never the model that draws.
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
@@ -24,7 +24,7 @@ const TOPICS = JSON.parse(fs.readFileSync(opt("--topics", path.join(path.dirname
 const only = opt("--only", null)?.split(",");
 const PARALLEL = +opt("--parallel", 6);
 // US$ per 1M tokens (developers.openai.com/api/docs/pricing, 2026-12-30): input, cached input, output.
-const PRICE = { "gpt-6-luna": [0.1, 0.01, 0.5], "gpt-6.1-terra": [1, 0.05, 5], "gpt-6.2-sol": [2, 0.1, 10] };
+const PRICE = { "gpt-6-luna": [0.1, 0.01, 0.5], "gpt-6.1-terra": [1, 0.05, 5], "gpt-6.2-sol": [2, 0.1, 10], "deepseek-chat": [0.3, 0.006, 1.2] }; // DeepSeek: half of this off-peak
 
 const LOOK = `The pages were drawn live by an AI tutor while it talked, to answer the question of a curious person who is not an expert. You are an expert in the subject and a demanding art director. You see each page as that person sees it at the end.`;
 const PAIR = `You compare two versions, A and B, of the page (or pages) made for the same question. ${LOOK}
@@ -56,21 +56,31 @@ const pages = (dir, l, name) => (l.pages?.length ? l.pages.slice(-3).flatMap((p,
 const question = (t) => ({ type: "text", text: `The question: "${t.q}"\nFacts a right drawing respects:\n${t.facts.map((f, i) => `${i + 1}. ${f}`).join("\n")}` });
 
 let spent = 0;
+// A free Gemini key allows 5 requests a minute: --every 12500 (milliseconds between two requests) keeps to that.
+const EVERY = +opt("--every", MODEL.startsWith("gemini") ? 12500 : 0);
+let next = 0;
+async function turn() {
+  const at = Math.max(Date.now(), next);
+  next = at + EVERY;
+  await new Promise((r) => setTimeout(r, at - Date.now()));
+}
 async function ask(system, content) {
-  const gemini = MODEL.startsWith("gemini");
-  const url = gemini ? "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions" : "https://api.openai.com/v1/chat/completions";
+  const [url, key, limit] = MODEL.startsWith("gemini") ? ["https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", "GEMINI_API_KEY", { max_tokens: 6000 }]
+    : MODEL.startsWith("deepseek") ? ["https://api.deepseek.com/chat/completions", "DEEPSEEK_API_KEY", { max_tokens: 16000 }]
+    : ["https://api.openai.com/v1/chat/completions", "OPENAI_API_KEY", { max_completion_tokens: 6000 }];
   let last = "";
   for (let i = 0; i < 5; i++) {
     try {
+      await turn();
       const res = await fetch(url, {
         method: "POST",
-        headers: { "content-type": "application/json", authorization: `Bearer ${process.env[gemini ? "GEMINI_API_KEY" : "OPENAI_API_KEY"] || "dummy"}` },
-        body: JSON.stringify({ model: MODEL, reasoning_effort: EFFORT, [gemini ? "max_tokens" : "max_completion_tokens"]: 6000, response_format: { type: "json_object" }, messages: [{ role: "system", content: system }, { role: "user", content }] }),
-        signal: AbortSignal.timeout(90000),
+        headers: { "content-type": "application/json", authorization: `Bearer ${process.env[key] || "dummy"}` },
+        body: JSON.stringify({ model: MODEL, reasoning_effort: EFFORT, ...limit, response_format: { type: "json_object" }, messages: [{ role: "system", content: system }, { role: "user", content }] }),
+        signal: AbortSignal.timeout(150000),
       });
       const text = await res.text();
       if (!res.ok) { last = `${res.status} ${text.slice(0, 200)}`; if (res.status === 400 || res.status === 401) break; await new Promise((r) => setTimeout(r, res.status === 429 ? 8000 * (i + 1) : 2000)); continue; }
-      const data = JSON.parse(text), u = data.usage ?? {}, p = PRICE[MODEL] ?? [0, 0, 0], hit = u.prompt_tokens_details?.cached_tokens ?? 0;
+      const data = JSON.parse(text), u = data.usage ?? {}, p = PRICE[MODEL] ?? [0, 0, 0], hit = u.prompt_cache_hit_tokens ?? u.prompt_tokens_details?.cached_tokens ?? 0;
       const usd = ((u.prompt_tokens - hit) * p[0] + hit * p[1] + (u.completion_tokens ?? 0) * p[2]) / 1e6;
       spent += usd;
       return { ...JSON.parse(data.choices[0].message.content.replace(/^```(?:json)?\s*|\s*```$/g, "")), usd, tokens: [u.prompt_tokens, u.completion_tokens] };
