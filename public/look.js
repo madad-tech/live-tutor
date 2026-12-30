@@ -33,12 +33,20 @@ export async function lookAgain(path, { question, said, ask, alive = () => true,
     const round = { problems: answers.flatMap((a) => a.problems ?? []), edits: answers.flatMap((a) => a.edits ?? []), spoken: answers.map((a) => a.spoken).find(Boolean) ?? "", done: 0 };
     rounds.push(round);
     if (!round.edits.length || !alive() || getFile(path) !== html) break;
-    const kept = await repairPaper(path, round.edits, { found, selectors: selectors(), slack: rounds.length < max ? 1 : 0 });
-    round.done = kept.done;
-    if (kept.why) round.why = kept.why;
-    if (!kept.done) break;
-    found = kept.found;
-    await changed(html, round.edits);
+    // How many overlaps and cut-off parts the repaired page may have: one more than now, none in the last round.
+    const limit = graveProblems(found) + (rounds.length < max ? 1 : 0), used = [];
+    const repair = async (edits) => {
+      const kept = await repairPaper(path, edits, { found, selectors: selectors(), slack: limit - graveProblems(found) });
+      round.done += kept.done;
+      if (kept.why) round.why ??= kept.why;
+      if (kept.done) { found = kept.found; used.push(...edits); }
+      return kept.done;
+    };
+    // Refused together: each look's repairs by themselves, so that a bad one doesn't cost the other's good ones.
+    const each = answers.map((a) => a.edits ?? []).filter((e) => e.length);
+    if (!await repair(round.edits) && each.length > 1) for (const edits of each) if (alive()) await repair(edits);
+    if (!used.length) break;
+    await changed(html, used);
   }
   return rounds;
 }

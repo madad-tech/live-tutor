@@ -50,6 +50,8 @@ So nothing written into the prompt made the pages better. What is wrong with a p
 |---|---|---|
 | **repairs in code**: colours taken from what is really behind a name, lost shapes put back | 90% [63–100] on the 5 pages of 84 it changed, all others the same | nothing |
 | **only the text column that is too long gets smaller**, not the whole page with its drawing | by eye, sides mixed: 21 better, 2 the same, 0 worse of the 23 pages that were shrunk most | nothing |
+| **`LT.timeline`: the text grows with its room**, up to 24 px | by eye: 7 better, 1 the same of 8 looked at; bigger on 17 of 20 timelines (smallest text 16.6 → 18–22 px). On a phone the year and the title share a line: text 18 → 22–26 px on all 4 tried | nothing |
+| **`LT.axes`: a tangent's length measured on the screen** | by eye: it shows on all 8 pages that have one, before it hid in the curve | nothing |
 | Nunito instead of the system font | 39% [23–55] | nothing |
 | GPT-6 Luna draws the page again (14 pages) | 36% [14–64] | |
 | DeepSeek draws the page again (14 pages) | 29% [7–50] | |
@@ -73,6 +75,15 @@ The last one is in the app (`public/look.js`, `api/_routes/review.js`), with the
 
 The text column (`fit` in papers.js): 1 page in 6 was too tall by a few lines of text beside the drawing, so all of it was shown at 80–98% with an empty strip on the right. Of 254 saved pages 212 look exactly as before and 42 changed; no text is newly cut off, and only 3 pages got clearly smaller text (by 1–2 px). 5–40 ms of work.
 
+Two mistakes in the library, found by looking at the pictures, not by a check:
+
+- The tangent's length was counted in the graph's own units, so on a graph that rises quickly it shrank to a few pixels and hid in the curve: in a lesson about the derivative, the one line it is about.
+- `LT.svg` with an element instead of a box (2 of the 8 lessons that used it) made a drawing "undefined" wide in the corner of the board: the graph ran into the title and names didn't know where the drawing ends. Now the drawing fills the element.
+
+All 300 saved pages again with these changes: no text became smaller, and the checks find 68 problems instead of 69 (two gone, and one real one that nothing had reported, see "shapes that never show" below).
+
+**A refused round.** When the repaired page would be worse, the whole round used to be dropped, the good repairs with the bad one: 2 of 45 rounds with Luna, 11 of 82 with DeepSeek. Now each specialist's repairs are then tried by themselves. 12 of those 13 rounds again (in the last one only one specialist had repairs): 11 keep something, no page has more problems; by eye (sides known) 7 pages better, 2 the same, 2 worse. The two worse ones are DeepSeek's repairs (it turned a right arrow round); both of Luna's are better.
+
 **How sure is the 79%?** All percentages here come from one judge, GPT-6.1 Terra. The weaker ones saw less in the same 28 pairs: DeepSeek with high thinking 61%, with low thinking 55%, the two Gemini Flash Lite models 50%. So the pairs were compared once more by eye, with the sides mixed and the key opened only afterwards (Claude, not a person): new look better 16 times, worse 4 times, no difference 8 times, which makes 71% [62–80]; the same answer as Terra in 20 pairs, the opposite in 2. These 14 questions were also used to choose the winner, so expect somewhat less on others.
 
 What still went wrong there: on a lens page the facts specialist changed the word "smaller" to "larger" while the other one moved the object, so that the image really became smaller. When a text and the drawing disagree, only one of them may change; a rule for that is still to be tried.
@@ -81,6 +92,10 @@ What still went wrong there: on a lens page the facts specialist changed the wor
 
 - **DeepSeek as the two specialists**, on 18 questions it had not seen: not good enough, 50% [31–72] against today's look (Gemini 2.5 Flash as the judge, itself unproven). It hid a finished boat "so the zig-zag is clear", piled arrowheads onto the fridge, and wrote a price next to a curve that shows another one. Since then a repair may not take a part of the drawing away (`lostPart` in papers.js): of 41 saved repairs tried again, the rule stops only that one.
 - **The tutor hears nothing about overlaps after two silent rounds**, because the look repairs them anyway: as many silent requests as before (3.9 a lesson, 3.8 without) and more flaws left (1.1 a page, 0.6 without). Not kept.
+
+### A check for shapes that never show
+
+A script that divides 0 by 0 gives a line a place of "NaN": it isn't drawn, and the browser raises no error. 1 page of 253 lost its tangent that way. The page check now reports it, so that the tutor or the second look can repair it (tested on that page only; no other of the 300 pages is reported for it).
 
 ### Not done yet
 

@@ -180,6 +180,13 @@
   /* An <svg> placed on a box of the board; its own units are board pixels from the box's corner. */
   LT.svg = function (box, o) {
     o = o || {};
+    /* an element instead of a box: the drawing fills it */
+    var host = typeof box === "string" || (box && box.nodeType) ? svgOf(box) : null;
+    if (host) {
+      if (o.id && host.id && host.id !== o.id) return mk("g", { id: o.id }, host);
+      if (o.id) host.id = o.id;
+      return host;
+    }
     var parent = $(o.parent) || document.body;
     var s = mk("svg", { id: o.id, width: box.w, height: box.h, viewBox: "0 0 " + box.w + " " + box.h, style: "position:absolute;left:" + box.x + "px;top:" + box.y + "px;overflow:visible" }, null);
     parent.appendChild(s);
@@ -267,11 +274,13 @@
       for (var j = n; j >= 0; j--) { var x2 = a + (b - a) * j / n; d += "L" + sx(x2).toFixed(2) + "," + sy(g2(x2)).toFixed(2); }
       return mk("path", { id: p.id, d: d + "Z", fill: p.color || "rgba(69,123,157,.25)", stroke: "none" }, p.parent ? $(p.parent) : g);
     };
-    /* the tangent to f at x0 (slope from a central difference) */
+    /* the tangent to f at x0 (slope from a central difference). Its length is measured on the screen, so a steep one is
+       as long as a flat one and leaves the curve; len: its length in x units when flat. */
     api.tangent = function (f, x0, p) {
       p = p || {};
-      var h = 1e-5 * (X[1] - X[0]), m = (f(x0 + h) - f(x0 - h)) / (2 * h), y0 = f(x0), len = p.len || (X[1] - X[0]) / 3;
-      var dx = len / 2 / Math.sqrt(1 + m * m);
+      var h = 1e-5 * (X[1] - X[0]), m = (f(x0 + h) - f(x0 - h)) / (2 * h), y0 = f(x0);
+      var kx = Math.abs(sx(1) - sx(0)), ky = Math.abs(sy(1) - sy(0)), px = p.len ? p.len * kx : 0.6 * Math.min(box.w, box.h);
+      var dx = px / 2 / Math.sqrt(kx * kx + m * m * ky * ky);
       var l = api.line(x0 - dx, y0 - m * dx, x0 + dx, y0 + m * dx, Object.assign({ color: "#2a9d8f", width: 2.5 }, p));
       l.dataset.slope = m;
       return l;
@@ -377,8 +386,24 @@
       return c;
     });
     var api = { el: el, show: function (k) { items.forEach(function (c, i) { c.style.visibility = i < k ? "" : "hidden"; }); return api; } };
+    sizeTimeline(el);
     return api.show(o.show == null ? n : o.show);
   };
+  /* The text as big as the room allows, up to 24 px (26 on an upright board, which is shown smaller): every card (the
+     ones not shown yet too) stays on its side of the line and no word is wider than its card. Done again by _repair,
+     when the whole page is there. */
+  function sizeTimeline(el) {
+    el.style.removeProperty("font-size");
+    var size = parseFloat(getComputedStyle(el).fontSize) || 18, H = el.clientHeight, down = el.classList.contains("lt-down"), cards = [].slice.call(el.querySelectorAll(".lt-event-card"));
+    if (!H || !cards.length) return;
+    var fits = function (s) {
+      el.style.fontSize = s + "px";
+      return el.clientHeight <= H + 1 && cards.every(function (c) { return c.offsetHeight + (down ? 12 : 20) <= (down ? c.parentNode.clientHeight : H / 2 - 14) && c.scrollWidth <= c.clientWidth + 1; });
+    };
+    var s = size, most = LT.board.upright ? 26 : 24;
+    while (s < most && fits(s + 1)) s++;
+    if (s > size) el.style.fontSize = s + "px"; else el.style.removeProperty("font-size");
+  }
 
   /* An arrow from [x1, y1] to [x2, y2] (svg units); bend curves it (+/- pixels). */
   LT.arrow = function (target, from, to, o) {
@@ -698,6 +723,7 @@
     return /^(path|circle|ellipse|rect|line|polyline|polygon|image|use|stop)$/.test(tag) ? "<" + tag + at + "/>" + kids : "<" + tag + at + ">" + kids + "</" + tag + ">";
   }
   LT._repair = function () {
+    [].slice.call(document.querySelectorAll(".lt-timeline")).forEach(sizeTimeline);
     var i, e, list = document.body.querySelectorAll("*"), lost = [], size = function (x) { var b = x.getBoundingClientRect(); return b.width * b.height; };
     var svgs = [].slice.call(document.querySelectorAll("svg")).filter(function (x) { return !x.ownerSVGElement && !x.closest("#lt-ov,.katex"); });
     /* the drawings: not the small icons */

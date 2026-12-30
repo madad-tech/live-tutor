@@ -46,6 +46,12 @@ const CASES = {
     check: (r) => [[r.file.includes('<g id="rays" stroke'), "a repair that hides a part of the drawing is refused"], [/gone/.test(r.why), `and says why (${r.why})`]] },
   error: { look: (body) => (body.focus === "looks" ? { ...none, problems: ["x"], edits: [{ old: "</svg>", new: "</svg><script>nope()</script>" }] } : none),
     check: (r) => [[!r.file.includes("nope"), "a repair with a script error is refused"], [/error/.test(r.why), `and says why (${r.why.slice(0, 60)})`]] },
+  // One look's repair breaks the page: the other's are kept.
+  half: { look: (body, n) => (n > 2 ? none : body.focus === "facts" ? { ...none, problems: ["the names"], edits: NAMES } : { ...none, problems: ["x"], edits: [{ old: "</svg>", new: "</svg><script>nope()</script>" }] }),
+    check: (r) => [
+      [r.file.includes(">Sun<") && r.file.includes("night side") && !r.file.includes("nope"), "a bad repair doesn't cost the other look's good ones"], [/error/.test(r.why), "and says why"],
+      [r.board.at(-1)?.text.includes("Sun") && r.board.at(-1).text.includes("night side"), "the board shows them"], [r.looks.length === 4, `and a second round follows (${r.looks.length})`],
+    ] },
   // Something said aloud was wrong: one note, one correction.
   spoken: { look: (body) => (body.focus === "facts" ? { ...none, spoken: "The tutor said the Earth turns once a week; it turns once a day." } : none), then: { calls: [point("p5", "One correction: the Earth turns once a day.", "#earth", true)] },
     check: (r) => [[r.chats === 3, `one more request to the tutor (${r.chats})`], [/once a week; it turns once a day/.test(r.notes), "with what was wrong"], [r.said.some((s) => /One correction/.test(s)), "the correction is said aloud"], [r.looks.length === 2, `and nothing is looked at again (${r.looks.length})`]] },
