@@ -69,7 +69,7 @@ Work in `scripts/reels/`. App on port 3200: the start command is in the README (
 - **One short instruction about talking**: opening sentence, first stage, then nothing until the first point (it is in `TAIL`). "Only six sentences in all" brought more filler, and "no text after the first message" made Bayna draw all stages at once.
 - **The points are the words to say.** "The question to me:", "ask me:" and "ask exactly this:" were all read aloud. Write only the question.
 - Points of at most 14 words, and the part to point at in brackets before each.
-- Many shapes that change together at each stage: give the exact code and the exact list of colors. Nine takes of the hundred balls failed on described votes, none of eight on given code.
+- Many shapes that change together at each stage: give the exact code and the exact list of colors. With the two votes only described, many takes of the hundred balls had wrong counts or script errors; with given code the counts were right in all eight.
 - Numbers are drawn to true scale and calculated in code.
 - An exactly vertical or horizontal line with a gradient or filter is invisible in browsers: ask for plain stroke colors, or tilt it a little.
 - Something that stands at a place and moves: "drawn around (0,0) in a group with transform=translate(x,y), animate only a group inside it". Otherwise it jumps to the top left corner.
