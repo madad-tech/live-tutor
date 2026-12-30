@@ -175,7 +175,7 @@ The site: `/` landing page (with the tutor itself: visitors try a few questions 
 | `MAX_TOKENS` | no | output cap per AI request, default 16000 |
 | `OPENAI_API_KEY`, `OPENAI_TTS_MODEL` | no | OpenAI voices (paid plans) |
 | `MODEL`, `THINKING`, `MOCK` | no | as before |
-| `REVIEW_MODEL`, `REVIEW` | no | the second look at a finished page: `gpt-6-luna:low` when `OPENAI_API_KEY` is set; `REVIEW=off` turns it off |
+| `REVIEW_MODEL`, `REVIEW` | no | the second look at a finished page: while the voice still explains, a small model checks it, once for the facts and once for how it looks, and repairs it (about $0.003 a page). `gpt-6-luna:low` when `OPENAI_API_KEY` is set and has credit, else there is none; `REVIEW=off` turns it off |
 | `BILLING_PROVIDER` | for payments | `stripe` (`paddle` and `lemonsqueezy` are not implemented yet); unset = "payments coming soon" |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | for payments | from the Stripe dashboard |
 | `BILLING_PRICE_PLUS`, `BILLING_PRICE_PRO` | for payments | the `price_…` ids of the two monthly prices |

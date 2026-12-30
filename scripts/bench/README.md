@@ -21,3 +21,65 @@ OPENAI_API_KEY=... NODE_USE_ENV_PROXY=1 node scripts/bench/judge.mjs pair /tmp/o
 **How to read it.** 71% [61–82] means: the new version won 71% of the comparisons (a tie counts half), and with other lessons the number would most likely fall between 61 and 82. Below 50% is worse; a range that includes 50 proves nothing.
 
 **Lessons differ a lot from one time to the next.** Two runs of the *same* version came out at 71% [46–89] with 14 lessons. So 14 against 14 lessons only shows very big differences. Where it is possible, compare the *same page* before and after a change (`repair.cjs`): far sharper, and it needs no tutor.
+
+**The judge.** `gpt-6.1-terra:low` gives the same answer when the two pages change places in 26 of 28 pairs, so one look at each pair is enough (`--once`). Others tried against its answers: Gemini 3.5 Flash the same in 5 of 5 (its free key allows only 20 requests a day), Gemini 3 Flash 10 of 13, DeepSeek with high thinking 23 of 28 for more money, DeepSeek with low thinking 19 of 28, the two Gemini Flash Lite models 34 of 56. Those are too unsure for close calls.
+
+## What was tried (December 30, 2026)
+
+"Today" is the version before this work. Its 28 lessons: first words after 1.0 s, first page after 9 s, work done after 47 s, 9.7 requests, $0.0050; marks out of 10: correct 7.1, clear 7.1, beautiful 6.3.
+
+### Changing how the tutor draws (new lessons against today's, so only big differences show)
+
+| approach | lessons | against today | |
+|---|---|---|---|
+| today's version again | 14 | 71% [46–89] | how much chance does |
+| ready-made drawings it can place (MIT emoji art) | 14 | 61% [43–79] | used on 3 pages of 14, and 4.9 MB more to load |
+| lower temperature | 28 | 57% [41–73] | |
+| a written plan of the picture inside the page | 28 | 54% [36–71] | |
+| an illustrator's rules in the prompt | 14 | 50% [32–68] | |
+| a drawing over the whole board, words on it | 14 | 36% [18–54] | |
+| the whole page written at once, stages hidden | 14 | 36% [18–54] | |
+| three finished example pages in the prompt | 14 | 29% [14–46] | |
+| a thinking model plans the picture during the opening words | 14 | 21% [7–39] | two runs got mixed here, but it is far below |
+
+So nothing written into the prompt made the pages better. What is wrong with a page is only visible once it is drawn.
+
+### Changing the finished page (the same 28 pages before and after)
+
+| approach | against today | cost a page, time |
+|---|---|---|
+| **repairs in code**: colours taken from what is really behind a name, lost shapes put back | 90% [63–100] on the 5 pages of 84 it changed, all others the same | nothing |
+| Nunito instead of the system font | 39% [23–55] | nothing |
+| GPT-6 Luna draws the page again (14 pages) | 36% [14–64] | |
+| DeepSeek draws the page again (14 pages) | 29% [7–50] | |
+| exact repairs after today's look: Luna, low thinking, one round | 71% [61–82] | |
+| the same, two rounds | 73% [63–86] | |
+| the same, medium thinking, one round | 80% [70–89] | 23 s, up to 66 s |
+| the same, GPT-5.6 Luna | 70% [55–82] | |
+| the same, with the measured place of every part | 66% [55–77] | |
+
+### A new second look in place of today's
+
+Today's look: Luna lists what is wrong, the tutor repairs it. It is worth having: 75% [63–86] against no look at all. But it costs the tutor 2.2 more requests, $0.0015 and 16 s.
+
+| approach | against today's look | cost a page, time |
+|---|---|---|
+| Luna repairs the page itself, a strict check of the result | 57% [45–68] | $0.0015, 17 s |
+| the same, a fairer check (names in the way are moved; one more flaw may wait for the next round) | 71% [54–86] | $0.0013, 20 s |
+| **two specialists at the same time**, facts and looks, two rounds | **79% [66–89]** (correct 61, clear 79, beautiful 71) | $0.0030, 23 s |
+
+The last one is in the app (`public/look.js`, `api/_routes/review.js`), with the repairs in code. It changed 25 of the 28 pages and left none of the 18 flaws the checks had found.
+
+**How sure is the 79%?** All percentages here come from one judge, GPT-6.1 Terra. The weaker ones saw less in the same 28 pairs: DeepSeek with high thinking 61%, with low thinking 55%, the two Gemini Flash Lite models 50%. So the pairs were compared once more by eye, with the sides mixed and the key opened only afterwards (Claude, not a person): new look better 16 times, worse 4 times, no difference 8 times, which makes 71% [62–80]; the same answer as Terra in 20 pairs, the opposite in 2. These 14 questions were also used to choose the winner, so expect somewhat less on others.
+
+What still went wrong there: on a lens page the facts specialist changed the word "smaller" to "larger" while the other one moved the object, so that the image really became smaller. When a text and the drawing disagree, only one of them may change; a rule for that is still to be tried.
+
+### Tried on top of it
+
+- **DeepSeek as the two specialists**, on 18 questions it had not seen: not good enough, 50% [31–72] against today's look (Gemini 2.5 Flash as the judge, itself unproven). It hid a finished boat "so the zig-zag is clear", piled arrowheads onto the fridge, and wrote a price next to a curve that shows another one. Since then a repair may not take a part of the drawing away (`lostPart` in papers.js): of 41 saved repairs tried again, the rule stops only that one.
+- **The tutor hears nothing about overlaps after two silent rounds**, because the look repairs them anyway: as many silent requests as before (3.9 a lesson, 3.8 without) and more flaws left (1.1 a page, 0.6 without). Not kept.
+
+### Not done yet
+
+- The new look with GPT-6 Luna on the 18 questions of `held`: the OpenAI key had reached its spending limit. To do it: lessons from a server with `REVIEW=off`, then `repair.cjs` with `--rounds 0` and `--rounds 2`, then the judge with `--set held`.
+- Written but not measured (the DeepSeek balance was empty when it ran): the tutor sees a picture of its page after each change. Written and never run: thinking only for repairs; a bigger model for the look; GPT-6 Luna as the tutor.
