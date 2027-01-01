@@ -21,9 +21,9 @@
     for (const e of [document.documentElement, document.body]) e.style.setProperty("background", mix(K.dark, "#1F3A33", back), "important");
     const go = io((t - K.openAt + 0.05) / 0.3), B = $(".big"), sm = $(".small"); B.style.transform = `translateY(${-26 * go}px) scale(${1 - 0.25 * go})`; B.style.opacity = 1 - go; sm.style.opacity = cl((t - K.openAt - 0.25) / 0.3); $(".shade").style.opacity = 1 - back;
     B.querySelectorAll("[data-at]").forEach((e) => { const u = (t - +e.dataset.at) / 0.38; e.style.transform = `scale(${1 + 0.05 * Math.sin(cl(u) * Math.PI)})`; });
-    pa.style.boxShadow = `0 0 0 3px rgba(238,243,239,${0.13 * back}),0 18px 50px rgba(0,0,0,${0.5 * back})`; document.getElementById("stage").style.opacity = cl((back - 0.35) / 0.4);
+    pa.style.boxShadow = `0 0 0 3px rgba(238,243,239,${0.13 * back}),0 18px 50px rgba(0,0,0,${0.5 * back})`; document.getElementById("stage").style.opacity = cl((back - 0.35) / 0.4); if (K.fade) pa.style.maskImage = back >= 1 ? "" : `linear-gradient(#000 ${K.fade}%,rgba(0,0,0,${back}) 100%)`;
     // camera inside the board: [seconds after the sentence starts, x, y, zoom] in board units
-    const said = ltTrace.filter((e) => e.ev === "item").map((e) => ({ t: Math.max(e.t, window.__goAt ?? 1e12) })), i = said.length - 1, now = __now(); let v = [300, 400, 1];
+    const said = ltTrace.filter((e) => e.ev === "item").map((e) => ({ t: Math.max(e.t, window.__goAt ?? 1e12) })), i = said.length - 1, now = __now(); let v = K.pre ? K.pre[0].slice(1, 4) : [300, 400, 1]; if (K.pre) for (const [at, x, y, zz, d = 0.9] of [...K.pre.slice(1), [K.openAt - 0.1, 300, 400, 1]]) { const k = io((t - at) / d); v = v.map((a, j) => a + ([x, y, zz][j] - a) * k); }
     for (let n = 1; n <= i; n++) for (const [dt, x, y, zz, d = 0.55] of K.cam?.[n] ?? []) { const k = io((now - said[n].t - dt * 1000) / (d * 1000)); v = v.map((a, j) => a + ([x, y, zz][j] - a) * k); }
     const f = v[2], lim = (a, m) => Math.min(0, Math.max(m - m * f, a)), X = lim(240 - f * 0.8 * v[0], 480), Y = lim(320 - f * 0.8 * v[1], 640);
     for (const e of pa.querySelectorAll(".paper,#stage")) { e.style.setProperty("translate", `${X}px ${Y}px`); e.style.setProperty("scale", f); }

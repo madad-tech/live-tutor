@@ -1,0 +1,2 @@
+# bash render2.sh name take ... : finish.sh two at a time, then fit.sh -> send/bayna-<old name>-v2.mp4
+cd "$(dirname "$0")"; mkdir -p send; printf '%s\n' "$@" | xargs -P 2 -L 1 sh -c 'NODE_USE_ENV_PROXY=1 bash finish.sh $0 $1 > out/fin-$0.txt 2>&1; n=${0%2}; case $n in billion) o=billionaire;; faster) o=every-year-feels-faster;; dates) o=how-many-dates;; mirror) o=mirror-or-photo;; *) o=$n;; esac; cp final/bayna-$0.mp4 send/bayna-$o-v2.mp4 && bash fit.sh send/bayna-$o-v2.mp4 >> out/fin-$0.txt 2>&1; echo "$0" >> log/rendered'

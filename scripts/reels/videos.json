@@ -327,5 +327,1653 @@
     ]
    }
   }
+ },
+ "billion2": {
+  "q": "How rich is a billionaire, really?",
+  "ask": "billion-11",
+  "speed": 16,
+  "music": "2-modern",
+  "rate": 1.1,
+  "hook": {
+   "dark": "#05060F",
+   "wide": 660,
+   "fade": 80,
+   "html": "<div>How rich is a</div><div><span data-at=\"1.05\" style=\"color:#FFD23F\">billionaire</span>,</div><div><span data-at=\"2.02\" style=\"color:#FFD23F\">really?</span></div>",
+   "color": {
+    "million": "#FFD23F",
+    "billion": "#FFD23F",
+    "twelve": "#7FE9FF",
+    "thirty-two": "#7FE9FF"
+   },
+   "cam": {
+    "1": [
+     [
+      0.05,
+      300,
+      410,
+      2.3
+     ]
+    ],
+    "2": [
+     [
+      1.4,
+      300,
+      410,
+      1.7
+     ]
+    ],
+    "3": [
+     [
+      0.1,
+      300,
+      400,
+      1,
+      0.9
+     ]
+    ],
+    "4": [
+     [
+      0.05,
+      300,
+      200,
+      1.4
+     ],
+     [
+      0.9,
+      300,
+      400,
+      1
+     ]
+    ],
+    "5": [
+     [
+      0.1,
+      300,
+      410,
+      1.9
+     ]
+    ]
+   }
+  }
+ },
+ "birthday2": {
+  "q": "How many people until two share a birthday?",
+  "ask": "birthday-11",
+  "speed": 16,
+  "voice": "jessica",
+  "say": "[curious] How many people until two share a birthday?",
+  "music": "2-modern",
+  "rate": 1.1,
+  "hook": {
+   "dark": "#0B0724",
+   "wide": 660,
+   "fade": 80,
+   "html": "<div>How many people</div><div>until <span data-at=\"1.52\" style=\"color:#FFD23F\">two share</span></div><div>a <span data-at=\"2.36\" style=\"color:#FFD23F\">birthday?</span></div>",
+   "color": {
+    "twenty-three": "#FFD23F",
+    "seventy": "#FFD23F",
+    "coin flip": "#FF7AB8"
+   },
+   "cam": {
+    "1": [
+     [
+      0.05,
+      300,
+      330,
+      1.4
+     ],
+     [
+      1.8,
+      300,
+      400,
+      1
+     ]
+    ],
+    "2": [
+     [
+      0.05,
+      500,
+      430,
+      1.6
+     ],
+     [
+      1.5,
+      300,
+      470,
+      1.1
+     ]
+    ],
+    "3": [
+     [
+      0.05,
+      300,
+      470,
+      1.7
+     ],
+     [
+      1.9,
+      300,
+      400,
+      1
+     ]
+    ],
+    "4": [
+     [
+      0.05,
+      300,
+      470,
+      1.9
+     ],
+     [
+      1.3,
+      300,
+      470,
+      1.1
+     ]
+    ],
+    "5": [
+     [
+      0.05,
+      300,
+      470,
+      1.6
+     ]
+    ]
+   }
+  }
+ },
+ "dog2": {
+  "q": "Does my dog really love me?",
+  "ask": "dog-11",
+  "speed": 16,
+  "voice": "jessica",
+  "say": "[curious] Does my dog really love me?",
+  "music": "3-cinematic",
+  "rate": 1.1,
+  "hook": {
+   "dark": "#2A1420",
+   "wide": 660,
+   "fade": 80,
+   "html": "<div>Does <span data-at=\"0.47\" style=\"color:#FF7AB8\">my dog</span></div><div><span data-at=\"1.13\" style=\"color:#FF7AB8\">really</span> love</div><div>me?</div>",
+   "color": {
+    "oxytocin": "#FF7AB8",
+    "wolves": "#A9B8E6",
+    "real": "#FFD23F"
+   },
+   "cam": {
+    "1": [
+     [
+      0.05,
+      300,
+      385,
+      1.9
+     ],
+     [
+      2,
+      300,
+      400,
+      1
+     ]
+    ],
+    "2": [
+     [
+      1.4,
+      300,
+      560,
+      1.3
+     ]
+    ],
+    "3": [
+     [
+      0.05,
+      170,
+      200,
+      1.9
+     ],
+     [
+      1.9,
+      300,
+      400,
+      1
+     ]
+    ],
+    "4": [
+     [
+      0.05,
+      300,
+      620,
+      1.6
+     ],
+     [
+      1.9,
+      300,
+      400,
+      1
+     ]
+    ],
+    "5": [
+     [
+      0.05,
+      500,
+      660,
+      1.6
+     ],
+     [
+      1.5,
+      300,
+      400,
+      1
+     ]
+    ]
+   }
+  }
+ },
+ "doors2": {
+  "q": "Three doors. Do you switch?",
+  "ask": "doors-11",
+  "speed": 16,
+  "voice": "brian",
+  "say": "[playful] Three doors. Do you switch?",
+  "music": "2-modern",
+  "rate": 1.1,
+  "hook": {
+   "dark": "#1A1046",
+   "wide": 660,
+   "fade": 80,
+   "html": "<div>Three doors.</div><div>Do you</div><div><span data-at=\"1.66\" style=\"color:#FFD23F\">switch?</span></div>",
+   "color": {
+    "one in three": "#FF7A7A",
+    "two in three": "#FFD23F",
+    "goat": "#FFF3D0"
+   },
+   "cam": {
+    "1": [
+     [
+      0.05,
+      130,
+      480,
+      1.6
+     ],
+     [
+      1.9,
+      300,
+      400,
+      1
+     ]
+    ],
+    "2": [
+     [
+      0.05,
+      400,
+      330,
+      1.4
+     ],
+     [
+      1.4,
+      300,
+      400,
+      1
+     ]
+    ],
+    "3": [
+     [
+      0.05,
+      480,
+      560,
+      1.8
+     ],
+     [
+      1.9,
+      300,
+      400,
+      1
+     ]
+    ],
+    "4": [
+     [
+      0.05,
+      300,
+      480,
+      1.6
+     ],
+     [
+      2,
+      300,
+      400,
+      1
+     ]
+    ],
+    "5": [
+     [
+      0.05,
+      110,
+      270,
+      1.6
+     ],
+     [
+      1.2,
+      300,
+      400,
+      1
+     ]
+    ]
+   }
+  }
+ },
+ "faster2": {
+  "q": "Why does every year feel faster?",
+  "ask": "faster-11",
+  "speed": 16,
+  "music": "3-cinematic",
+  "rate": 1.1,
+  "hook": {
+   "dark": "#07040F",
+   "wide": 660,
+   "fade": 80,
+   "html": "<div>Why does</div><div>every year</div><div>feel <span data-at=\"1.93\" style=\"color:#7FE9FF\">faster?</span></div>",
+   "color": {
+    "fifth": "#FFD23F",
+    "fiftieth": "#FF7AB8",
+    "stretch": "#7DF5B5"
+   },
+   "cam": {
+    "1": [
+     [
+      0.05,
+      400,
+      470,
+      1.8
+     ],
+     [
+      2,
+      300,
+      400,
+      1
+     ]
+    ],
+    "2": [
+     [
+      0.05,
+      170,
+      110,
+      2.3
+     ],
+     [
+      1.9,
+      300,
+      400,
+      1
+     ]
+    ],
+    "3": [
+     [
+      0.05,
+      290,
+      320,
+      1.8
+     ],
+     [
+      2,
+      300,
+      400,
+      1
+     ]
+    ],
+    "4": [
+     [
+      0.8,
+      340,
+      380,
+      1.25
+     ]
+    ],
+    "5": [
+     [
+      0.05,
+      300,
+      400,
+      1
+     ],
+     [
+      0.6,
+      340,
+      380,
+      1.6
+     ]
+    ]
+   },
+   "pre": [
+    [
+     0,
+     300,
+     700,
+     1.5
+    ],
+    [
+     0.15,
+     430,
+     470,
+     1.9,
+     0.9
+    ],
+    [
+     0.9,
+     280,
+     290,
+     2,
+     0.8
+    ],
+    [
+     1.5,
+     150,
+     110,
+     2.3,
+     0.9
+    ]
+   ]
+  }
+ },
+ "ex2": {
+  "q": "Why can't I stop thinking about my ex?",
+  "ask": "ex-11",
+  "speed": 16,
+  "voice": "sarah",
+  "say": "[curious] Why can't I stop thinking about my ex?",
+  "music": "3-cinematic",
+  "rate": 1.1,
+  "hook": {
+   "dark": "#06302E",
+   "wide": 660,
+   "fade": 80,
+   "html": "<div>Why can't I</div><div>stop <span data-at=\"1.00\" style=\"color:#FF7AB8\">thinking</span></div><div>about <span data-at=\"1.88\" style=\"color:#FF7AB8\">my ex?</span></div>",
+   "color": {
+    "craving": "#FF7AB8",
+    "New paths": "#4FF5CC",
+    "new path": "#4FF5CC"
+   },
+   "cam": {
+    "1": [
+     [
+      0.05,
+      230,
+      600,
+      1.7
+     ],
+     [
+      1.8,
+      300,
+      400,
+      1
+     ]
+    ],
+    "2": [
+     [
+      0.05,
+      310,
+      560,
+      1.5
+     ],
+     [
+      1.6,
+      300,
+      400,
+      1
+     ]
+    ],
+    "3": [
+     [
+      0.05,
+      410,
+      390,
+      1.7
+     ],
+     [
+      2,
+      300,
+      400,
+      1
+     ]
+    ],
+    "4": [
+     [
+      0.05,
+      170,
+      430,
+      1.5
+     ],
+     [
+      1.9,
+      300,
+      400,
+      1
+     ]
+    ],
+    "5": [
+     [
+      0.05,
+      130,
+      280,
+      1.7
+     ]
+    ]
+   }
+  }
+ },
+ "five2": {
+  "q": "What if I saved $5 a day?",
+  "ask": "five-11",
+  "speed": 16,
+  "voice": "will",
+  "say": "[curious] What if I saved five dollars a day?",
+  "music": "2-modern",
+  "rate": 1.1,
+  "hook": {
+   "dark": "#B8467F",
+   "wide": 660,
+   "fade": 80,
+   "html": "<div>What if</div><div>I saved</div><div><span data-at=\"1.58\" style=\"color:#FFD23F\">$5 a day?</span></div>",
+   "color": {
+    "seventy-three": "#7FD8FF",
+    "three hundred fifty thousand": "#FFD23F",
+    "last ten years": "#FF9ACB"
+   },
+   "cam": {
+    "1": [
+     [
+      0.05,
+      230,
+      600,
+      1.6
+     ],
+     [
+      1.9,
+      300,
+      400,
+      1
+     ]
+    ],
+    "2": [
+     [
+      0.05,
+      480,
+      720,
+      1.7
+     ],
+     [
+      1.9,
+      300,
+      400,
+      1
+     ]
+    ],
+    "3": [
+     [
+      0.1,
+      300,
+      560,
+      1.15
+     ],
+     [
+      2.2,
+      480,
+      300,
+      1.5
+     ]
+    ],
+    "4": [
+     [
+      0.05,
+      300,
+      400,
+      1
+     ],
+     [
+      1,
+      500,
+      480,
+      1.35
+     ]
+    ],
+    "5": [
+     [
+      0.05,
+      110,
+      420,
+      1.9
+     ]
+    ]
+   }
+  }
+ },
+ "friends2": {
+  "q": "Why do my friends have more friends than me?",
+  "ask": "friends-11",
+  "speed": 16,
+  "voice": "sarah",
+  "say": "[curious] Why do my friends have more friends than me?",
+  "music": "1-acoustic",
+  "rate": 1.1,
+  "hook": {
+   "dark": "#0D0722",
+   "wide": 660,
+   "fade": 80,
+   "html": "<div>Why do my friends</div><div>have <span data-at=\"1.06\" style=\"color:#FF7AB8\">more friends</span></div><div>than <span data-at=\"1.88\" style=\"color:#FF7AB8\">me?</span></div>",
+   "color": {
+    "three friends": "#FFD23F",
+    "fourteen": "#FF7AB8",
+    "Popular": "#FF7AB8"
+   },
+   "cam": {
+    "1": [
+     [
+      0.05,
+      300,
+      690,
+      1.9
+     ],
+     [
+      1.6,
+      300,
+      400,
+      1
+     ]
+    ],
+    "2": [
+     [
+      0.05,
+      300,
+      475,
+      1.6
+     ]
+    ],
+    "3": [
+     [
+      0.05,
+      300,
+      400,
+      1
+     ],
+     [
+      1.2,
+      300,
+      300,
+      1.4
+     ]
+    ],
+    "4": [
+     [
+      0.05,
+      300,
+      400,
+      1
+     ],
+     [
+      1.5,
+      300,
+      660,
+      1.5
+     ]
+    ],
+    "5": [
+     [
+      0.05,
+      300,
+      475,
+      1.5
+     ]
+    ]
+   }
+  }
+ },
+ "happy2": {
+  "q": "Can money buy happiness?",
+  "ask": "happy-11",
+  "speed": 16,
+  "voice": "brian",
+  "say": "[curious] Can money buy happiness?",
+  "music": "3-cinematic",
+  "rate": 1.1,
+  "hook": {
+   "dark": "#C2506F",
+   "wide": 660,
+   "fade": 80,
+   "html": "<div>Can <span data-at=\"0.26\" style=\"color:#FFD23F\">money</span></div><div>buy</div><div><span data-at=\"0.93\" style=\"color:#FFD23F\">happiness?</span></div>",
+   "color": {
+    "rising": "#FFE27A",
+    "unhappiest": "#BFE0FF",
+    "twice": "#FFE27A"
+   },
+   "cam": {
+    "1": [
+     [
+      0.05,
+      220,
+      690,
+      1.5
+     ],
+     [
+      1.8,
+      300,
+      400,
+      1
+     ]
+    ],
+    "2": [
+     [
+      0.05,
+      500,
+      260,
+      1.6
+     ],
+     [
+      1.9,
+      300,
+      400,
+      1
+     ]
+    ],
+    "3": [
+     [
+      0.05,
+      300,
+      440,
+      1.8
+     ],
+     [
+      2.1,
+      300,
+      400,
+      1
+     ]
+    ],
+    "4": [
+     [
+      0.05,
+      200,
+      660,
+      1.5
+     ],
+     [
+      1.3,
+      480,
+      360,
+      1.4,
+      0.9
+     ]
+    ],
+    "5": [
+     [
+      0.05,
+      500,
+      250,
+      1.7
+     ]
+    ]
+   }
+  }
+ },
+ "dates2": {
+  "q": "How many people should I date before I settle down?",
+  "ask": "dates-11",
+  "speed": 16,
+  "music": "1-acoustic",
+  "rate": 1.1,
+  "hook": {
+   "dark": "#0E0626",
+   "wide": 660,
+   "fade": 80,
+   "html": "<div>How many people</div><div>should I <span data-at=\"1.53\" style=\"color:#FF7AB8\">date</span> before</div><div>I <span data-at=\"2.39\" style=\"color:#FF7AB8\">settle down?</span></div>",
+   "color": {
+    "first four": "#7FD8FF",
+    "benchmark": "#7FD8FF",
+    "beats": "#FFD23F",
+    "four times in ten": "#FFD23F"
+   },
+   "cam": {
+    "1": [
+     [
+      0.05,
+      300,
+      690,
+      1.5
+     ],
+     [
+      2,
+      300,
+      400,
+      1
+     ]
+    ],
+    "2": [
+     [
+      0.05,
+      360,
+      570,
+      1.8
+     ],
+     [
+      1.6,
+      300,
+      400,
+      1
+     ]
+    ],
+    "3": [
+     [
+      0.05,
+      300,
+      480,
+      1.3
+     ],
+     [
+      1.1,
+      480,
+      300,
+      1.8
+     ]
+    ],
+    "4": [
+     [
+      0.05,
+      160,
+      200,
+      1.7
+     ],
+     [
+      1.9,
+      300,
+      400,
+      1
+     ]
+    ],
+    "5": [
+     [
+      0.05,
+      430,
+      130,
+      1.6
+     ]
+    ]
+   }
+  }
+ },
+ "insta2": {
+  "q": "How does Instagram know what I want?",
+  "ask": "insta-11",
+  "speed": 16,
+  "voice": "jessica",
+  "say": "[curious] How does Instagram know what I want?",
+  "music": "2-modern",
+  "rate": 1.1,
+  "hook": {
+   "dark": "#0A0420",
+   "wide": 660,
+   "fade": 80,
+   "html": "<div>How does</div><div><span data-at=\"0.52\" style=\"color:#FF7AB8\">Instagram</span> know</div><div>what <span data-at=\"1.68\" style=\"color:#FF7AB8\">I want?</span></div>",
+   "color": {
+    "watch": "#5FE9FF",
+    "like": "#FF7AB8",
+    "Sending": "#FFB04F",
+    "love": "#FF7AB8"
+   },
+   "cam": {
+    "1": [
+     [
+      0.05,
+      160,
+      340,
+      1.8
+     ],
+     [
+      1.6,
+      300,
+      400,
+      1
+     ]
+    ],
+    "2": [
+     [
+      0.05,
+      450,
+      380,
+      1.8
+     ],
+     [
+      1.4,
+      300,
+      400,
+      1
+     ]
+    ],
+    "3": [
+     [
+      0.05,
+      170,
+      640,
+      1.8
+     ],
+     [
+      1.5,
+      300,
+      400,
+      1
+     ]
+    ],
+    "4": [
+     [
+      0.05,
+      300,
+      440,
+      1.5
+     ],
+     [
+      1.8,
+      300,
+      400,
+      1
+     ]
+    ],
+    "5": [
+     [
+      0.05,
+      300,
+      440,
+      1.3
+     ]
+    ]
+   }
+  }
+ },
+ "latte2": {
+  "q": "Where does my $7 latte money go?",
+  "ask": "latte-11",
+  "speed": 16,
+  "voice": "chris",
+  "say": "[curious] Where does my seven dollar latte money go?",
+  "music": "1-acoustic",
+  "rate": 1.1,
+  "hook": {
+   "dark": "#3A160A",
+   "wide": 660,
+   "fade": 80,
+   "html": "<div>Where does my</div><div><span data-at=\"1.04\" style=\"color:#FFD23F\">$7 latte</span></div><div>money go?</div>",
+   "color": {
+    "one dollar": "#FFD23F",
+    "two dollars": "#FF9A7A",
+    "three dollars": "#C9A8FF"
+   },
+   "cam": {
+    "1": [
+     [
+      0.05,
+      300,
+      700,
+      1.7
+     ],
+     [
+      1.9,
+      300,
+      400,
+      1
+     ]
+    ],
+    "2": [
+     [
+      0.05,
+      300,
+      620,
+      1.6
+     ],
+     [
+      1.9,
+      300,
+      400,
+      1
+     ]
+    ],
+    "3": [
+     [
+      0.05,
+      300,
+      470,
+      1.6
+     ],
+     [
+      1.9,
+      300,
+      400,
+      1
+     ]
+    ],
+    "4": [
+     [
+      0.05,
+      330,
+      340,
+      1.7
+     ],
+     [
+      1.8,
+      300,
+      400,
+      1
+     ]
+    ],
+    "5": [
+     [
+      0.05,
+      300,
+      330,
+      1.5
+     ]
+    ]
+   }
+  }
+ },
+ "line2": {
+  "q": "Why is the other line always faster?",
+  "ask": "line-11",
+  "speed": 16,
+  "voice": "chris",
+  "say": "[curious] Why is the other line always faster?",
+  "music": "2-modern",
+  "rate": 1.1,
+  "hook": {
+   "dark": "#070516",
+   "wide": 660,
+   "fade": 80,
+   "html": "<div>Why is the</div><div><span data-at=\"0.51\" style=\"color:#FFD23F\">other line</span></div><div>always <span data-at=\"1.34\" style=\"color:#FFD23F\">faster?</span></div>",
+   "color": {
+    "one time in three": "#8CFF9A",
+    "two times out of three": "#5FE9FF",
+    "slow days": "#FF9A3D"
+   },
+   "cam": {
+    "1": [
+     [
+      0.05,
+      300,
+      480,
+      2
+     ],
+     [
+      1.6,
+      300,
+      400,
+      1
+     ]
+    ],
+    "2": [
+     [
+      1.6,
+      300,
+      480,
+      1.25
+     ]
+    ],
+    "3": [
+     [
+      0.05,
+      300,
+      400,
+      1
+     ],
+     [
+      1.2,
+      160,
+      600,
+      1.35
+     ]
+    ],
+    "4": [
+     [
+      0.05,
+      300,
+      580,
+      1.9
+     ],
+     [
+      1.7,
+      300,
+      400,
+      1
+     ]
+    ],
+    "5": [
+     [
+      0.05,
+      440,
+      640,
+      1.4
+     ]
+    ]
+   }
+  }
+ },
+ "mirror2": {
+  "q": "Why do I look better in the mirror than in photos?",
+  "ask": "mirror-11",
+  "speed": 16,
+  "music": "1-acoustic",
+  "rate": 1.1,
+  "hook": {
+   "dark": "#120824",
+   "wide": 590,
+   "fade": 80,
+   "html": "<div>Why do I look <span data-at=\"0.75\" style=\"color:#FFD23F\">better</span></div><div>in the <span data-at=\"1.51\" style=\"color:#FFD23F\">mirror</span> than</div><div>in <span data-at=\"2.31\" style=\"color:#FFD23F\">photos?</span></div>",
+   "color": {
+    "right": "#FFD23F",
+    "wrong": "#9FB2FF",
+    "huge": "#FF7AB8"
+   },
+   "cam": {
+    "1": [
+     [
+      0.05,
+      150,
+      480,
+      1.8
+     ],
+     [
+      1.9,
+      300,
+      400,
+      1
+     ]
+    ],
+    "2": [
+     [
+      0.05,
+      450,
+      480,
+      1.8
+     ],
+     [
+      1.8,
+      300,
+      400,
+      1
+     ]
+    ],
+    "3": [
+     [
+      0.05,
+      450,
+      480,
+      1.4
+     ],
+     [
+      1.6,
+      300,
+      400,
+      1
+     ]
+    ],
+    "4": [
+     [
+      0.05,
+      450,
+      510,
+      2
+     ],
+     [
+      2,
+      300,
+      400,
+      1
+     ]
+    ],
+    "5": [
+     [
+      0.05,
+      300,
+      480,
+      1.15
+     ]
+    ]
+   }
+  }
+ },
+ "night2": {
+  "q": "Why do I wake up at 3 a.m.?",
+  "ask": "night-11",
+  "speed": 16,
+  "voice": "sarah",
+  "say": "[curious] Why do I wake up at 3 a.m.?",
+  "music": "3-cinematic",
+  "rate": 1.1,
+  "hook": {
+   "dark": "#3A1580",
+   "wide": 660,
+   "fade": 80,
+   "html": "<div>Why do I</div><div><span data-at=\"0.75\" style=\"color:#FFD23F\">wake up</span></div><div>at <span data-at=\"1.66\" style=\"color:#FFD23F\">3 a.m.?</span></div>",
+   "color": {
+    "deep sleep": "#7FD8FF",
+    "shallow": "#FFD23F",
+    "wide awake": "#FF8A6A"
+   },
+   "cam": {
+    "1": [
+     [
+      0.05,
+      150,
+      620,
+      1.7
+     ],
+     [
+      1.9,
+      300,
+      400,
+      1
+     ]
+    ],
+    "2": [
+     [
+      0.05,
+      470,
+      400,
+      1.7
+     ],
+     [
+      2,
+      300,
+      400,
+      1
+     ]
+    ],
+    "3": [
+     [
+      0.05,
+      270,
+      420,
+      1.6
+     ],
+     [
+      1.8,
+      300,
+      400,
+      1
+     ]
+    ],
+    "4": [
+     [
+      0.05,
+      300,
+      320,
+      1.9
+     ],
+     [
+      1.8,
+      300,
+      400,
+      1
+     ]
+    ],
+    "5": [
+     [
+      0.05,
+      420,
+      220,
+      1.5
+     ]
+    ]
+   }
+  }
+ },
+ "scroll2": {
+  "q": "Why can't I stop scrolling?",
+  "ask": "scroll-11",
+  "speed": 16,
+  "voice": "will",
+  "say": "[curious] Why can't I stop scrolling?",
+  "music": "2-modern",
+  "rate": 1.1,
+  "hook": {
+   "dark": "#1A0838",
+   "wide": 660,
+   "fade": 80,
+   "html": "<div>Why can't</div><div>I stop</div><div><span data-at=\"1.18\" style=\"color:#FF7AB8\">scrolling?</span></div>",
+   "color": {
+    "just okay": "#9FD8FF",
+    "perfect": "#FFD23F",
+    "no end": "#FF7AB8"
+   },
+   "cam": {
+    "1": [
+     [
+      0.05,
+      256,
+      470,
+      1.6
+     ],
+     [
+      1.6,
+      300,
+      400,
+      1
+     ]
+    ],
+    "2": [
+     [
+      0.05,
+      460,
+      380,
+      1.7
+     ],
+     [
+      1.7,
+      300,
+      400,
+      1
+     ]
+    ],
+    "3": [
+     [
+      0.05,
+      256,
+      450,
+      1.5
+     ],
+     [
+      1.6,
+      300,
+      400,
+      1
+     ]
+    ],
+    "4": [
+     [
+      0.05,
+      256,
+      600,
+      1.5
+     ],
+     [
+      1.5,
+      300,
+      400,
+      1
+     ]
+    ],
+    "5": [
+     [
+      0.05,
+      300,
+      400,
+      1
+     ],
+     [
+      0.9,
+      420,
+      400,
+      1.35
+     ]
+    ]
+   }
+  }
+ },
+ "song2": {
+  "q": "Why do songs get stuck in my head?",
+  "ask": "song-11",
+  "speed": 16,
+  "voice": "jessica",
+  "say": "[curious] Why do songs get stuck in my head?",
+  "music": "1-acoustic",
+  "rate": 1.1,
+  "hook": {
+   "dark": "#1A0640",
+   "wide": 660,
+   "fade": 80,
+   "html": "<div>Why do <span data-at=\"0.46\" style=\"color:#FFD23F\">songs</span></div><div>get <span data-at=\"1.12\" style=\"color:#FFD23F\">stuck</span> in</div><div>my <span data-at=\"1.91\" style=\"color:#FFD23F\">head?</span></div>",
+   "color": {
+    "catchy": "#FFD23F",
+    "nine in ten": "#FFD23F",
+    "chewing gum": "#FF9AD0"
+   },
+   "cam": {
+    "1": [
+     [
+      0.05,
+      470,
+      450,
+      1.9
+     ],
+     [
+      1.7,
+      300,
+      400,
+      1
+     ]
+    ],
+    "2": [
+     [
+      0.05,
+      500,
+      440,
+      1.7
+     ],
+     [
+      1.8,
+      300,
+      400,
+      1
+     ]
+    ],
+    "3": [
+     [
+      0.05,
+      300,
+      200,
+      1.3
+     ],
+     [
+      1.8,
+      300,
+      400,
+      1
+     ]
+    ],
+    "4": [
+     [
+      0.05,
+      240,
+      560,
+      1.6
+     ],
+     [
+      2,
+      300,
+      400,
+      1
+     ]
+    ],
+    "5": [
+     [
+      0.05,
+      290,
+      500,
+      1.6
+     ]
+    ]
+   }
+  }
+ },
+ "voice2": {
+  "q": "Why do I hate my own voice?",
+  "ask": "voice-11",
+  "speed": 16,
+  "voice": "will",
+  "say": "[curious] Why do I hate my own voice?",
+  "music": "1-acoustic",
+  "rate": 1.1,
+  "hook": {
+   "dark": "#16063A",
+   "wide": 660,
+   "fade": 80,
+   "html": "<div>Why do I</div><div><span data-at=\"0.65\" style=\"color:#4FF0E0\">hate</span></div><div><span data-at=\"1.01\" style=\"color:#4FF0E0\">my own voice?</span></div>",
+   "color": {
+    "air": "#7FE9FF",
+    "bones": "#FFB04F",
+    "thinner": "#7FE9FF"
+   },
+   "cam": {
+    "1": [
+     [
+      0.05,
+      150,
+      330,
+      1.7
+     ],
+     [
+      1.8,
+      300,
+      400,
+      1
+     ]
+    ],
+    "2": [
+     [
+      0.05,
+      220,
+      470,
+      1.9
+     ],
+     [
+      1.9,
+      300,
+      400,
+      1
+     ]
+    ],
+    "3": [
+     [
+      0.05,
+      460,
+      620,
+      1.7
+     ],
+     [
+      1.8,
+      300,
+      400,
+      1
+     ]
+    ],
+    "4": [
+     [
+      0.05,
+      470,
+      690,
+      1.9
+     ],
+     [
+      1.7,
+      300,
+      400,
+      1
+     ]
+    ],
+    "5": [
+     [
+      0.05,
+      290,
+      440,
+      1.6
+     ]
+    ]
+   }
+  }
+ },
+ "cuba2": {
+  "q": "Why is everyone talking about Cuba?",
+  "ask": "cuba-11",
+  "speed": 16,
+  "music": "4-sober",
+  "rate": 1.1,
+  "hook": {
+   "dark": "#06205E",
+   "wide": 660,
+   "fade": 80,
+   "html": "<div>Why is everyone</div><div><span data-at=\"0.92\" style=\"color:#5FF5B5\">talking about</span></div><div><span data-at=\"1.73\" style=\"color:#5FF5B5\">Cuba?</span></div>",
+   "color": {
+    "ninety miles": "#FFD23F",
+    "oil": "#FFD23F",
+    "Cuba": "#5FF5B5"
+   },
+   "cam": {
+    "1": [
+     [
+      0.05,
+      190,
+      480,
+      2
+     ],
+     [
+      2,
+      300,
+      400,
+      1
+     ]
+    ],
+    "2": [
+     [
+      0.05,
+      300,
+      620,
+      1.3
+     ],
+     [
+      2.2,
+      300,
+      400,
+      1
+     ]
+    ],
+    "3": [
+     [
+      0.05,
+      160,
+      540,
+      2
+     ],
+     [
+      2.3,
+      300,
+      400,
+      1
+     ]
+    ],
+    "4": [
+     [
+      0.05,
+      420,
+      340,
+      1.5
+     ],
+     [
+      1.8,
+      420,
+      500,
+      1.5
+     ]
+    ],
+    "5": [
+     [
+      0.05,
+      300,
+      400,
+      1
+     ]
+    ],
+    "6": [
+     [
+      0.1,
+      420,
+      440,
+      1.25
+     ]
+    ]
+   }
+  }
  }
 }
