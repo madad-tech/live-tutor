@@ -1892,7 +1892,7 @@
   "rate": 1.1,
   "hook": {
    "dark": "#06205E",
-   "wide": 660,
+   "wide": 580,
    "fade": 80,
    "html": "<div>Why is everyone</div><div><span data-at=\"0.92\" style=\"color:#5FF5B5\">talking about</span></div><div><span data-at=\"1.73\" style=\"color:#5FF5B5\">Cuba?</span></div>",
    "color": {

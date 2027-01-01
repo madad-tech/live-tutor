@@ -58,7 +58,7 @@ V={
 "voice":dict(dark="#16063A",hi="#4FF0E0",lines=["Why do I","{hate}","{my own voice?}"],cast="voice-o",opening="You have never heard it like others do.",
  points=[("ear","glow","Your voice reaches your ears through the air."),("bone","glow","And through your bones, which adds a deep sound."),("mic","circle","A recording only catches the part in the air."),("bars","circle","So it sounds thinner, but others know it that way."),("mouth","glow","Do your friends like your voice?")],
  cam={1:[[.05,150,330,1.7],[1.8,*F]],2:[[.05,220,470,1.9],[1.9,*F]],3:[[.05,460,620,1.7],[1.8,*F]],4:[[.05,470,690,1.9],[1.7,*F]],5:[[.05,290,440,1.6]]},color={"air":"#7FE9FF","bones":"#FFB04F","thinner":"#7FE9FF"}),
-"cuba":dict(dark="#06205E",music="4-sober",hi="#5FF5B5",lines=["Why is everyone","{talking about}","{Cuba?}"],cast="cuba-n",opening="Here is the story behind the headlines.",
+"cuba":dict(dark="#06205E",wide=580,music="4-sober",hi="#5FF5B5",lines=["Why is everyone","{talking about}","{Cuba?}"],cast="cuba-n",opening="Here is the story behind the headlines.",
  points=[("route","glow","Cuba is only about ninety miles from Florida."),("ship1","circle","Last year, the US blocked most oil, and the lights kept going out."),("hav","circle","On December twenty-eighth, US jets hit a navy shipyard in Havana."),("us","glow","Washington calls its drones a threat; Cuba says they were defensive."),("talk","glow","Cuba cut ties, but says talks are possible."),("cub","glow","What would you ask about it?")],
  cam={1:[[.05,190,480,2],[2,*F]],2:[[.05,300,620,1.3],[2.2,*F]],3:[[.05,160,540,2],[2.3,*F]],4:[[.05,420,340,1.5],[1.8,420,500,1.5]],5:[[.05,*F]],6:[[.1,420,440,1.25]]},color={"ninety miles":"#FFD23F","oil":"#FFD23F","Cuba":"#5FF5B5"}),
 }
