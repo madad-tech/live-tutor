@@ -27,7 +27,7 @@
     for (let n = 1; n <= i; n++) for (const [dt, x, y, zz, d = 0.55] of K.cam?.[n] ?? []) { const k = io((now - said[n].t - dt * 1000) / (d * 1000)); v = v.map((a, j) => a + ([x, y, zz][j] - a) * k); }
     const f = v[2], lim = (a, m) => Math.min(0, Math.max(m - m * f, a)), X = lim(240 - f * 0.8 * v[0], 480), Y = lim(320 - f * 0.8 * v[1], 640);
     for (const e of pa.querySelectorAll(".paper,#stage")) { e.style.setProperty("translate", `${X}px ${Y}px`); e.style.setProperty("scale", f); }
-    const c = $(".cap"), text = t < K.openAt - 0.03 ? "" : t < K.H - 0.02 ? K.opening : document.getElementById("subtitle").textContent || (end == null ? K.last ?? "" : K.last); if (text !== K.last || !c.innerHTML) c.innerHTML = `<div>${words(text)}</div>`; K.last = text; c.style.opacity = cl((t - K.openAt - 0.05) / 0.2); c.style.fontSize = (text.length > 95 ? 20 : text.length > 62 ? 24 : 28) + "px";
+    const c = $(".cap"), text = t < K.openAt - 0.03 ? "" : t < K.H - 0.02 ? K.opening : document.getElementById("subtitle").textContent || (end == null ? K.last ?? "" : K.last); if (text !== K.last || !c.innerHTML) c.innerHTML = `<div>${words(text)}</div>`; K.last = text; c.style.opacity = cl((t - K.openAt - 0.05) / 0.2); c.style.fontSize = (text.length > 75 ? 20 : text.length > 62 ? 24 : 28) + "px";
   }
   window.__ov = (t, send, end) => {
     if (K) hook(t, end); else {

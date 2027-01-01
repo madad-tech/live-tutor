@@ -33,3 +33,11 @@ Music (`music/`): 1-acoustic, 2-modern and 3-cinematic are the three tracks made
     bash render2.sh "ex2 a"                # voice, picture, music, checks, under 10 MB -> send/bayna-ex-v2.mp4
 
 `hook.pre` in `videos.json` moves the camera while the question is asked (every-year-feels-faster). `verify.py` names parts of the page that differ: small margins are harmless, look at the take (`view.sh`) before rendering.
+
+**Chosen takes**: billion2-b, birthday2-a, cuba2-c, dates2-h, dog2-c, doors2-b, ex2-a, faster2-d, five2-a, friends2-a, happy2-a, insta2-a, latte2-a, line2-a, mirror2-b, night2-b, scroll2-a, song2-e, voice2-a.
+
+Found while making them:
+- The replay (`fake.js`) holds back the lesson's answers until the finished first drawing is on the board: a point that waits keeps the board as it is, so the drawing would never appear. `node play.cjs <take> --stills 0.05` shows in under a minute whether the opening works.
+- Listen to length as well as words (`hear.py`): one sentence had 1.8 s of silence around it. Rename that file in `voice/` and run `voice.mjs` again.
+- Look at which thing is on screen at each sentence in the strip: in song2-c the bubble gum came one sentence early.
+- At most two renders and one recording at a time, otherwise everything gets slower.
