@@ -2,7 +2,7 @@
 // is as long as the weight, and she stays up. Then she leans forward: the same push now also carries her ahead (thrust), until the drag of the air is as large. The arrows keep the lengths that follow from each other:
 // lift = weight, thrust = lift x tan(LEAN) = drag. The lift beats with the wings as in the computed air (AIR.force, air.py). All times here are seconds of the film (filmAt), not of the pictures.
 {
-  const FORCE_NAMES = true; // one word at each arrow; the owner likes few words, so this can be switched off
+  const FORCE_NAMES = false; // true writes one word at each arrow (Weight, Air, Lift, Thrust, Drag); the owner had them removed (2027-01-02)
   const UP = GOLD, DOWN = "#f58b6c", AIRY = "#8fdcc6", L = 235, LEAN = (25 * Math.PI) / 180, PUSH = L * Math.tan(LEAN), X0 = 1190, WINGY = 285, TOP = [X0, WINGY], BELLY = [X0, 520], NOSE = [1402, 452], TAIL = [792, 482];
   const T = { weight: 5.25, falls: 5.7, air: 6.55, lift: 6.9, same: 8.75, lean: 9.3, split: 9.95, front: 10.55, drag: 11.1, away: 13.35 };
   const gone = (f) => ease(seg(f, T.away, T.away + 0.55)), leaning = (f) => ease(seg(f, T.lean, T.lean + 0.7));
