@@ -74,6 +74,63 @@
     var x = Math.min.apply(0, xs), y = Math.min.apply(0, ys);
     return { x: x, y: y, w: Math.max.apply(0, xs) - x, h: Math.max.apply(0, ys) - y };
   }
+  /* ---------- the colour behind a drawing, so that halos, grids and names fit dark pages too ---------- */
+  function rgb(c) { var m = /rgba?\(([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,\/\s]+([\d.]+))?/.exec(c || ""); return m && (m[4] == null || +m[4] > 0.5) ? [+m[1], +m[2], +m[3]] : null; }
+  function mean(list) { return list.length ? [0, 1, 2].map(function (i) { return list.reduce(function (n, c) { return n + c[i]; }, 0) / list.length; }) : null; }
+  function lum(c) { var v = c.map(function (x) { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; }
+  function contrast(a, b) { var x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
+  function css(c) { return "rgb(" + c.map(Math.round).join(",") + ")"; }
+  /* the colour an svg shape is filled with; the middle of a gradient; none for a glow that fades out: there, what is behind it counts */
+  function fillOf(e) {
+    var f = getComputedStyle(e).fill, m = /url\(["']?#([^"')]+)/.exec(f), g = m && document.getElementById(m[1]);
+    if (!g) return rgb(f);
+    var stops = [].map.call(g.querySelectorAll("stop"), function (x) { var s = getComputedStyle(x); return +s.stopOpacity < 0.5 ? null : rgb(s.stopColor); });
+    return stops.indexOf(null) < 0 ? mean(stops) : null;
+  }
+  function backOf(e) {
+    var cs = getComputedStyle(e), c = rgb(cs.backgroundColor);
+    return cs.backgroundImage !== "none" ? mean((cs.backgroundImage.match(/rgba?\([^)]*\)/g) || []).map(rgb).filter(Boolean)) || c : c;
+  }
+  /* The background of a drawing: a shape of its own that covers it, else the first element around it with a colour. */
+  function behind(svg) {
+    if (svg._ltBack && svg._ltBack.n === svg.childElementCount) return svg._ltBack.c;
+    var size = svgSize(svg), list = svg.querySelectorAll("rect,path,circle"), out = null;
+    for (var i = 0; i < Math.min(12, list.length) && !out; i++) {
+      if (list[i].closest("defs,clipPath,mask,pattern,marker")) continue;
+      var b = boxIn(list[i], svg);
+      if (b && b.w * b.h > 0.7 * size.w * size.h) out = fillOf(list[i]);
+    }
+    for (var e = svg; e && !out; e = e.parentElement) out = backOf(e);
+    svg._ltBack = { n: svg.childElementCount, c: out || [255, 255, 255] };
+    return svg._ltBack.c;
+  }
+  /* The colour right behind a point of the drawing: the last filled shape drawn there, else the background. */
+  function under(svg, x, y, not) {
+    var list = svg.querySelectorAll("rect,path,circle,ellipse,polygon"), p = svg.createSVGPoint(), out = null, e;
+    if (!isFinite(x) || !isFinite(y)) return behind(svg); /* a broken number must not stop the page's script */
+    p.x = x; p.y = y;
+    for (var i = Math.min(list.length, 500) - 1; i >= 0 && !out; i--) {
+      e = list[i];
+      if (e === not || !e.isPointInFill || e.closest("defs,clipPath,mask,pattern,marker,symbol")) continue;
+      var b = boxIn(e, svg), m;
+      if (!b || x < b.x || y < b.y || x > b.x + b.w || y > b.y + b.h || !(m = toSvg(e, svg))) continue;
+      var cs = getComputedStyle(e);
+      if (cs.fill === "none" || cs.visibility === "hidden" || cs.display === "none" || +cs.opacity * +cs.fillOpacity < 0.5) continue;
+      try { if (e.isPointInFill(p.matrixTransform(m.inverse()))) out = fillOf(e); } catch (_) { }
+    }
+    for (e = svg; e && !out; e = e.parentElement) out = backOf(e);
+    return out || [255, 255, 255];
+  }
+  function dark(svg) { return lum(behind(svg)) < 0.2; }
+  /* A text colour that can be read on the page: moved toward white or black until it stands out. */
+  function readable(svg, color, min, back) {
+    back = back || behind(svg);
+    var probe = mk("rect", { fill: color }, svg), c = rgb(getComputedStyle(probe).fill), to = lum(back) < 0.2 ? 255 : 0;
+    probe.remove();
+    if (!c || contrast(c, back) >= (min || 3)) return color;
+    for (var k = 0.15; k < 1; k += 0.15) { var d = c.map(function (v) { return v + (to - v) * k; }); if (contrast(d, back) >= (min || 3)) return css(d); }
+    return to ? "#ffffff" : "#111827";
+  }
   function styleOf(o, d) {
     o = o || {};
     return {
@@ -83,8 +140,9 @@
   }
   function textEl(parent, x, y, str, o) {
     o = o || {};
+    var own = parent.ownerSVGElement || parent, root = own.ownerSVGElement || own;
     var t = mk("text", {
-      x: x, y: y, id: o.id, fill: o.color || "#1d3557", "font-size": o.size || 20, "font-weight": o.weight || null,
+      x: x, y: y, id: o.id, fill: o.onShape ? o.color || "#1d3557" : readable(root, o.color || (dark(root) ? "#e8eef8" : "#1d3557")), "font-size": o.size || 20, "font-weight": o.weight || null,
       "font-family": o.font || "system-ui, -apple-system, Segoe UI, sans-serif", "text-anchor": o.anchor || "middle",
       "dominant-baseline": o.baseline || "central"
     }, parent);
@@ -124,6 +182,13 @@
   /* An <svg> placed on a box of the board; its own units are board pixels from the box's corner. */
   LT.svg = function (box, o) {
     o = o || {};
+    /* an element instead of a box: the drawing fills it */
+    var host = typeof box === "string" || (box && box.nodeType) ? svgOf(box) : null;
+    if (host) {
+      if (o.id && host.id && host.id !== o.id) return mk("g", { id: o.id }, host);
+      if (o.id) host.id = o.id;
+      return host;
+    }
     var parent = $(o.parent) || document.body;
     var s = mk("svg", { id: o.id, width: box.w, height: box.h, viewBox: "0 0 " + box.w + " " + box.h, style: "position:absolute;left:" + box.x + "px;top:" + box.y + "px;overflow:visible" }, null);
     parent.appendChild(s);
@@ -142,7 +207,7 @@
     var sx = function (x) { return box.x + (x - X[0]) / (X[1] - X[0]) * box.w; };
     var sy = function (y) { return box.y + box.h - (y - Y[0]) / (Y[1] - Y[0]) * box.h; };
     var ix = function (px) { return X[0] + (px - box.x) / box.w * (X[1] - X[0]); };
-    var color = o.color || "#475569", fs = o.fontSize || 16;
+    var night = dark(svg), color = o.color ? readable(svg, o.color, 2.5) : night ? "#b8c4d6" : "#475569", fs = o.fontSize || 16, gridColor = o.gridColor || (night ? "rgba(255,255,255,.12)" : "rgba(71,85,105,.16)");
     var ax0 = Y[0] <= 0 && Y[1] >= 0 ? sy(0) : sy(Y[0]); /* where the x axis runs */
     var ay0 = X[0] <= 0 && X[1] >= 0 ? sx(0) : sx(X[0]);
     function ticks(range, px, step, pi) {
@@ -155,13 +220,13 @@
     var gx = mk("g", { id: (o.id || "axes") + "-grid" }, g);
     var xt = ticks(X, box.w, o.xstep, o.pi), yt = ticks(Y, box.h, o.ystep, false);
     if (o.grid !== false) {
-      xt.forEach(function (t) { mk("line", { x1: sx(t.v), y1: box.y, x2: sx(t.v), y2: box.y + box.h, stroke: o.gridColor || "#e2e8f0", "stroke-width": 1, "data-lt-bg": "" }, gx); });
-      yt.forEach(function (t) { mk("line", { x1: box.x, y1: sy(t.v), x2: box.x + box.w, y2: sy(t.v), stroke: o.gridColor || "#e2e8f0", "stroke-width": 1, "data-lt-bg": "" }, gx); });
+      xt.forEach(function (t) { mk("line", { x1: sx(t.v), y1: box.y, x2: sx(t.v), y2: box.y + box.h, stroke: gridColor, "stroke-width": 1, "data-lt-bg": "" }, gx); });
+      yt.forEach(function (t) { mk("line", { x1: box.x, y1: sy(t.v), x2: box.x + box.w, y2: sy(t.v), stroke: gridColor, "stroke-width": 1, "data-lt-bg": "" }, gx); });
     }
     var head = arrowHead(svg, color);
     mk("line", { id: (o.id || "axes") === "axes" ? "x-axis" : o.id + "-x", x1: box.x, y1: ax0, x2: box.x + box.w + 12, y2: ax0, stroke: color, "stroke-width": 2, "marker-end": head }, g);
     mk("line", { id: (o.id || "axes") === "axes" ? "y-axis" : o.id + "-y", x1: ay0, y1: box.y + box.h, x2: ay0, y2: box.y - 12, stroke: color, "stroke-width": 2, "marker-end": head }, g);
-    var tl = mk("g", { id: (o.id || "axes") + "-ticks", fill: color, "font-size": fs, stroke: o.background || "#fff", "stroke-width": 4, "paint-order": "stroke" }, g);
+    var tl = mk("g", { id: (o.id || "axes") + "-ticks", fill: color, "font-size": fs, stroke: o.background || css(under(svg, box.x - 12, box.y + box.h / 2)), "stroke-width": 4, "paint-order": "stroke" }, g);
     xt.forEach(function (t) {
       mk("line", { x1: sx(t.v), y1: ax0 - 4, x2: sx(t.v), y2: ax0 + 4, stroke: color, "stroke-width": 1.5 }, tl);
       if (Math.abs(sx(t.v) - ay0) > 2) textEl(tl, sx(t.v), ax0 + fs, t.t, { size: fs, color: color });
@@ -211,11 +276,13 @@
       for (var j = n; j >= 0; j--) { var x2 = a + (b - a) * j / n; d += "L" + sx(x2).toFixed(2) + "," + sy(g2(x2)).toFixed(2); }
       return mk("path", { id: p.id, d: d + "Z", fill: p.color || "rgba(69,123,157,.25)", stroke: "none" }, p.parent ? $(p.parent) : g);
     };
-    /* the tangent to f at x0 (slope from a central difference) */
+    /* the tangent to f at x0 (slope from a central difference). Its length is measured on the screen, so a steep one is
+       as long as a flat one and leaves the curve; len: its length in x units when flat. */
     api.tangent = function (f, x0, p) {
       p = p || {};
-      var h = 1e-5 * (X[1] - X[0]), m = (f(x0 + h) - f(x0 - h)) / (2 * h), y0 = f(x0), len = p.len || (X[1] - X[0]) / 3;
-      var dx = len / 2 / Math.sqrt(1 + m * m);
+      var h = 1e-5 * (X[1] - X[0]), m = (f(x0 + h) - f(x0 - h)) / (2 * h), y0 = f(x0);
+      var kx = Math.abs(sx(1) - sx(0)), ky = Math.abs(sy(1) - sy(0)), px = p.len ? p.len * kx : 0.6 * Math.min(box.w, box.h);
+      var dx = px / 2 / Math.sqrt(kx * kx + m * m * ky * ky);
       var l = api.line(x0 - dx, y0 - m * dx, x0 + dx, y0 + m * dx, Object.assign({ color: "#2a9d8f", width: 2.5 }, p));
       l.dataset.slope = m;
       return l;
@@ -249,7 +316,7 @@
     }
     if (o.names) o.names.forEach(function (n, i) {
       var dx = pts[i][0] - cx, dy = pts[i][1] - cy, L = Math.hypot(dx, dy) || 1;
-      textEl(g, pts[i][0] + dx / L * 22, pts[i][1] + dy / L * 22, n, { id: base + "-" + n, size: 22, weight: 700, color: o.color || "#1d3557" });
+      textEl(g, pts[i][0] + dx / L * 22, pts[i][1] + dy / L * 22, n, { id: base + "-" + n, size: 22, weight: 700, color: o.color });
     });
     /* the square built outward on side i (Pythagoras) */
     api.square = function (i, p) {
@@ -257,7 +324,7 @@
       var s = side(i), n = outward(i), L = n[2];
       var q = [s[0], s[1], [s[1][0] + n[0] * L, s[1][1] + n[1] * L], [s[0][0] + n[0] * L, s[0][1] + n[1] * L]];
       var sq = mk("polygon", Object.assign(styleOf(p, { stroke: p.color || "#457b9d", width: 2, fill: p.fill || "rgba(69,123,157,.18)" }), { id: p.id || base + "-sq" + i, points: q.map(function (v) { return v.join(","); }).join(" ") }), g);
-      if (p.label) textEl(g, (q[0][0] + q[2][0]) / 2, (q[0][1] + q[2][1]) / 2, p.label, { size: p.size || 22, weight: 700, color: p.labelColor || p.color || "#1d3557", id: (p.id || base + "-sq" + i) + "-label" });
+      if (p.label) textEl(g, (q[0][0] + q[2][0]) / 2, (q[0][1] + q[2][1]) / 2, p.label, { size: p.size || 22, weight: 700, color: p.labelColor || p.color, id: (p.id || base + "-sq" + i) + "-label" });
       return sq;
     };
     /* a label just outside the middle of side i */
@@ -321,8 +388,24 @@
       return c;
     });
     var api = { el: el, show: function (k) { items.forEach(function (c, i) { c.style.visibility = i < k ? "" : "hidden"; }); return api; } };
+    sizeTimeline(el);
     return api.show(o.show == null ? n : o.show);
   };
+  /* The text as big as the room allows, up to 24 px (26 on an upright board, which is shown smaller): every card (the
+     ones not shown yet too) stays on its side of the line and no word is wider than its card. Done again by _repair,
+     when the whole page is there. */
+  function sizeTimeline(el) {
+    el.style.removeProperty("font-size");
+    var size = parseFloat(getComputedStyle(el).fontSize) || 18, H = el.clientHeight, down = el.classList.contains("lt-down"), cards = [].slice.call(el.querySelectorAll(".lt-event-card"));
+    if (!H || !cards.length) return;
+    var fits = function (s) {
+      el.style.fontSize = s + "px";
+      return el.clientHeight <= H + 1 && cards.every(function (c) { return c.offsetHeight + (down ? 12 : 20) <= (down ? c.parentNode.clientHeight : H / 2 - 14) && c.scrollWidth <= c.clientWidth + 1; });
+    };
+    var s = size, most = LT.board.upright ? 26 : 24;
+    while (s < most && fits(s + 1)) s++;
+    if (s > size) el.style.fontSize = s + "px"; else el.style.removeProperty("font-size");
+  }
 
   /* An arrow from [x1, y1] to [x2, y2] (svg units); bend curves it (+/- pixels). */
   LT.arrow = function (target, from, to, o) {
@@ -355,7 +438,7 @@
     words.forEach(function (wd) { if ((line + " " + wd).trim().length > maxChars && line) { lines.push(line); line = wd; } else line = (line + " " + wd).trim(); });
     if (line) lines.push(line);
     var lh = size * 1.25, y0 = y + h / 2 - (lines.length - 1) * lh / 2;
-    var ts = lines.map(function (l, i) { return textEl(g, x + w / 2, y0 + i * lh, l, { size: size, color: o.textColor || "#1d3557", weight: o.weight }); });
+    var ts = lines.map(function (l, i) { return textEl(g, x + w / 2, y0 + i * lh, l, { size: size, color: o.textColor || "#1d3557", weight: o.weight, onShape: true }); });
     /* a long word: shrink the text until every line fits in the box */
     var widest = 0;
     ts.forEach(function (t) { try { widest = Math.max(widest, t.getComputedTextLength()); } catch (e) {} });
@@ -484,7 +567,13 @@
   function place(l) {
     var svg = l.svg, target = $(l.target), anchor;
     if (l.at) anchor = { x: l.at[0], y: l.at[1], w: 0, h: 0 };
-    else { if (!target) return; anchor = boxIn(target, svg); if (!anchor) return; }
+    else {
+      /* its part isn't on the page (yet): a name in the corner would be wrong, and the page check says what is missing */
+      if (!target && typeof l.target === "string") { l.el.setAttribute("data-lt-missing", l.target); l.el.setAttribute("visibility", "hidden"); }
+      else if (l.el.hasAttribute("data-lt-missing")) { l.el.removeAttribute("data-lt-missing"); l.el.removeAttribute("visibility"); }
+      if (!target) return;
+      anchor = boxIn(target, svg); if (!anchor) return;
+    }
     if (l.lead) { l.lead.remove(); l.lead = null; }
     var t = l.el;
     t.setAttribute("x", 0); t.setAttribute("y", 0); t.setAttribute("text-anchor", "start"); t.setAttribute("dominant-baseline", "text-before-edge");
@@ -529,6 +618,10 @@
     if (best.at) anchor = best.at;
     cx = anchor.x + anchor.w / 2; cy = anchor.y + anchor.h / 2;
     t.setAttribute("x", best.r.x - tb.x); t.setAttribute("y", best.r.y - tb.y);
+    /* its colours suit what is right behind it */
+    var back = under(svg, best.r.x + w / 2, best.r.y + h / 2, t);
+    if (l.ink !== undefined) t.setAttribute("fill", readable(svg, l.ink || (lum(back) < 0.2 ? "#e8eef8" : "#1d3557"), 3, back));
+    t.setAttribute("stroke", l.halo || css(back));
     if (best.dist >= 40 && l.leader !== false) {
       var lx = Math.max(best.r.x, Math.min(cx, best.r.x + w)), ly = Math.max(best.r.y, Math.min(cy, best.r.y + h));
       var tx = Math.max(anchor.x, Math.min(lx, anchor.x + anchor.w)), ty = Math.max(anchor.y, Math.min(ly, anchor.y + anchor.h));
@@ -541,15 +634,15 @@
   LT.label = function (target, text, o) {
     o = o || {};
     var tEl = typeof target === "string" || (target && target.nodeType) ? $(target) : null;
-    var at = tEl ? null : Array.isArray(target) ? target : target && target.at;
+    var at = tEl || typeof target === "string" ? null : Array.isArray(target) ? target : target && target.at;
     var svg = svgOf(tEl || o.svg || (target && target.svg) || "svg"), parent = $(o.parent) || svg;
     /* the name of a line or curve takes its colour, so it is clear which one it names */
     var own = tEl && /^(path|line|polyline)$/i.test(tEl.tagName) && tEl.getAttribute("stroke");
-    var t = textEl(parent, 0, 0, text, { id: o.id, color: o.color || (own && own !== "none" ? own : "#1d3557"), size: o.size || 20, weight: o.weight || 600 });
+    var t = textEl(parent, 0, 0, text, { id: o.id, color: o.color || (own && own !== "none" ? own : null), size: o.size || 20, weight: o.weight || 600 });
     t.setAttribute("paint-order", "stroke");
     t.setAttribute("stroke", o.halo === false ? "none" : (o.background || "#fff"));
     t.setAttribute("stroke-width", 4);
-    var l = { svg: svg, target: tEl, at: at, el: t, color: o.leaderColor, prefer: o.prefer, leader: o.leader };
+    var l = { svg: svg, target: tEl || (typeof target === "string" ? target : null), at: at, el: t, color: o.leaderColor, prefer: o.prefer, leader: o.leader, ink: o.color || (own && own !== "none" ? own : null), halo: o.halo === false ? "none" : o.background };
     labels.push(l);
     place(l);
     return t;
@@ -623,6 +716,55 @@
       }
     }
     return moved;
+  };
+  /* Mistakes in a page that hide a drawing without any error, put right each time the page is fitted:
+     - shapes put into a plain <div> (a stage spot that isn't in the drawing) are never shown: they move into the drawing before it;
+     - a part placed with transform="..." that also gets a CSS transform or animation jumps out of its place
+       (CSS wins over the attribute): its place goes to a <g> around it. */
+  var SHAPE = /^(g|path|circle|ellipse|rect|line|polyline|polygon|text|image|use|defs)$/i;
+  /* svg code read as HTML: <circle/> isn't closed there, so the shapes after it end up inside it */
+  function asSvg(n) {
+    if (n.nodeType === 3) return n.textContent.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+    if (n.nodeType !== 1) return "";
+    var tag = n.tagName.toLowerCase(), kids = [].map.call(n.childNodes, asSvg).join("");
+    var at = [].map.call(n.attributes, function (a) { return " " + a.name + '="' + a.value.replace(/&/g, "&amp;").replace(/"/g, "&quot;") + '"'; }).join("");
+    return /^(path|circle|ellipse|rect|line|polyline|polygon|image|use|stop)$/.test(tag) ? "<" + tag + at + "/>" + kids : "<" + tag + at + ">" + kids + "</" + tag + ">";
+  }
+  LT._repair = function () {
+    [].slice.call(document.querySelectorAll(".lt-timeline")).forEach(sizeTimeline);
+    var i, e, list = document.body.querySelectorAll("*"), lost = [], size = function (x) { var b = x.getBoundingClientRect(); return b.width * b.height; };
+    var svgs = [].slice.call(document.querySelectorAll("svg")).filter(function (x) { return !x.ownerSVGElement && !x.closest("#lt-ov,.katex"); });
+    /* the drawings: not the small icons */
+    var most = Math.max.apply(0, svgs.map(size).concat(1));
+    svgs = svgs.filter(function (x) { return size(x) > most / 3; });
+    if (!svgs.length) return;
+    for (i = 0; i < list.length; i++) {
+      e = list[i];
+      if (SHAPE.test(e.tagName) && e.parentElement instanceof HTMLElement && !SHAPE.test(e.parentElement.tagName) && !(e instanceof HTMLElement && e.constructor !== HTMLUnknownElement)) lost.push(e);
+    }
+    lost.forEach(function (x) {
+      var home = x.parentElement, svg = svgs.filter(function (v) { return v.compareDocumentPosition(x) & 4; }).pop() || svgs[0], g = home._ltG;
+      if (!g || !g.isConnected) { g = home._ltG = mk("g", {}, svg); if (home.id && home !== document.body && [].every.call(home.children, function (c) { return SHAPE.test(c.tagName) || /^(script|style)$/i.test(c.tagName); })) { g.id = home.id; home.removeAttribute("id"); } }
+      if (x instanceof SVGElement) g.appendChild(x);
+      else { g.insertAdjacentHTML("beforeend", asSvg(x)); x.remove(); }
+    });
+    svgs.forEach(function (svg) {
+      [].forEach.call(svg.querySelectorAll("[transform]"), function (x) {
+        if (x.closest("defs,clipPath,mask,pattern,marker,symbol") || x.querySelector(":scope > animateTransform,:scope > animateMotion")) return;
+        var had = x.getAttribute("transform"), base = x.transform && x.transform.baseVal.consolidate(), moving = (x.getAnimations ? x.getAnimations() : []).some(function (a) { try { return a.effect.getKeyframes().some(function (k) { return k.transform && k.transform !== "none" || k.translate || k.rotate || k.scale; }); } catch (er) { return false; } });
+        if (!base) return;
+        if (!moving) {
+          /* a CSS rule with a transform of its own */
+          x.removeAttribute("transform");
+          var other = getComputedStyle(x).transform;
+          x.setAttribute("transform", had);
+          if (other === "none") return;
+        }
+        var w = x.parentNode;
+        if (w._ltHolds !== x) { w = mk("g", {}); x.parentNode.insertBefore(w, x); w.appendChild(x); w._ltHolds = x; }
+        w.setAttribute("transform", had); x.removeAttribute("transform");
+      });
+    });
   };
   /* Place every label again (after a new stage was drawn). */
   LT.place = function () {

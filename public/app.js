@@ -1423,6 +1423,7 @@ async function pointTool(t, args) {
   logEl.scrollTop = logEl.scrollHeight;
   sayLater(t, say, { path, content: getFile(path), size: paperSize(path), effect, label: typeof label === "string" ? label.slice(0, 60) : undefined, ...target });
   t.pointed.add(path);
+  t.untold.delete(path);
   return { text: "Queued.", ok: true };
 }
 
@@ -1603,6 +1604,8 @@ async function runCall(t, call) {
     m.set({ cls: "tool " + (bad ? "bad" : "ok"), sum: (bad ? "✗ " : "✓ ") + a.sum, ms: performance.now() - m.t,
       detail: (r ? `RESULT:\n${r}${call.result?.image ? "\n(+ screenshot sent as an image)" : ""}\n\n` : "") + "ARGUMENTS:\n" + a.detail });
   }
+  // A part was added to the page (a repair changes a few characters): it has to be explained.
+  if (page && /^(Wrote|Edited) /.test(call.result?.text ?? "") && (args.content ?? args.new_string ?? "").length > (args.old_string ?? "").length + 250) t.untold.add(page);
   // The latest check of each page: a reply doesn't end on a page with a script error.
   if ((page || name === "view_file") && typeof args?.path === "string" && call.result?.text) {
     const m = /\nThe page has errors when it runs:\n((?:- .*(?:\n|$))+)/.exec(call.result.text);
@@ -2279,7 +2282,7 @@ async function ask(userText, { auto = false, docs = [], parts = [], failed = [] 
   mon(auto ? "note" : "user", auto ? "auto" : "you", auto ? "the student acted on the board without speaking" : userText);
   if (!auto) showUser(userText, docs);
 
-  const t = { auto, controller: new AbortController(), bubble: null, activity: null, speechBuf: "", partial: null, usage: newUsage(), exec: Promise.resolve(), touched: new Set(), errs: new Map(), views: 0, checkAsked: !auto && !docs.length && CHECK_ASKED.test(userText), looks: 0, looked: new Map(), asked: userText, quiet: 0, hurried: 0, nagged: false, errNagged: false, closing: false, closingSteps: 0, spotsNamed: [], said: [], pointed: new Set(), stalls: 0, seen: 0, t0: performance.now() };
+  const t = { auto, controller: new AbortController(), bubble: null, activity: null, speechBuf: "", partial: null, usage: newUsage(), exec: Promise.resolve(), touched: new Set(), untold: new Set(), errs: new Map(), views: 0, checkAsked: !auto && !docs.length && CHECK_ASKED.test(userText), looks: 0, looked: new Map(), asked: userText, quiet: 0, hurried: 0, nagged: false, errNagged: false, closing: false, closingSteps: 0, spotsNamed: [], said: [], pointed: new Set(), stalls: 0, seen: 0, t0: performance.now() };
   t.seen = history.length;
   turn = t;
   if (!auto && !character.hasBase()) drawCharacter(userText); // the choreographer draws this lesson's character, alongside the reply
@@ -2404,10 +2407,12 @@ async function ask(userText, { auto = false, docs = [], parts = [], failed = [] 
       }
       // Silent fix rounds: requests with nothing said and no point. The student heard nothing for 30-45 s
       // while the first page was polished; after a round or two it's told to explain the page as it is.
+      // The same for a part added later (unless its script fails: then the fix comes first). Seen in 6 of 82
+      // lessons: it was polished to the end of the reply and never explained, once with 106 s of silence.
       const spoke = !!msg.content?.trim() || msg.tool_calls.some((c) => c.function.name === "point" && c.result?.ok);
       t.quiet = spoke ? 0 : t.quiet + 1;
-      const unexplained = [...t.touched].filter((p) => !t.pointed.has(p));
-      const hurry = !endReply && !t.closing && !t.auto && !t.checkAsked && t.hurried < 2 && unexplained.length > 0 &&
+      const unexplained = [...t.touched].filter((p) => !t.pointed.has(p) || (t.untold.has(p) && !t.errs.get(p)));
+      const hurry = !endReply && !t.closing && !t.auto && !t.checkAsked && t.hurried < 4 && unexplained.length > 0 &&
         (t.quiet >= 2 || (t.quiet >= 1 && !speechPending()));
       if (hurry) {
         t.hurried++;
@@ -2421,7 +2426,9 @@ async function ask(userText, { auto = false, docs = [], parts = [], failed = [] 
         // all over again.
         if (EDITS.has(call.function.name) && /\n(Layout problems|The page has errors)/.test(text)) {
           text += t.pointed.has(argsOf(call)?.path)
-            ? "\nThe student is already hearing what you said about this page: fix it quietly with small edits that keep the same ids, and don't say any of it again."
+            ? "\nThe student is already hearing what you said about this page: fix it quietly with small edits that keep the same ids, and don't say any of it again." +
+              // (after the second look everything was said: what it edits then are repairs)
+              (t.untold.has(argsOf(call)?.path) && !t.looks ? " They have heard nothing yet about the part you just added: explain it in your next message with point calls, together with the fixes." : "")
             : "\nFix it quietly: don't tell the student about it.";
         }
         if (hurry && call === msg.tool_calls.at(-1)) text += "\n[The student has heard nothing for a while. Stop polishing now: if you are explaining, explain this stage with point calls in your next message (the page is on the board as it is), and fix what is left quietly between stages, together with the next stage's edit_file. Otherwise finish with one short sentence.]";

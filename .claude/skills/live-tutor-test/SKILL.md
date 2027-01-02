@@ -40,6 +40,8 @@ node scripts/test/listen.cjs --audio dir --version scribe-v3 --only question,bar
 
 `my-sessions.json` is `{ "name": ["first message", "follow-up", ...] }`. Sessions run in parallel; each turn waits until the tutor has finished speaking.
 
+What the app puts right by itself, without paying: `node scripts/test/repairs.cjs --port 3200` shows small faulty pages (too much text beside a drawing, dark pages, lost shapes, a broken number, ...) and measures them, and plays lessons with a canned tutor: a part added later gets explained even when it has flaws, and repairs after the second look stay quiet.
+
 ## 3. Read the report
 
 For every turn: time to first text, time until the work is done, time until everything was spoken, the cost line. For every step: tokens (cached), each tool call, and the result it got back. Look for:
