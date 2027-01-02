@@ -40,6 +40,8 @@ node scripts/test/listen.cjs --audio dir --version scribe-v3 --only question,bar
 
 `my-sessions.json` is `{ "name": ["first message", "follow-up", ...] }`. Sessions run in parallel; each turn waits until the tutor has finished speaking.
 
+What the app puts right by itself, without paying: `node scripts/test/repairs.cjs --port 3200` shows small faulty pages (too much text beside a drawing, dark pages, lost shapes, a broken number, ...) and measures them, and plays lessons with a canned tutor: a part added later gets explained even when it has flaws.
+
 The second look (public/look.js) without paying: `node scripts/test/look.cjs --port 3200` uses a canned tutor and canned repairs and checks that the board shows the repaired page while the voice talks, that harmful repairs are refused, that an interruption or a refusing provider changes nothing, and that a part added later gets explained even when it has flaws.
 
 Is a change to the drawings better? Don't trust one nice lesson: `scripts/bench/README.md` (real lessons on fixed questions, a blind judge, the same page before and after).
